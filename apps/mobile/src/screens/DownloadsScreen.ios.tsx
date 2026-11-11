@@ -37,13 +37,9 @@ export function DownloadsScreen() {
   const gutters = useMobilePageGutters();
   const { regularWidth, width } = useMobileAdaptiveLayout();
   const { fontScale } = useWindowDimensions();
-  // The scaffold already pads by the page gutters; on a regular width the
-  // cards keep to the readable column, as the Settings sections do.
-  const readable = getMobileReadableGutters({ containerWidth: width, gutters, regularWidth, fontScale });
-  const column = {
-    paddingLeft: readable.paddingLeft - gutters.left,
-    paddingRight: readable.paddingRight - gutters.right,
-  };
+  // On a regular width the cards keep to the readable column, as the
+  // Settings sections do.
+  const column = getMobileReadableGutters({ containerWidth: width, gutters, regularWidth, fontScale });
   const running = (status: string) => status === "queued" || status === "downloading";
 
   return (
@@ -51,8 +47,8 @@ export function DownloadsScreen() {
       <Stack.Screen
         options={{ title: strings.downloads.title, headerBackVisible: true, gestureEnabled: true, headerTitle: undefined }}
       />
-      <PageScaffold nativeHeader>
-        <View style={[styles.list, column]}>
+      <PageScaffold nativeHeader contentContainerStyle={[column, styles.content]}>
+        <View style={styles.list}>
           <View style={styles.wrap}>
             <Group>
               <Row first>
@@ -203,7 +199,9 @@ export function DownloadsScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 16, paddingTop: 8 },
+  // The Settings sections' top (`settingsContent`), not the page's.
+  content: { paddingTop: 8 },
+  list: { gap: 16 },
   wrap: { gap: 8 },
   bleed: { overflow: "hidden" },
   jobRow: { gap: 2, paddingHorizontal: MOBILE_SETTINGS_GROUP_INSET, paddingVertical: 12 },
