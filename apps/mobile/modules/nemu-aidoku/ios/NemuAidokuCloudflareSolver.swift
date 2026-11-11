@@ -2,11 +2,12 @@ import Foundation
 import UIKit
 import WebKit
 
-/// The User-Agent the Aidoku runtime puts on every source request unless the
-/// source package overrides it. A Cloudflare clearance cookie is bound to the
-/// User-Agent that solved the challenge, so the solver WebView must present
-/// exactly the string the follow-up source requests will send. Mirrored in JS
-/// as `MOBILE_AIDOKU_DEFAULT_USER_AGENT`.
+/// The browser User-Agent the Aidoku runtime sends when a source names none, to
+/// a host that served a Cloudflare challenge and on image requests (other
+/// source requests carry the HTTP client's own). A Cloudflare clearance cookie
+/// is bound to the User-Agent that solved the challenge, so the solver WebView
+/// must present exactly the string the follow-up source requests will send.
+/// Mirrored in JS as `MOBILE_AIDOKU_DEFAULT_USER_AGENT`.
 let nemuAidokuDefaultUserAgent =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 " +
   "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"

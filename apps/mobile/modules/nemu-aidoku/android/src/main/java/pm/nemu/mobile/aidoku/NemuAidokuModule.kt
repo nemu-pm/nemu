@@ -53,8 +53,7 @@ private val NEMU_NATIVE_HTTP_TEMP_FILE_PATTERN = Regex(
 )
 /**
  * Platform-browser UA for native requests that name none and carry no source
- * cookie scope. Source-scoped requests fall back to
- * [NEMU_AIDOKU_DEFAULT_USER_AGENT]; see
+ * cookie scope. Source-scoped requests get none from native; see
  * [NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent].
  */
 private const val MOBILE_USER_AGENT =
@@ -1087,14 +1086,10 @@ class NemuAidokuModule : Module() {
         )
       }
       if (!NemuNativeHttpRequestHeaderPolicy.hasUserAgent(request.headers)) {
-        requestBuilder.header(
-          "User-Agent",
-          NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
-            cookieScope = request.cookieScope,
-            sourceDefault = NEMU_AIDOKU_DEFAULT_USER_AGENT,
-            platformDefault = MOBILE_USER_AGENT
-          )
-        )
+        NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
+          cookieScope = request.cookieScope,
+          platformDefault = MOBILE_USER_AGENT
+        )?.let { requestBuilder.header("User-Agent", it) }
       }
       NemuNativeHttpRequestHeaderPolicy.normalize(request.headers).forEach { (key, value) ->
         requestBuilder.header(key, value)
@@ -1309,14 +1304,10 @@ class NemuAidokuModule : Module() {
         )
       }
       if (!NemuNativeHttpRequestHeaderPolicy.hasUserAgent(request.headers)) {
-        requestBuilder.header(
-          "User-Agent",
-          NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
-            cookieScope = request.cookieScope,
-            sourceDefault = NEMU_AIDOKU_DEFAULT_USER_AGENT,
-            platformDefault = MOBILE_USER_AGENT
-          )
-        )
+        NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
+          cookieScope = request.cookieScope,
+          platformDefault = MOBILE_USER_AGENT
+        )?.let { requestBuilder.header("User-Agent", it) }
       }
       NemuNativeHttpRequestHeaderPolicy.normalize(request.headers).forEach { (key, value) ->
         requestBuilder.header(key, value)

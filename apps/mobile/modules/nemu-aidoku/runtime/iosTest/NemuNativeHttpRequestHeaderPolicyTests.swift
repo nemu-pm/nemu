@@ -211,21 +211,19 @@ enum NemuNativeHttpRequestHeaderPolicyTests {
     precondition(ensured["Referer"] == "https://example.test/")
     precondition(ensured.count == 3)
 
-    // Scoped (source) requests fall back to the source default; unscoped
+    // Scoped (source) requests get no User-Agent from native; unscoped
     // traffic keeps the platform UA. A blank scope is unscoped, matching the
     // HTTP path's own normalization.
     precondition(
       NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
         cookieScope: "profile::registry:source",
-        sourceDefault: source,
         platformDefault: platform
-      ) == source
+      ) == nil
     )
     for scope in [nil, "", "  \n"] as [String?] {
       precondition(
         NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
           cookieScope: scope,
-          sourceDefault: source,
           platformDefault: platform
         ) == platform
       )

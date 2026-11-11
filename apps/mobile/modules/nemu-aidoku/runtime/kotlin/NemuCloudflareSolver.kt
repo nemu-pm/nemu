@@ -31,8 +31,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 /**
- * The User-Agent the Aidoku runtime puts on every source request unless the
- * source package overrides it. Mirrored in JS as
+ * The browser User-Agent the Aidoku runtime sends when a source names none, to
+ * a host that served a Cloudflare challenge and on image requests (other
+ * source requests carry the HTTP client's own). Mirrored in JS as
  * `MOBILE_AIDOKU_DEFAULT_USER_AGENT` and in `ios/NemuAidokuCloudflareSolver.swift`.
  * A Cloudflare clearance cookie is bound to the User-Agent that solved the
  * challenge. iOS solves with this string; Android solves with a Chrome UA

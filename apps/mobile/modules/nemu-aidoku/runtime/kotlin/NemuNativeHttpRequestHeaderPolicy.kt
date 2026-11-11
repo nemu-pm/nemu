@@ -56,20 +56,18 @@ internal object NemuNativeHttpRequestHeaderPolicy {
   }
 
   /**
-   * The User-Agent for a request that names none.
+   * The User-Agent native adds to a request that names none, or null.
    *
-   * A request with a cookie scope is a source's: it reads and writes that
-   * source's jar, and a `cf_clearance` in the jar only works next to the
-   * User-Agent that solved it — the Aidoku runtime default unless the source
-   * sets its own (in which case this is never consulted). Unscoped traffic
-   * (registry, sync, OCR, metadata) carries no source cookies and keeps the
-   * platform browser's UA. Mirrors the iOS policy of the same name.
+   * A request with a cookie scope is a source's, and goes out with only the
+   * headers the source and the Aidoku runtime gave it (as in Aidoku): the
+   * runtime adds its browser UA itself where one is needed (a host that
+   * challenged, image requests), and an API that turns browser UAs away
+   * (MangaDex's auth server) sees the HTTP client's own. Unscoped traffic
+   * (registry, sync, OCR, metadata) keeps the platform browser's UA. Mirrors
+   * the iOS policy of the same name.
    */
-  fun fallbackUserAgent(
-    cookieScope: String?,
-    sourceDefault: String,
-    platformDefault: String
-  ): String = if (cookieScope.isNullOrBlank()) platformDefault else sourceDefault
+  fun fallbackUserAgent(cookieScope: String?, platformDefault: String): String? =
+    if (cookieScope.isNullOrBlank()) platformDefault else null
 
   fun normalize(headers: Map<String, String>): Map<String, String> {
     if (headers.size > MAX_HEADER_COUNT) {
