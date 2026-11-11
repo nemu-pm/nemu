@@ -856,6 +856,64 @@ describe("mobile source settings executor", () => {
     expect(removedSessions).toEqual(["aidoku-community:en.example"]);
   });
 
+  test("clears what the source's login persisted after its logout notification succeeds", async () => {
+    // Pika writes the credentials and its token into its own sandbox settings
+    // and leaves them there when told about the logout.
+    const visibleSettings: Record<string, unknown> = {
+      auth: "logged_in",
+      "auth.username": "reader",
+      "auth.password": "secret",
+    };
+    const nativeState: Record<string, unknown> = {
+      username: "reader",
+      password: "secret",
+      token: "native-token",
+    };
+    const order: string[] = [];
+    const cache = readyCache(
+      {
+        async handleNotification() {
+          order.push("notification");
+        },
+      },
+      [],
+    );
+    cache.remove = () => undefined;
+
+    const result = await completeMobileSourceLogout({
+      cache,
+      source: runtimeSource,
+      schema: [
+        {
+          key: "auth",
+          type: "login",
+          title: "Log in",
+          notification: "login-changed",
+        },
+      ],
+      setting: {
+        key: "auth",
+        type: "login",
+        title: "Log in",
+        notification: "login-changed",
+      },
+      currentSettings: { ...visibleSettings },
+      async clearSandbox() {
+        order.push("sandbox");
+        for (const key of Object.keys(nativeState)) delete nativeState[key];
+      },
+      async persistSettings(patch, deleteKeys) {
+        for (const key of deleteKeys) delete visibleSettings[key];
+        Object.assign(visibleSettings, patch);
+      },
+    });
+
+    expect(result).toEqual({ status: "complete" });
+    expect(visibleSettings).toEqual({});
+    expect(nativeState).toEqual({});
+    expect(order).toEqual(["notification", "sandbox"]);
+  });
+
   test("clears native state when logout has no notification", async () => {
     const visibleSettings: Record<string, unknown> = {
       auth: "logged_in",
