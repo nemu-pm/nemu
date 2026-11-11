@@ -259,8 +259,38 @@ export function extractMobileCloudflareDisplayUrl(
     : undefined;
 }
 
+/**
+ * How the platform words a request that never got an answer: iOS URLError
+ * (localized to the app's language), Android OkHttp / java.net, and fetch.
+ * Checked in order; the first match names the cause.
+ */
+const MOBILE_NETWORK_CAUSES: readonly [MobileSourceLoginErrorKey, RegExp][] = [
+  ["offline", /\boffline\b|not connected to the internet|与互联网的连接|インターネット接続/i],
+  ["timeout", /timed? ?out|超时|逾時|タイムアウト/i],
+  ["hostNotFound", /hostname could not be found|unable to resolve host|\benotfound\b|\bdns\b|主机名|ホスト名/i],
+  ["connectionLost", /connection was lost|connection reset|\beconnreset\b|unexpected end of stream|连接已中断|接続が切れ/i],
+  ["secureConnection", /\bssl\b|\btls\b|secure connection|certificate|安全连接|証明書|セキュリティ保護/i],
+  ["cannotConnect", /could not connect|failed to connect|connection refused|\beconnrefused\b|未能连接|无法连接|接続できません/i],
+];
+
+/** The network cause `MOBILE_NETWORK_CAUSES` names in `error`'s message. */
+function mobileNetworkCause(error: unknown): MobileSourceLoginErrorKey | undefined {
+  const message = stripMobileNativeExceptionNoise(errorMessage(error));
+  return MOBILE_NETWORK_CAUSES.find(([, pattern]) => pattern.test(message))?.[0];
+}
+
+/**
+ * A request that never got an answer, in whatever language the platform
+ * worded it (a zh/ja iPhone localizes URLError), or a replayed request the
+ * sandbox reports failed in transport. A cancellation is never one.
+ */
 export function isMobileNetworkSourceError(error: unknown): boolean {
-  return isNetworkSourceError(error);
+  if (isNetworkSourceError(error)) return true;
+  if (error instanceof Error) {
+    if (error.name === "AbortError") return false;
+    if (error.name === "AidokuReplayTransportError") return true;
+  }
+  return mobileNetworkCause(error) !== undefined;
 }
 
 /**
@@ -433,20 +463,6 @@ export function getMobileSourceOperationErrorCopy(
 }
 
 /**
- * How the platform words a request that never got an answer: iOS URLError
- * (localized to the app's language), Android OkHttp / java.net, and fetch.
- * Checked in order; the first match names the cause.
- */
-const MOBILE_LOGIN_NETWORK_CAUSES: readonly [MobileSourceLoginErrorKey, RegExp][] = [
-  ["offline", /\boffline\b|not connected to the internet|与互联网的连接|インターネット接続/i],
-  ["timeout", /timed? ?out|超时|逾時|タイムアウト/i],
-  ["hostNotFound", /hostname could not be found|unable to resolve host|\benotfound\b|\bdns\b|主机名|ホスト名/i],
-  ["connectionLost", /connection was lost|connection reset|\beconnreset\b|unexpected end of stream|连接已中断|接続が切れ/i],
-  ["secureConnection", /\bssl\b|\btls\b|secure connection|certificate|安全连接|証明書|セキュリティ保護/i],
-  ["cannotConnect", /could not connect|failed to connect|connection refused|\beconnrefused\b|未能连接|无法连接|接続できません/i],
-];
-
-/**
  * aidoku-rs result codes for a reply the source could not read: HTML,
  * UTF-8, JSON and postcard decoding. Usually a block page or a changed API.
  */
@@ -463,13 +479,8 @@ export function describeMobileSourceLoginFailure(
   strings: Pick<MobileStrings, "common" | "settings">,
 ): string {
   const copy = strings.settings.sourceLoginErrors;
-  const transportFailure =
-    error instanceof Error && error.name === "AidokuReplayTransportError";
-  if (transportFailure || isMobileNetworkSourceError(error)) {
-    const message = stripMobileNativeExceptionNoise(errorMessage(error));
-    const cause = MOBILE_LOGIN_NETWORK_CAUSES.find(([, pattern]) =>
-      pattern.test(message),
-    )?.[0];
+  if (isMobileNetworkSourceError(error)) {
+    const cause = mobileNetworkCause(error);
     return cause ? copy[cause] : describeMobileErrorDetail(error, copy.network);
   }
   if (

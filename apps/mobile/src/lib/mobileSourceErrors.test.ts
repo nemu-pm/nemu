@@ -525,6 +525,72 @@ describe("native exception text never headlines a source error", () => {
   });
 });
 
+describe("a source operation that failed on the network", () => {
+  // iOS URLError descriptions as a zh or ja iPhone words them (CFNetwork's
+  // own tables), as native rethrows them from a browse, search or page load.
+  const native = (message: string) =>
+    new Error(`NemuAidokuSandboxException: ${message} (at NemuAidoku/NemuAidokuModule.swift:42)`);
+  const localizedMessages = [
+    "The Internet connection appears to be offline.",
+    "A server with the specified hostname could not be found.",
+    "The network connection was lost.",
+    "Could not connect to the server.",
+    "请求超时。",
+    "似乎已断开与互联网的连接。",
+    "未能找到使用指定主机名的服务器。",
+    "网络连接已中断。",
+    "无法连接服务器。",
+    "TLS错误导致安全连接失败。",
+    "リクエストがタイムアウトになりました。",
+    "インターネット接続がオフラインのようです。",
+    "指定されたホスト名のサーバが見つかりませんでした。",
+    "ネットワーク接続が切れました。",
+    "サーバに接続できませんでした。",
+  ];
+
+  test("gets the network copy whatever language the platform used", () => {
+    for (const language of ["en", "zh", "ja"] as const) {
+      const strings = getMobileStrings(language);
+      for (const message of localizedMessages) {
+        expect(isMobileNetworkSourceError(native(message))).toBe(true);
+        expect(
+          getMobileSourceOperationErrorCopy(
+            native(message),
+            strings.sourceBrowse.sourceSearchFailed,
+            strings,
+          ),
+        ).toEqual({
+          title: strings.common.sourceNetworkError,
+          detail: strings.common.sourceNetworkErrorDescription,
+        });
+        expect(getMobileSourceErrorSummary(native(message), strings)).toBe(
+          strings.common.sourceNetworkError,
+        );
+      }
+    }
+  });
+
+  test("a request the sandbox reports failed in transport is a network failure", () => {
+    expect(
+      isMobileNetworkSourceError(
+        Object.assign(new Error("Socket closed by peer"), {
+          name: "AidokuReplayTransportError",
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  test("a cancellation or the source's own failure is not", () => {
+    expect(
+      isMobileNetworkSourceError(
+        Object.assign(new Error("请求超时。"), { name: "AbortError" }),
+      ),
+    ).toBe(false);
+    expect(isMobileNetworkSourceError(new Error("Chapter not found"))).toBe(false);
+    expect(isMobileNetworkSourceError(new Error("找不到章节"))).toBe(false);
+  });
+});
+
 describe("source failures that mention WebAssembly", () => {
   // Captured from the iOS sandbox's engine (JSC) loading Raw FREE v11, whose
   // package imports `net.get_url`, a host function aidoku-runtime gained only
