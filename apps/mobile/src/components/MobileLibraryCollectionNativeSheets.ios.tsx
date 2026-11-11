@@ -3,12 +3,10 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Button as SwiftButton,
-  ContextMenu as SwiftContextMenu,
   Host as SwiftHost,
   HStack as SwiftHStack,
   ProgressView as SwiftProgressView,
   Section as SwiftSection,
-  SwipeActions as SwiftSwipeActions,
   Text as SwiftText,
 } from "@expo/ui/swift-ui";
 import {
@@ -30,6 +28,7 @@ import {
   NativeDestructiveDialog,
   NativeNameAlert,
 } from "./MobileNativeFormSheetParts.ios";
+import { NativeCollectionActionsRow } from "./MobileCollectionNativeRows.ios";
 import { nativeGroupedRowColors } from "./MobileNativeFormSheetColors";
 import type {
   MobileCollectionNameNativeSheetProps,
@@ -282,79 +281,46 @@ export function MobileCollectionsManagerNativeSheet({
           const count = collectionCount(collection.collectionId, membership);
           const countLabel = bookCountText(count, strings);
           return (
-            <SwiftSwipeActions key={collection.collectionId}>
-              <SwiftContextMenu>
-                <SwiftContextMenu.Trigger>
-                  {/* On the row: a regular-width popover's arrow points at what it presents from. */}
-                  <NativeDestructiveDialog
-                    presented={removeTarget?.collectionId === collection.collectionId}
-                    title={formatMobileString(strings.library.removeCollectionNamed, {
-                      name: collection.name,
-                    })}
-                    message={strings.library.removeCollectionConfirm}
-                    confirmLabel={strings.common.remove}
-                    cancelLabel={strings.common.cancel}
-                    onConfirm={() => {
-                      setRemoveTarget(null);
-                      onRemove(collection);
-                    }}
-                    onCancel={() => setRemoveTarget(null)}
-                  >
-                    <NativeCheckRow
-                      title={collection.name}
-                      value={String(count)}
-                      systemImage="rectangle.stack"
-                      selectedSystemImage="rectangle.stack.fill"
-                      selected={selectedCollectionId === collection.collectionId}
-                      disabled={busy}
-                      tintColor={tokens.primary}
-                      textColor={colors.text}
-                      detailColor={colors.detail}
-                      rowBackground={colors.rowBackground}
-                      accessibilityLabel={formatMobileString(strings.library.collectionChipAccessibility, {
-                        name: collection.name,
-                        countLabel,
-                      })}
-                      onPress={() => onSelect(collection.collectionId)}
-                    />
-                  </NativeDestructiveDialog>
-                </SwiftContextMenu.Trigger>
-                <SwiftContextMenu.Items>
-                  <SwiftButton
-                    label={strings.collectionMembership.renameAction}
-                    systemImage="pencil"
-                    onPress={() => setRenameTarget(collection)}
-                  />
-                  <SwiftButton
-                    label={strings.library.removeCollection}
-                    systemImage="trash"
-                    role="destructive"
-                    onPress={() => setRemoveTarget(collection)}
-                    modifiers={[tint(tokens.danger)]}
-                  />
-                </SwiftContextMenu.Items>
-              </SwiftContextMenu>
-              {/*
-                No destructive role here: SwiftUI animates a destructive swipe
-                action's row away at once, before the confirmation, and the
-                Form's row count then disagrees with its data (a
-                UICollectionView batch-update crash). The red tint marks it.
-              */}
-              <SwiftSwipeActions.Actions edge="trailing" allowsFullSwipe={false}>
-                <SwiftButton
-                  label={strings.common.remove}
-                  systemImage="trash"
-                  onPress={() => setRemoveTarget(collection)}
-                  modifiers={[tint(tokens.danger)]}
+            <NativeCollectionActionsRow
+              key={collection.collectionId}
+              strings={strings}
+              onRename={() => setRenameTarget(collection)}
+              onRemove={() => setRemoveTarget(collection)}
+            >
+              {/* On the row: a regular-width popover's arrow points at what it presents from. */}
+              <NativeDestructiveDialog
+                presented={removeTarget?.collectionId === collection.collectionId}
+                title={formatMobileString(strings.library.removeCollectionNamed, {
+                  name: collection.name,
+                })}
+                message={strings.library.removeCollectionConfirm}
+                confirmLabel={strings.common.remove}
+                cancelLabel={strings.common.cancel}
+                onConfirm={() => {
+                  setRemoveTarget(null);
+                  onRemove(collection);
+                }}
+                onCancel={() => setRemoveTarget(null)}
+              >
+                <NativeCheckRow
+                  title={collection.name}
+                  value={String(count)}
+                  systemImage="rectangle.stack"
+                  selectedSystemImage="rectangle.stack.fill"
+                  selected={selectedCollectionId === collection.collectionId}
+                  disabled={busy}
+                  tintColor={tokens.primary}
+                  textColor={colors.text}
+                  detailColor={colors.detail}
+                  rowBackground={colors.rowBackground}
+                  accessibilityLabel={formatMobileString(strings.library.collectionChipAccessibility, {
+                    name: collection.name,
+                    countLabel,
+                  })}
+                  onPress={() => onSelect(collection.collectionId)}
                 />
-                <SwiftButton
-                  label={strings.collectionMembership.renameAction}
-                  systemImage="pencil"
-                  onPress={() => setRenameTarget(collection)}
-                  modifiers={[tint(tokens.primary)]}
-                />
-              </SwiftSwipeActions.Actions>
-            </SwiftSwipeActions>
+              </NativeDestructiveDialog>
+            </NativeCollectionActionsRow>
           );
         })}
       </SwiftSection>
