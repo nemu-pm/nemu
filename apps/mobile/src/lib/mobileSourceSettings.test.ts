@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { MAX_SOURCE_SETTING_VALUE_ARRAY_ITEMS, MAX_SOURCE_SETTING_VALUES_STRING_CHARS } from "@nemu/core";
 import {
   applyMobileSourceSettingsPatch,
   snapSourceSettingSliderValue,
@@ -14,6 +15,7 @@ import {
   formatSourceSettingSliderValue,
   formatSourceSettingAccessibilityLabel,
   getFirstVisibleSourceSettingIndex,
+  getMobileSourceSettingListDraft,
   getMobileSourceSettingsNavigationResetKey,
   getSourceSegmentOptions,
   getSourceSettingOptions,
@@ -765,3 +767,28 @@ describe("source setting slider value", () => {
   });
 });
 
+
+describe("getMobileSourceSettingListDraft", () => {
+  test("trims the draft and allows adding while the list has room", () => {
+    expect(getMobileSourceSettingListDraft("ids", ["a", "b"], "  c  ", false)).toEqual({
+      trimmedDraft: "c",
+      remainingListStringChars: MAX_SOURCE_SETTING_VALUES_STRING_CHARS - 3 - 2,
+      addDisabled: false,
+    });
+  });
+
+  test("blocks an empty, disabled, oversized or full addition", () => {
+    expect(getMobileSourceSettingListDraft("ids", [], "   ", false).addDisabled).toBe(true);
+    expect(getMobileSourceSettingListDraft("ids", [], "c", true).addDisabled).toBe(true);
+    const nearlyFull = ["x".repeat(MAX_SOURCE_SETTING_VALUES_STRING_CHARS - 4)];
+    expect(getMobileSourceSettingListDraft("ids", nearlyFull, "c", false).addDisabled).toBe(false);
+    expect(getMobileSourceSettingListDraft("ids", nearlyFull, "cd", false).addDisabled).toBe(true);
+    const full = Array.from({ length: MAX_SOURCE_SETTING_VALUE_ARRAY_ITEMS }, () => "x");
+    expect(getMobileSourceSettingListDraft("ids", full, "c", false).addDisabled).toBe(true);
+  });
+
+  test("never reports a negative remaining budget", () => {
+    const over = ["x".repeat(MAX_SOURCE_SETTING_VALUES_STRING_CHARS)];
+    expect(getMobileSourceSettingListDraft("ids", over, "", false).remainingListStringChars).toBe(0);
+  });
+});

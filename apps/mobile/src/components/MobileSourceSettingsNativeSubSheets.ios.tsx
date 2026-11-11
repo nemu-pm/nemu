@@ -25,9 +25,7 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import {
-  MAX_SOURCE_SETTING_VALUE_ARRAY_ITEMS,
   MAX_SOURCE_SETTING_VALUE_STRING_LENGTH,
-  MAX_SOURCE_SETTING_VALUES_STRING_CHARS,
   moveSourceSettingListItem,
 } from "@nemu/core";
 import { useNemuTheme } from "@/design-system";
@@ -35,6 +33,7 @@ import { hapticPress, hapticSelection } from "@/lib/haptics";
 import { formatMobileString } from "@/lib/mobileI18n";
 import { MOBILE_NATIVE_FORM_ROW, getMobileNativeFormSheetHeight } from "@/lib/mobileNativeFormSheetLayout";
 import { MOBILE_SOURCE_OPTION_SHEET_SCROLL_LIMIT } from "@/lib/mobileSourceOptionSheetFrame";
+import { getMobileSourceSettingListDraft } from "@/lib/mobileSourceSettings";
 import { MobileNativeFormSheet } from "./MobileNativeFormSheet";
 import { nativeGroupedRowColors } from "./MobileNativeFormSheetColors";
 import { NativeCheckRow } from "./MobileNativeFormSheetParts.ios";
@@ -152,17 +151,8 @@ export function MobileSourceStringListNativeSheet({
   const draftState = useNativeState("");
   const [draft, setDraft] = useState("");
   const sheetHeight = useSubSheetDetent(1 + Math.max(1, items.length) + 1, setting.subtitle);
-  const trimmedDraft = draft.trim();
-  const remainingListStringChars = Math.max(
-    0,
-    MAX_SOURCE_SETTING_VALUES_STRING_CHARS -
-      setting.key.length -
-      items.reduce((total, item) => total + item.length, 0),
-  );
-  const listIsFull =
-    items.length >= MAX_SOURCE_SETTING_VALUE_ARRAY_ITEMS || remainingListStringChars === 0;
-  const draftIsTooLong = trimmedDraft.length > remainingListStringChars;
-  const addDisabled = disabled || !trimmedDraft || listIsFull || draftIsTooLong;
+  const { trimmedDraft, remainingListStringChars, addDisabled } =
+    getMobileSourceSettingListDraft(setting.key, items, draft, disabled);
 
   const addDraft = () => {
     if (addDisabled) return;
