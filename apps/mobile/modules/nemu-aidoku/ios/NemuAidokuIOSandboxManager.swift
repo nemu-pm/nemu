@@ -840,8 +840,29 @@ final class NemuAidokuIOSandboxManager: NSObject, WKNavigationDelegate {
         // A cancelled request fails with a transport error; report the
         // cancellation instead so React Native re-queues the operation.
         try cancellation.throwIfCancelled(cancelToken)
+        // During a login a transport failure goes back to the source, which
+        // may fall through to its next domain; see
+        // `NemuAidokuSandboxSessionPolicy.handsTransportFailureToSource`. The
+        // operation deadline still bounds the whole exchange.
         if response.status == 0 || response.error != nil {
-          throw Self.error(response.error ?? "Aidoku HTTP request failed.")
+          guard NemuAidokuSandboxSessionPolicy.handsTransportFailureToSource(
+            operationKind: operationKind
+          ) else {
+            throw Self.error(response.error ?? "Aidoku HTTP request failed.")
+          }
+          let failure = try invoke(
+            method: "appendReplayFailure",
+            args: [
+              operationId,
+              cursor,
+              request,
+              String((response.error ?? "Aidoku HTTP request failed.").prefix(512)),
+            ],
+            namedData: [:],
+            timeoutSeconds: remainingSeconds(deadline)
+          )
+          try Self.requireStatus(failure.value, expected: "appended")
+          continue
         }
         guard response.data.count <= nemuIOSAidokuMaxHttpBytes else {
           throw Self.error("Aidoku HTTP response exceeds the safety limit.")
