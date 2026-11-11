@@ -643,16 +643,31 @@ describe("a failed source login", () => {
     Object.assign(new Error(message), { name: "AidokuReplayTransportError" });
 
   test("names the network cause in one sentence, whatever language the platform used", () => {
+    // iOS URLError descriptions (CFNetwork's en, zh_CN and ja tables), then
+    // Android's.
     for (const [message, expected] of [
       ["The request timed out.", copy.timeout],
       ["请求超时。", copy.timeout],
-      ["要求がタイムアウトになりました。", copy.timeout],
+      ["リクエストがタイムアウトになりました。", copy.timeout],
       ["The Internet connection appears to be offline.", copy.offline],
+      ["似乎已断开与互联网的连接。", copy.offline],
+      ["インターネット接続がオフラインのようです。", copy.offline],
       ["A server with the specified hostname could not be found.", copy.hostNotFound],
-      ['Unable to resolve host "picaapi.picacomic.com": No address associated with hostname', copy.hostNotFound],
+      ["未能找到使用指定主机名的服务器。", copy.hostNotFound],
+      ["指定されたホスト名のサーバが見つかりませんでした。", copy.hostNotFound],
+      ["DNS查找错误", copy.hostNotFound],
       ["The network connection was lost.", copy.connectionLost],
+      ["网络连接已中断。", copy.connectionLost],
+      ["ネットワーク接続が切れました。", copy.connectionLost],
       ["Could not connect to the server.", copy.cannotConnect],
-      ["An SSL error has occurred and a secure connection to the server cannot be made.", copy.secureConnection],
+      ["无法连接服务器。", copy.cannotConnect],
+      ["サーバに接続できませんでした。", copy.cannotConnect],
+      ["A TLS error caused the secure connection to fail.", copy.secureConnection],
+      ["TLS错误导致安全连接失败。", copy.secureConnection],
+      ["TLSエラーが起きたため、セキュリティ保護された接続を確立できませんでした。", copy.secureConnection],
+      ['Unable to resolve host "picaapi.picacomic.com": No address associated with hostname', copy.hostNotFound],
+      ["timeout", copy.timeout],
+      ["Failed to connect to /104.21.3.4:443", copy.cannotConnect],
     ] as const) {
       expect(describeMobileSourceLoginFailure(transportFailure(message), strings)).toBe(expected);
     }

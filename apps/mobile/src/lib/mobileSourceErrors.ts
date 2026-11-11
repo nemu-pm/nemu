@@ -440,7 +440,7 @@ export function getMobileSourceOperationErrorCopy(
 const MOBILE_LOGIN_NETWORK_CAUSES: readonly [MobileSourceLoginErrorKey, RegExp][] = [
   ["offline", /\boffline\b|not connected to the internet|与互联网的连接|インターネット接続/i],
   ["timeout", /timed? ?out|超时|逾時|タイムアウト/i],
-  ["hostNotFound", /hostname could not be found|unable to resolve host|\benotfound\b|主机名|ホスト名/i],
+  ["hostNotFound", /hostname could not be found|unable to resolve host|\benotfound\b|\bdns\b|主机名|ホスト名/i],
   ["connectionLost", /connection was lost|connection reset|\beconnreset\b|unexpected end of stream|连接已中断|接続が切れ/i],
   ["secureConnection", /\bssl\b|\btls\b|secure connection|certificate|安全连接|証明書|セキュリティ保護/i],
   ["cannotConnect", /could not connect|failed to connect|connection refused|\beconnrefused\b|未能连接|无法连接|接続できません/i],
