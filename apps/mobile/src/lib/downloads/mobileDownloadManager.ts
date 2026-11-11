@@ -83,7 +83,7 @@ export type MobileDownloadedTitle = {
   fetchedAt: number;
 };
 
-type StopReason = "pause" | "cancel" | "scope" | "network";
+type StopReason = "pause" | "cancel" | "scope" | "network" | "suspend";
 
 const SAVE_DELAY_MS = 400;
 /** A chapter that failed this shortly before the network went away failed because of it. */
@@ -100,6 +100,9 @@ export class MobileDownloadManager {
   private network: MobileDownloadNetwork = { connected: null, unmetered: null };
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> = Promise.resolve();
+  /** Since when the app's background time ran out (epoch ms); null while it may run. */
+  private suspendedAt: number | null = null;
+  private userStarts = 0;
 
   constructor(
     private readonly files: MobileDownloadFiles,
@@ -119,6 +122,9 @@ export class MobileDownloadManager {
   ready(): Promise<void> {
     return this.loading;
   }
+
+  /** Downloads someone started or resumed (each one that changed the queue). */
+  getUserStarts = (): number => this.userStarts;
 
   /** The source access the queue runs with; nothing starts before it is set. */
   setSourceAccess(access: MobileDownloadSourceAccess | null): void {
@@ -171,7 +177,7 @@ export class MobileDownloadManager {
   }
 
   enqueue(requests: readonly MobileDownloadRequest[]): void {
-    this.update(enqueueMobileDownloads(this.state, requests, this.now()));
+    this.startedByUser(enqueueMobileDownloads(this.state, requests, this.now()));
     this.pump();
   }
 
@@ -183,7 +189,26 @@ export class MobileDownloadManager {
   }
 
   resume(keys: ReadonlySet<string> | null = null): void {
-    this.update(resumeMobileDownloads(this.state, keys, this.now()));
+    this.startedByUser(resumeMobileDownloads(this.state, keys, this.now()));
+    this.pump();
+  }
+
+  /**
+   * The app's background time ran out (at `at`): running chapters stop,
+   * keep their saved pages and stay queued until `wake`.
+   */
+  suspend(at: number = this.now()): Promise<void> {
+    this.suspendedAt ??= at;
+    this.stopAll("suspend");
+    return this.flush();
+  }
+
+  /** Back in the foreground. Chapters that failed while the app was held up go back in line. */
+  wake(): void {
+    const since = this.suspendedAt;
+    if (since === null) return;
+    this.suspendedAt = null;
+    this.update(requeueMobileDownloadJobsFailedSince(this.state, since, this.now()));
     this.pump();
   }
 
@@ -268,6 +293,12 @@ export class MobileDownloadManager {
     this.pump();
   }
 
+  /** Chapters are downloading, or queued ones will start on their own. */
+  isRunning(): boolean {
+    const startable = this.access !== null && this.scopeDirectory !== null && this.canRun() && this.suspendedAt === null;
+    return this.state.jobs.some((job) => job.status === "downloading" || (startable && job.status === "queued"));
+  }
+
   /** Whether the queue would start a chapter right now (for the Downloads page). */
   isWaitingForNetwork(): boolean {
     return this.access !== null && !this.canRun();
@@ -338,6 +369,12 @@ export class MobileDownloadManager {
     return true;
   }
 
+  private startedByUser(next: MobileDownloadState): void {
+    if (next === this.state) return;
+    this.userStarts += 1;
+    this.update(next);
+  }
+
   private emit(): void {
     for (const listener of [...this.listeners]) listener();
   }
@@ -380,7 +417,7 @@ export class MobileDownloadManager {
   private pump(): void {
     const access = this.access;
     const directory = this.scopeDirectory;
-    if (!access || !directory || !this.canRun()) return;
+    if (!access || !directory || !this.canRun() || this.suspendedAt !== null) return;
     for (const job of pickRunnableMobileDownloads(this.state, new Set(this.running.keys()))) {
       this.start(job, access, directory);
     }
@@ -426,7 +463,12 @@ export class MobileDownloadManager {
         }
         if (this.scopeDirectory !== directory || run.stop === "pause") return;
         // Not the chapter's fault: back in line, its saved pages kept.
-        if (run.stop === "scope" || run.stop === "network" || this.network.connected === false) {
+        if (
+          run.stop === "scope" ||
+          run.stop === "network" ||
+          run.stop === "suspend" ||
+          this.network.connected === false
+        ) {
           this.update(requeueMobileDownloadJob(this.state, job.key, this.now()));
           return;
         }

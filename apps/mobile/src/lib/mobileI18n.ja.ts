@@ -1493,5 +1493,8 @@ export const mobileStringsJa: MobileStrings = {
     localOnlyFooter: "ダウンロードしたチャプターはこのデバイスにのみ保存されます。",
     notDownloadedOfflineTitle: "ダウンロードされていません",
     notDownloadedOfflineDetail: "オンラインに戻るとこのチャプターを開けます。",
+    backgroundTitle: "チャプターをダウンロード中",
+    backgroundProgressOne: "{{done}}/1話",
+    backgroundProgressOther: "{{done}}/{{total}}話",
   },
 };

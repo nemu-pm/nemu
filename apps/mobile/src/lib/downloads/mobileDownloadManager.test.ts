@@ -289,6 +289,78 @@ describe("download manager", () => {
     expect(manager.getState().jobs[0]?.status).toBe("failed");
   });
 
+  test("says while the queue runs, and counts the downloads someone starts", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { manager } = await ready({ gate });
+    expect(manager.isRunning()).toBe(false);
+    manager.enqueue([request("c1"), request("c2")]);
+    expect(manager.getUserStarts()).toBe(1);
+    expect(manager.isRunning()).toBe(true);
+    // Already queued: nothing started.
+    manager.enqueue([request("c1")]);
+    expect(manager.getUserStarts()).toBe(1);
+    await flush();
+    manager.setNetwork({ connected: false, unmetered: null });
+    release();
+    await flush();
+    expect(manager.getState().jobs.map((job) => job.status)).toEqual(["queued", "queued"]);
+    expect(manager.isRunning()).toBe(false);
+    manager.pause(null);
+    manager.resume(null);
+    expect(manager.getUserStarts()).toBe(2);
+    expect(manager.isRunning()).toBe(false);
+  });
+
+  test("background time running out holds the queue until the app is back", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { manager, fetched } = await ready({ gate });
+    manager.enqueue([request("c1"), request("c2")]);
+    await flush();
+    await manager.suspend();
+    release();
+    await flush();
+    expect(manager.getState().jobs.map((job) => job.status)).toEqual(["queued", "queued"]);
+    expect(manager.isRunning()).toBe(false);
+    const fetchedWhileSuspended = fetched.length;
+    manager.setNetwork({ connected: true, unmetered: true });
+    await flush();
+    expect(fetched).toHaveLength(fetchedWhileSuspended);
+    manager.wake();
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(2);
+  });
+
+  test("a chapter that failed after the background time ran out is retried when the app is back", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let clock = 100_000;
+    let body = HTML;
+    const fake = setup({ gate, body: () => body });
+    const manager = new MobileDownloadManager(fake.files, () => clock);
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.enqueue([request("c1")]);
+    await flush();
+    // The app was held up: its request failed before JS heard the time ran out.
+    clock = 101_000;
+    release();
+    await flush();
+    expect(manager.getState().jobs[0]?.status).toBe("failed");
+    await manager.suspend(100_500);
+    body = JPEG;
+    manager.wake();
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
+  });
+
   test("pause holds the chapter, cancel drops it and its partial pages", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {

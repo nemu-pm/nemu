@@ -1,12 +1,18 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import { addNetworkStateListener, getNetworkStateAsync, NetworkStateType, type NetworkState } from "expo-network";
 import { useMobileDataStore } from "@/data/mobileDataContext";
+import { useMobileLanguageSettings } from "@/data/mobileHooks";
 import { emitMobileDataChanged } from "@/data/mobileDataEvents";
 import type { MobileDataStore } from "@/data/storeTypes";
+import {
+  MobileDownloadBackgroundSession,
+  type MobileDownloadBackgroundCopy,
+} from "@/lib/downloads/mobileDownloadBackground";
 import { mobileDownloads } from "@/lib/downloads/mobileDownloads";
 import type { MobileDownloadSourceAccess } from "@/lib/downloads/mobileDownloadManager";
 import { classifyMobileNetworkState } from "@/lib/mobileConnectivity";
+import { formatMobileString, getMobileStrings } from "@/lib/mobileI18n";
 import { downloadMobileReaderPageToTemporaryFile } from "@/lib/mobileImageCache";
 import {
   getMobileInstalledSourceSettingsKeys,
@@ -22,6 +28,7 @@ import {
   registerMobileSourceProfileTransitionHandler,
 } from "@/sources/mobileSourceProfileScope";
 import { makeMobileRuntimeSourceKey, normalizeInstalledSource } from "@/sources/mobileSourceRuntime";
+import { NemuBackgroundDownloadsModule } from "../../modules/nemu-background-downloads";
 
 /**
  * The page list a chapter download works from: the reader's own request
@@ -86,6 +93,17 @@ function networkFor(state: NetworkState) {
   };
 }
 
+function backgroundCopy(appLanguage: unknown): MobileDownloadBackgroundCopy {
+  const strings = getMobileStrings(appLanguage).downloads;
+  return (done, total) => ({
+    title: strings.backgroundTitle,
+    subtitle: formatMobileString(total === 1 ? strings.backgroundProgressOne : strings.backgroundProgressOther, {
+      done,
+      total,
+    }),
+  });
+}
+
 /**
  * Runs the download queue for the signed-in profile: source access from the
  * data store, the network (and the Wi-Fi-only choice), and the state saved
@@ -94,6 +112,12 @@ function networkFor(state: NetworkState) {
  */
 export function MobileDownloadsBridge() {
   const store = useMobileDataStore();
+  const { appLanguage } = useMobileLanguageSettings();
+  const copy = useRef(backgroundCopy(appLanguage));
+
+  useEffect(() => {
+    copy.current = backgroundCopy(appLanguage);
+  }, [appLanguage]);
 
   useEffect(() => {
     void mobileDownloads.switchProfileScope(getActiveMobileSourceProfileScope());
@@ -117,11 +141,44 @@ export function MobileDownloadsBridge() {
     const subscription = addNetworkStateListener((state) => mobileDownloads.setNetwork(networkFor(state)));
     const appState = AppState.addEventListener("change", (next) => {
       if (next !== "active") void mobileDownloads.flush();
+      else mobileDownloads.wake();
     });
     return () => {
       mounted = false;
       subscription.remove();
       appState.remove();
+    };
+  }, []);
+
+  // iOS: the queue keeps running after the app leaves the foreground.
+  useEffect(() => {
+    const native = NemuBackgroundDownloadsModule;
+    if (!native) return;
+    const session = new MobileDownloadBackgroundSession(
+      {
+        begin: (progress, userInitiated) => void native.begin(progress, userInitiated).catch(() => undefined),
+        update: (progress) => void native.update(progress).catch(() => undefined),
+        end: (success) => void native.end(success).catch(() => undefined),
+      },
+      (done, total) => copy.current(done, total),
+    );
+    const sync = () =>
+      session.sync(mobileDownloads.getState(), mobileDownloads.isRunning(), mobileDownloads.getUserStarts());
+    sync();
+    const unsubscribe = mobileDownloads.subscribe(sync);
+    const expiry = native.addListener("onExpire", ({ kind, at }) => {
+      // Stopped from the system UI: the person paused their downloads.
+      if (kind === "continued") {
+        mobileDownloads.pause(null);
+        void mobileDownloads.flush();
+      } else {
+        void mobileDownloads.suspend(at);
+      }
+    });
+    return () => {
+      unsubscribe();
+      expiry.remove();
+      session.close();
     };
   }, []);
 
