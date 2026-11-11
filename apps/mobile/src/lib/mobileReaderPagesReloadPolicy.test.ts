@@ -136,7 +136,7 @@ describe("incidental-churn guards across screens", () => {
   });
 
   test("source settings reload does not flash loading for the same source", () => {
-    const hooks = mobileSource("data/mobileHooks.ts");
+    const hooks = mobileSource("data/useSourceSettings.ts");
     expect(hooks).toContain(
       "loadedSourceSettingsSignature.current !== sourceSettingsLoadSignature\n    ) {\n      setLoading(true);",
     );
