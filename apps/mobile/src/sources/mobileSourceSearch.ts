@@ -17,16 +17,13 @@ import {
   type MobileSourceExecutorRuntime,
 } from "./mobileSourceExecutor";
 import {
-  defaultMobileSourceSessionCache,
   MOBILE_SOURCE_SESSION_POOL_SIZE,
   type MobileSourceSessionCache,
+  prepareMobileSourceSession,
 } from "./mobileSourceExecutorCache";
 import {
-  defaultMobileSourceSettings,
   filterEnabledMobileInstalledSources,
-  makeMobileRuntimeSourceKey,
   MOBILE_TACHIYOMI_UNSUPPORTED_DETAIL,
-  normalizeInstalledSource,
 } from "./mobileSourceRuntime";
 import { lcsLength, mergeAuthors } from "@nemu/core/sources";
 import { compareMobileText } from "@/lib/mobileLocaleFormat";
@@ -477,10 +474,10 @@ export async function searchMobileSource(
       detail: MOBILE_TACHIYOMI_UNSUPPORTED_DETAIL,
     };
   }
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (options.getSourceSettings ?? defaultMobileSourceSettings)(sourceKey, source);
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
+  const { normalized, settings, cache } = await prepareMobileSourceSession(
+    source,
+    options,
+  );
 
   return cache.withSession(
     normalized,

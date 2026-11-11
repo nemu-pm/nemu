@@ -10,18 +10,13 @@ import {
   type MobileSourceExecutorRuntime,
 } from "./mobileSourceExecutor";
 import {
-  defaultMobileSourceSessionCache,
   type MobileSourceSessionCache,
+  prepareMobileSourceSession,
 } from "./mobileSourceExecutorCache";
 import {
   notifyMobileSourcePackageHydrated,
   type MobileSourcePackageHydrationHandler,
 } from "./mobileSourcePackageLoader";
-import {
-  defaultMobileSourceSettings,
-  makeMobileRuntimeSourceKey,
-  normalizeInstalledSource,
-} from "./mobileSourceRuntime";
 import { withMobileSourceOperationTimeout } from "./mobileSourceOperationTimeout";
 import type { MobileSourcePriorityInput } from "./mobileSourceRuntimeScheduler";
 import { mergeAuthors } from "@nemu/core/sources";
@@ -220,12 +215,10 @@ export async function refreshMobileSourceDetails(
   mangaId: string,
   options: MobileSourceDetailsOptions = {},
 ): Promise<MobileSourceDetailsRefresh> {
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (
-    options.getSourceSettings ?? defaultMobileSourceSettings
-  )(sourceKey, source);
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
+  const { normalized, sourceKey, settings, cache } = await prepareMobileSourceSession(
+    source,
+    options,
+  );
 
   return cache.withSession(
     normalized,
@@ -276,12 +269,10 @@ export async function refreshMobileSourceMetadata(
   mangaId: string,
   options: MobileSourceDetailsOptions = {},
 ): Promise<MobileSourceMetadataRefresh> {
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (
-    options.getSourceSettings ?? defaultMobileSourceSettings
-  )(sourceKey, source);
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
+  const { normalized, settings, cache } = await prepareMobileSourceSession(
+    source,
+    options,
+  );
 
   return cache.withSession(
     normalized,
@@ -321,12 +312,10 @@ export async function refreshMobileSourceChapters(
   mangaId: string,
   options: MobileSourceDetailsOptions = {},
 ): Promise<MobileSourceChaptersRefresh> {
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (
-    options.getSourceSettings ?? defaultMobileSourceSettings
-  )(sourceKey, source);
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
+  const { normalized, settings, cache } = await prepareMobileSourceSession(
+    source,
+    options,
+  );
 
   return cache.withSession(
     normalized,

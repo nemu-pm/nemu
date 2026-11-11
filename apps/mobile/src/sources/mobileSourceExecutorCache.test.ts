@@ -4,9 +4,11 @@ import type { MobileSourceExecutorSession } from "./mobileSourceExecutor";
 import type { MobileRuntimeSource } from "./mobileSourceRuntime";
 import {
   createMobileSourceSessionCache,
+  defaultMobileSourceSessionCache,
   hashSettings,
   MOBILE_SOURCE_SESSION_POOL_SIZE,
   MobileSourceSessionInvalidatedError,
+  prepareMobileSourceSession,
 } from "./mobileSourceExecutorCache";
 import { MobileSourceOperationTimeoutError } from "./mobileSourceOperationTimeout";
 
@@ -900,5 +902,35 @@ describe("mobileSourceExecutorCache", () => {
     );
     expect(again).toBe("bound");
     expect(bound).toEqual([{ priority: "user" }, { priority: "normal" }]);
+  });
+});
+
+describe("prepareMobileSourceSession", () => {
+  const installed = {
+    id: "aidoku-community:en.example",
+    registryId: "aidoku-community",
+    version: 2,
+  };
+
+  test("reads the caller's settings under the runtime source key", async () => {
+    const reads: string[] = [];
+    const cache = createMobileSourceSessionCache({ factory: makeFactory([]) });
+    const prepared = await prepareMobileSourceSession(installed, {
+      getSourceSettings: async (sourceKey) => {
+        reads.push(sourceKey);
+        return { language: "en" };
+      },
+      sessionCache: cache,
+    });
+    expect(prepared.normalized.sourceId).toBe("en.example");
+    expect(reads).toEqual([prepared.sourceKey]);
+    expect(prepared.settings).toEqual({ language: "en" });
+    expect(prepared.cache).toBe(cache);
+  });
+
+  test("falls back to package defaults and the shared cache", async () => {
+    const prepared = await prepareMobileSourceSession(installed, {});
+    expect(prepared.settings).toEqual({});
+    expect(prepared.cache).toBe(defaultMobileSourceSessionCache);
   });
 });
