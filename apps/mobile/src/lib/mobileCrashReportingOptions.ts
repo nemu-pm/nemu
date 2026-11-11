@@ -6,7 +6,7 @@ import {
 } from "@nemu/core/crash-reporting";
 
 /** Share of sessions that send a performance trace (errors are always sent). */
-export const MOBILE_CRASH_REPORTS_TRACES_SAMPLE_RATE = 0.05;
+export const MOBILE_CRASH_REPORTS_TRACES_SAMPLE_RATE = 0.2;
 
 /** The stored "Share crash reports" choice: on unless turned off. */
 export function parseMobileCrashReportsChoice(text: string | null | undefined): boolean {

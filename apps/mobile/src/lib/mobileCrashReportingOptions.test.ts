@@ -46,7 +46,7 @@ describe("Sentry options", () => {
       enableUserInteractionTracing: false,
       enhanceFetchErrorMessages: false,
     });
-    expect(MOBILE_CRASH_REPORTS_TRACES_SAMPLE_RATE).toBeLessThanOrEqual(0.05);
+    expect(MOBILE_CRASH_REPORTS_TRACES_SAMPLE_RATE).toBeLessThanOrEqual(0.2);
     for (const key of [
       "profilesSampleRate",
       "replaysSessionSampleRate",
