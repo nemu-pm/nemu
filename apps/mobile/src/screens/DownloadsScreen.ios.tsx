@@ -1,4 +1,3 @@
-import { Fragment, type ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Stack } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -12,16 +11,18 @@ import {
   useNemuTheme,
 } from "@/design-system";
 import { ExploreSettingsActionGroup, ExploreSettingsFootnote } from "@/components/explore/ExploreSettingsActionGroup";
-import { ExploreSettingsGlyph } from "@/components/explore/ExploreSettingsGlyph";
+import {
+  ExploreSettingsCard as Group,
+  ExploreSettingsCardHeader as GroupHeader,
+  ExploreSettingsCardRow as Row,
+  ExploreSettingsCardSeparator as Separator,
+} from "@/components/explore/ExploreSettingsCard";
 import { useMobileDownloadsPage } from "@/lib/downloads/useMobileDownloadsPage";
-import { MOBILE_EXPLORE_GROUP_SHAPE, MOBILE_SETTINGS_GROUP_INSET } from "@/lib/mobileExploreRadius";
+import { MOBILE_SETTINGS_GROUP_INSET } from "@/lib/mobileExploreRadius";
 import { useMobileAdaptiveLayout } from "@/lib/MobileWindowLayoutContext";
 import { getMobileReadableGutters } from "@/lib/mobileReadableWidth";
 import { hapticSelection } from "@/lib/haptics";
-import { MOBILE_SETTINGS_GLYPH } from "@/lib/mobileSettingsGlyph";
 import { ContextMenuView } from "../../modules/nemu-window-layout";
-
-type IoniconName = keyof typeof Ionicons.glyphMap;
 
 /**
  * Settings > Downloads, in the Data Management page's cards: what the
@@ -201,86 +202,9 @@ export function DownloadsScreen() {
   );
 }
 
-/** A card of the Data Management page; a heading (glyph and title) above its rows when given. */
-function Group({ header, children }: { header?: ReactNode; children: ReactNode }) {
-  const { tokens } = useNemuTheme();
-  return (
-    <View
-      style={[
-        styles.group,
-        header ? styles.headedGroup : null,
-        { backgroundColor: tokens.card, borderColor: tokens.cardBorder },
-      ]}
-    >
-      {header ? (
-        <Fragment>
-          {header}
-          <View style={styles.headedRows}>{children}</View>
-        </Fragment>
-      ) : (
-        children
-      )}
-    </View>
-  );
-}
-
-function GroupHeader({ icon, title }: { icon: IoniconName; title: string }) {
-  const { tokens } = useNemuTheme();
-  return (
-    <View style={styles.header}>
-      <View style={styles.headerGlyph}>
-        <ExploreSettingsGlyph name={icon} />
-      </View>
-      <NemuText accessibilityRole="header" style={[styles.headerTitle, { color: tokens.foreground }]}>
-        {title}
-      </NemuText>
-    </View>
-  );
-}
-
-function Row({ first = false, children }: { first?: boolean; children: ReactNode }) {
-  return (
-    <View>
-      {first ? null : <Separator />}
-      <View style={styles.row}>{children}</View>
-    </View>
-  );
-}
-
-/** A hairline on the card's inset, above a row. */
-function Separator() {
-  const { tokens } = useNemuTheme();
-  return <View style={[styles.separator, { backgroundColor: tokens.border }]} />;
-}
-
 const styles = StyleSheet.create({
   list: { gap: 16, paddingTop: 8 },
   wrap: { gap: 8 },
-  group: {
-    ...MOBILE_EXPLORE_GROUP_SHAPE,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  headedGroup: { paddingTop: 12 },
-  headedRows: { marginTop: 4 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: MOBILE_SETTINGS_GROUP_INSET,
-  },
-  // The glyph itself, not its box, sits on the group's inset, as the Settings card headings do.
-  headerGlyph: { marginLeft: -(MOBILE_SETTINGS_GLYPH.box - MOBILE_SETTINGS_GLYPH.size) / 2 },
-  headerTitle: { flex: 1, fontSize: 15, lineHeight: 20, fontWeight: nemuFontWeight.semibold },
-  row: {
-    minHeight: 52,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingHorizontal: MOBILE_SETTINGS_GROUP_INSET,
-    paddingVertical: 8,
-  },
   bleed: { overflow: "hidden" },
   jobRow: { gap: 2, paddingHorizontal: MOBILE_SETTINGS_GROUP_INSET, paddingVertical: 12 },
   mangaRow: {
@@ -290,13 +214,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: MOBILE_SETTINGS_GROUP_INSET,
     paddingVertical: 10,
-  },
-  separator: {
-    position: "absolute",
-    top: 0,
-    left: MOBILE_SETTINGS_GROUP_INSET,
-    right: 0,
-    height: StyleSheet.hairlineWidth,
   },
   text: { flex: 1, minWidth: 0, gap: 2 },
   title: { flexShrink: 1, fontSize: 16, lineHeight: 21, fontWeight: nemuFontWeight.medium },
