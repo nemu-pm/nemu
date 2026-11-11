@@ -101,10 +101,26 @@ type NormalizedRequest = {
   body: string | null;
 };
 
-type ReplayResponse = {
-  request: NormalizedRequest;
-  response: HttpResponse;
-};
+/**
+ * One recorded answer to a source request: the server's response, or the
+ * transport failure (timeout, reset, unreachable host) the native host hit.
+ * A failure is thrown from the bridge, which the runtime's `net.send` turns
+ * into a `RequestError` the source handles itself — as Aidoku does — so a
+ * source can fall through to its next domain instead of the whole operation
+ * aborting.
+ */
+type ReplayResponse =
+  | { request: NormalizedRequest; response: HttpResponse; failure?: never }
+  | { request: NormalizedRequest; failure: string; response?: never };
+
+const MAX_REPLAY_FAILURE_LENGTH = 512;
+
+export class AidokuReplayTransportError extends Error {
+  constructor(detail: string) {
+    super(detail || "Aidoku HTTP request failed.");
+    this.name = "AidokuReplayTransportError";
+  }
+}
 
 type SandboxOperation = SandboxJsReplayState & {
   id: string;
@@ -996,6 +1012,7 @@ async function executeSourceOperation(
 function createReplayBridge(state: SandboxOperation): {
   bridge: HttpBridge;
   consumedResponses: () => number;
+  lastTransportFailure: () => string | null;
 } {
   let cursor = 0;
   return {
@@ -1016,10 +1033,14 @@ function createReplayBridge(state: SandboxOperation): {
           );
         }
         cursor += 1;
+        if (replay.failure !== undefined) {
+          throw new AidokuReplayTransportError(replay.failure);
+        }
         return replay.response;
       },
     },
     consumedResponses: () => cursor,
+    lastTransportFailure: () => state.replay[cursor - 1]?.failure ?? null,
   };
 }
 
@@ -1104,6 +1125,22 @@ async function runOperation(state: SandboxOperation): Promise<string> {
         code: "non-deterministic-replay",
         detail:
           "Aidoku source did not consume every recorded replay response.",
+      });
+    }
+    // A login the source declines right after its last request failed in
+    // transport never reached the server: report the network failure, not
+    // rejected credentials.
+    const transportFailure = replayBridge.lastTransportFailure();
+    if (
+      value === false &&
+      transportFailure !== null &&
+      (state.input.kind === "handle-basic-login" ||
+        state.input.kind === "handle-web-login")
+    ) {
+      return result({
+        status: "error",
+        code: "runtime-failed",
+        detail: transportFailure || "Aidoku HTTP request failed.",
       });
     }
     const settingsPatch = settingsTransaction.encodedPatch();
@@ -1420,6 +1457,52 @@ export const NemuAidokuSandbox = {
         },
       });
       state.replayByteLength += bytes.byteLength;
+      state.pendingRequest = null;
+      return result({ status: "appended" });
+    } catch (error) {
+      return result({
+        status: "error",
+        code: "replay-rejected",
+        detail: boundedErrorMessage(error),
+      });
+    }
+  },
+
+  /**
+   * Records that the pending request failed in transport (no HTTP response),
+   * so the next replay hands the source a request error to handle.
+   */
+  appendReplayFailure(
+    operationId: string,
+    cursor: number,
+    rawRequest: unknown,
+    detail: unknown,
+  ): string {
+    try {
+      const state = operations.get(operationId);
+      if (!state) throw new Error("Aidoku operation expired.");
+      if (!Number.isSafeInteger(cursor) || cursor !== state.replay.length) {
+        throw new Error("Aidoku replay cursor is invalid.");
+      }
+      const request = normalizeRequest(
+        assertPlainRecord(rawRequest, "Aidoku HTTP request"),
+      );
+      if (
+        !state.pendingRequest ||
+        state.pendingRequest.cursor !== cursor ||
+        !sameRequest(state.pendingRequest.request, request)
+      ) {
+        throw new Error(
+          "Aidoku replay failure does not match the pending request.",
+        );
+      }
+      state.replay.push({
+        request,
+        failure:
+          typeof detail === "string"
+            ? detail.slice(0, MAX_REPLAY_FAILURE_LENGTH)
+            : "",
+      });
       state.pendingRequest = null;
       return result({ status: "appended" });
     } catch (error) {
