@@ -757,6 +757,7 @@ import {
   type MobileSourcePackageHydration,
 } from "@/sources/mobileSourcePackageLoader";
 import { mobileDownloads } from "@/lib/downloads/mobileDownloads";
+import { getMobileReaderOfflineChapterState } from "@/lib/mobileReaderOfflineChapter";
 import { mobileDownloadChapterKey } from "@/lib/downloads/mobileDownloadPaths";
 import type {
   MobileReaderPluginId,
@@ -1667,6 +1668,9 @@ export function ReaderScreen() {
     setFitMode: setReaderFitMode,
   } = useReaderDisplayPrefs();
   const readerConnectivity = useMobileConnectivity();
+  // Read by the page request's failure paths, which outlive the render.
+  const readerOfflineRef = useRef(readerConnectivity.offline);
+  readerOfflineRef.current = readerConnectivity.offline;
   const readerPlugins = useMobileReaderPlugins();
   const installedReaderSources = useInstalledSources({ includeLocalArchive: true });
   // The gallery's own handle (list rows and list offsets) ...
@@ -5405,7 +5409,9 @@ export function ReaderScreen() {
       : prefetched
         ? await prefetched
         : null;
-    if (!result && installedSource) {
+    // Offline, a neighbour that is neither downloaded nor prefetched has no
+    // answer to wait for: the chapter's own open says it is not downloaded.
+    if (!result && installedSource && !readerOfflineRef.current) {
       // A source call in the opening window of a cache-painted open would boot
       // a cold sandbox under the cover's fade: it waits for the fade to end.
       await waitForReaderOpeningWindow(readerOpeningGateRef.current, {
@@ -8523,6 +8529,13 @@ export function ReaderScreen() {
             processPageImages,
           }),
         );
+        // Offline with neither this chapter's files nor a page list to paint:
+        // the source cannot answer, so say so now instead of after its
+        // requests time out. The reader retries it once the network is back.
+        if (!persisted && !prefetched && readerOfflineRef.current) {
+          setPagesState({ ...getMobileReaderOfflineChapterState(effectStrings), pages: [] });
+          return;
+        }
         let refreshed: MobileReaderPagesRefresh | null = null;
         if (prefetched) {
           // The title / source page starts this prefetch at the tap, so it
@@ -8583,6 +8596,10 @@ export function ReaderScreen() {
         }
 
         if (readerPagesRequestRunRef.current !== requestRun) return;
+        if (refreshed.status === "blocked" && readerOfflineRef.current) {
+          setPagesState({ ...getMobileReaderOfflineChapterState(effectStrings), pages: [] });
+          return;
+        }
         if (refreshed.status === "blocked") {
           // The executor's refusal detail is an English log line (for a
           // disabled source it carries the `[source-disabled]` marker); the
@@ -8695,6 +8712,10 @@ export function ReaderScreen() {
             ...getMobileReaderLockedChapterState(effectStrings),
             pages: [],
           });
+          return;
+        }
+        if (readerOfflineRef.current) {
+          setPagesState({ ...getMobileReaderOfflineChapterState(effectStrings), pages: [] });
           return;
         }
         const presentation = getMobileSourceErrorPresentation(
