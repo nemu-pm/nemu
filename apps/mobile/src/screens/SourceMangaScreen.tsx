@@ -30,6 +30,7 @@ import {
   renderMobileDownloadBarMenu,
   renderMobileDownloadSelectionToolbars,
 } from "@/components/MobileDownloadBarMenu";
+import { getMobileDownloadedSourceDetail } from "@/lib/downloads/mobileDownloads";
 import { useMobileMangaDownloads } from "@/lib/downloads/useMobileMangaDownloads";
 import { mobileDownloads } from "@/lib/downloads/mobileDownloads";
 import { mobileDownloadChapterKey } from "@/lib/downloads/mobileDownloadPaths";
@@ -636,7 +637,11 @@ export function SourceMangaScreen() {
       // is still the render-time value on a first load.
       let requestSourceKey: string | undefined;
       try {
-        const cachedEntry = await getCachedMobileSourceDetail(detailCacheKey);
+        // A title with downloads keeps its own copy: it still opens offline
+        // once the detail cache has let it go (Clear Cache, eviction).
+        const cachedEntry =
+          (await getCachedMobileSourceDetail(detailCacheKey)) ??
+          (await getMobileDownloadedSourceDetail({ registryId, sourceId, mangaId }));
         if (cancelled) return;
         hadCachedDetails = cachedEntry !== null;
         if (cachedEntry) {

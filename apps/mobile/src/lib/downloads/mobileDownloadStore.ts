@@ -1,4 +1,4 @@
-import type { ChapterSummary } from "@/data/schema";
+import type { ChapterSummary, MangaMetadata } from "@/data/schema";
 import type { MobileReaderPage } from "@/sources/mobileSourcePages";
 import type { MobileDownloadFiles } from "./mobileDownloadFiles";
 import {
@@ -16,8 +16,8 @@ import type {
 
 /**
  * The read side of a downloaded chapter: its manifest, the work's saved
- * chapter index (for chapter-to-chapter navigation offline), and the reader
- * pages they make.
+ * chapter index and details (for chapter-to-chapter navigation and the title
+ * page offline), and the reader pages they make.
  */
 
 function parseJson(text: string | null): unknown {
@@ -111,32 +111,73 @@ export function mobileDownloadedReaderPages(
   return pages;
 }
 
-export async function readMobileDownloadChapterIndex(
+/** What a download keeps of its title, so the title page opens with no network. */
+export type MobileDownloadTitleRecord = {
+  /** The work's chapter index when its last chapter finished, or null. */
+  chapters: ChapterSummary[] | null;
+  /** The title's details as the source last gave them, or null. */
+  metadata: MangaMetadata | null;
+};
+
+function parseMetadata(value: unknown): MangaMetadata | null {
+  if (!isRecord(value) || typeof value.title !== "string") return null;
+  const strings = (list: unknown) =>
+    Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : undefined;
+  return {
+    title: value.title,
+    ...(typeof value.cover === "string" ? { cover: value.cover } : {}),
+    ...(strings(value.authors) ? { authors: strings(value.authors) } : {}),
+    ...(typeof value.description === "string" ? { description: value.description } : {}),
+    ...(strings(value.tags) ? { tags: strings(value.tags) } : {}),
+    ...(typeof value.status === "number" ? { status: value.status } : {}),
+    ...(typeof value.url === "string" ? { url: value.url } : {}),
+  };
+}
+
+export async function readMobileDownloadTitle(
   files: MobileDownloadFiles,
   scopeDirectory: string,
   ref: MobileDownloadMangaRef,
-): Promise<ChapterSummary[] | null> {
+): Promise<MobileDownloadTitleRecord> {
   const value = parseJson(
     await files
       .readText(`${scopeDirectory}/${mobileDownloadMangaDirectory(ref)}/${MOBILE_DOWNLOAD_CHAPTER_INDEX_FILE}`)
       .catch(() => null),
   );
-  if (!isRecord(value) || !Array.isArray(value.chapters)) return null;
-  const chapters = value.chapters.filter(
-    (chapter): chapter is ChapterSummary => isRecord(chapter) && typeof chapter.id === "string",
-  );
-  return chapters.length > 0 ? chapters : null;
+  if (!isRecord(value)) return { chapters: null, metadata: null };
+  const chapters = Array.isArray(value.chapters)
+    ? value.chapters.filter(
+        (chapter): chapter is ChapterSummary => isRecord(chapter) && typeof chapter.id === "string",
+      )
+    : [];
+  return { chapters: chapters.length > 0 ? chapters : null, metadata: parseMetadata(value.metadata) };
 }
 
-export async function writeMobileDownloadChapterIndex(
+export async function readMobileDownloadChapterIndex(
   files: MobileDownloadFiles,
   scopeDirectory: string,
   ref: MobileDownloadMangaRef,
-  chapters: readonly ChapterSummary[],
+): Promise<ChapterSummary[] | null> {
+  return (await readMobileDownloadTitle(files, scopeDirectory, ref)).chapters;
+}
+
+/**
+ * Rewritten as each chapter finishes. A run that has no fresh index or
+ * details keeps the ones a previous run saved.
+ */
+export async function writeMobileDownloadTitle(
+  files: MobileDownloadFiles,
+  scopeDirectory: string,
+  ref: MobileDownloadMangaRef,
+  next: { chapters: readonly ChapterSummary[] | null; metadata: MangaMetadata | null },
 ): Promise<void> {
-  if (chapters.length === 0) return;
+  const fresh = next.chapters?.length ? next.chapters : null;
+  if (!fresh && !next.metadata) return;
+  const saved = fresh && next.metadata ? null : await readMobileDownloadTitle(files, scopeDirectory, ref);
+  const chapters = fresh ?? saved?.chapters ?? null;
+  const metadata = next.metadata ?? saved?.metadata ?? null;
   await files.writeText(
     `${scopeDirectory}/${mobileDownloadMangaDirectory(ref)}/${MOBILE_DOWNLOAD_CHAPTER_INDEX_FILE}`,
-    JSON.stringify({ version: 1, chapters }),
+    JSON.stringify({ version: 1, chapters: chapters ?? [], ...(metadata ? { metadata } : {}) }),
   );
 }
