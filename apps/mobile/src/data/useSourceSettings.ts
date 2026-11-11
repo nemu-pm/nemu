@@ -104,22 +104,6 @@ export function useSourceSettings(
   const loadedSourceSettingsSignature = useRef<string | null>(null);
   const loginKeys = useMemo(() => sourceLoginStateKeys(schema), [schema]);
 
-  // The source's login state, read where the source keeps it. Display only: a
-  // failed read shows logged out rather than failing the sheet.
-  const loadLoginValues = useCallback(async () => {
-    if (!sourceStoreKey || loginKeys.length === 0) return EMPTY_LOGIN_VALUES;
-    try {
-      const own = await readSourceStore(sourceStoreKey);
-      const values: Record<string, unknown> = {};
-      for (const key of loginKeys) {
-        if (Object.prototype.hasOwnProperty.call(own, key)) values[key] = own[key];
-      }
-      return values;
-    } catch {
-      return EMPTY_LOGIN_VALUES;
-    }
-  }, [loginKeys, readSourceStore, sourceStoreKey]);
-
   const reload = useCallback(async () => {
     const currentSourceKey = sourceKey ?? null;
     const run = loadRun.current + 1;
@@ -162,20 +146,12 @@ export function useSourceSettings(
         }
         return;
       }
-      const [settings, nextLoginValues] = await Promise.all([
-        loadMobileSourceSettingsByKeys(store, sourceSettingsKeys),
-        loadLoginValues(),
-      ]);
+      const settings = await loadMobileSourceSettingsByKeys(
+        store,
+        sourceSettingsKeys,
+      );
       const userValues = settings?.values ?? {};
       const values = mergeSourceSettingValues(schema, userValues);
-      if (
-        activeSourceKey.current === currentSourceKey &&
-        loadRun.current === run
-      ) {
-        setLoginValues((current) =>
-          keepReferenceIfUnchanged(current, nextLoginValues),
-        );
-      }
       if (
         activeSourceKey.current === currentSourceKey &&
         loadRun.current === run &&
@@ -205,7 +181,6 @@ export function useSourceSettings(
       }
     }
   }, [
-    loadLoginValues,
     schema,
     sourceKey,
     sourceSettingsKeys,
@@ -216,6 +191,34 @@ export function useSourceSettings(
   useEffect(() => {
     ignoreReloadError(reload);
   }, [reload, revision]);
+
+  // The source's login state, read where the source keeps it. Apart from the
+  // load above: the native read waits behind a running source operation. A
+  // failed read shows logged out rather than failing the sheet.
+  useEffect(() => {
+    let active = true;
+    if (!sourceStoreKey || loginKeys.length === 0) {
+      setLoginValues(EMPTY_LOGIN_VALUES);
+      return;
+    }
+    void readSourceStore(sourceStoreKey)
+      .then((own) => {
+        const values: Record<string, unknown> = {};
+        for (const key of loginKeys) {
+          if (Object.prototype.hasOwnProperty.call(own, key)) values[key] = own[key];
+        }
+        return values;
+      })
+      .catch(() => EMPTY_LOGIN_VALUES)
+      .then((values) => {
+        if (active) {
+          setLoginValues((current) => keepReferenceIfUnchanged(current, values));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [loginKeys, readSourceStore, revision, sourceStoreKey]);
 
   const setSettings = useCallback(
     async (patch: Record<string, unknown>, deleteKeys: string[] = []) => {
