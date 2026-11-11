@@ -79,7 +79,7 @@ import {
 import {
   PageHeader,
   PageScaffold,
-  createNemuSoftEdgeScreenOptions,
+  createNemuNativeScreenOptions,
   renderNemuNativeToolbarButtons,
   useNemuTheme,
   usesNemuNativeHeader,
@@ -2731,7 +2731,7 @@ export function MangaDetailScreen() {
   });
   cloudflareSheetRef.current = cloudflareSheet;
   const nativeHeaderOptions = (screenTitle: string) =>
-    createNemuSoftEdgeScreenOptions(tokens, screenTitle);
+    createNemuNativeScreenOptions(tokens, screenTitle);
   // Books-style hero: once its title has scrolled away the bar shows the
   // title with a small cover beside it.
   const barCover = coverImage.source ?? zoomSeed?.cover ?? null;

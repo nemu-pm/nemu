@@ -106,7 +106,7 @@ import {
 } from "@/data/schema";
 import {
   PageScaffold,
-  createNemuSoftEdgeScreenOptions,
+  createNemuNativeScreenOptions,
   type NemuNativeHeaderAction,
   renderNemuNativeToolbarButtons,
   useNemuTheme,
@@ -2006,8 +2006,8 @@ export function SourceMangaScreen() {
     [barActions.buttons.length, barTitleShown, coverImage.source, heroTitleAway, title],
   );
   const nativeHeaderOptions = mobileDesignExploreFlag
-    ? { ...createNemuSoftEdgeScreenOptions(tokens, sourceName), headerTitle: renderBarTitle }
-    : createNemuSoftEdgeScreenOptions(tokens, sourceName);
+    ? { ...createNemuNativeScreenOptions(tokens, sourceName), headerTitle: renderBarTitle }
+    : createNemuNativeScreenOptions(tokens, sourceName);
   const navigateBack = useCallback(() => {
     const action = getMobileSourceMangaBackAction({
       canGoBack: router.canGoBack(),

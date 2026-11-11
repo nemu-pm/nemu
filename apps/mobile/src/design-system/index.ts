@@ -24,7 +24,6 @@ export {
 export { createNemuButtonDepthStyle } from "@/design/nemuButtonDepthStyle";
 export {
   createNemuNativeScreenOptions,
-  createNemuSoftEdgeScreenOptions,
   createNemuNativeStackScreenOptions,
   createNemuNavigationTheme,
   renderNemuNativeToolbarButtons,
