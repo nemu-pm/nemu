@@ -1,38 +1,15 @@
 import type {
-  NemuAidokuHttpClientStatus,
   NemuAidokuHttpRequest,
   NemuAidokuHttpResponse,
-  NemuAidokuHttpResponseMode,
 } from "../../modules/nemu-aidoku/src/NemuAidoku.types";
 import { MOBILE_NATIVE_HTTP_DEFAULT_MAX_RESPONSE_BYTES } from "./mobileNativeHttpLimits";
 import { throwIfMobileNativeHttpAborted } from "./mobileNativeHttpAbort";
 import { runMobileHttpRequestWithRetry } from "./mobileNativeHttpRetry";
-
-export type MobileNativeHttpStatus = NemuAidokuHttpClientStatus;
-
-export type MobileNativeFetchResponse = {
-  ok: boolean;
-  status: number;
-  headers: Record<string, string>;
-  body: string;
-  bytes: Uint8Array;
-  text: () => Promise<string>;
-  json: () => Promise<unknown>;
-  arrayBuffer: () => Promise<ArrayBuffer>;
-};
-
-export type MobileNativeFetchInit = RequestInit & {
-  responseMode?: NemuAidokuHttpResponseMode;
-  maxResponseBytes?: number;
-  requireHttps?: boolean;
-  /**
-   * Source cookie scope (profile-scoped execution key). Requests carrying it
-   * share that source's cookie jar and receive its scoped local-network grant.
-   */
-  cookieScope?: string;
-  /** false: return a 3xx response instead of following it. */
-  followRedirects?: boolean;
-};
+import type {
+  MobileNativeFetchInit,
+  MobileNativeFetchResponse,
+  MobileNativeHttpStatus,
+} from "./mobileNativeHttpTypes";
 
 function headersToRecord(headers: Headers): Record<string, string> {
   return Object.fromEntries(

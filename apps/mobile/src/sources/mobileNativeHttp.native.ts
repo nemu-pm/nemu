@@ -1,9 +1,7 @@
 import NemuAidokuModule from "../../modules/nemu-aidoku/src/NemuAidokuModule";
 import type {
-  NemuAidokuHttpClientStatus,
   NemuAidokuHttpRequest,
   NemuAidokuHttpResponse,
-  NemuAidokuHttpResponseMode,
 } from "../../modules/nemu-aidoku/src/NemuAidoku.types";
 import {
   markMobilePerformance,
@@ -28,6 +26,11 @@ import {
   assertMobileNativeHttpCapability,
   resolveMobileNativeHttpCapabilityStatus,
 } from "./mobileNativeHttpCapabilities";
+import type {
+  MobileNativeFetchInit,
+  MobileNativeFetchResponse,
+  MobileNativeHttpStatus,
+} from "./mobileNativeHttpTypes";
 
 const DEFAULT_TIMEOUT_MS = 30000;
 
@@ -47,32 +50,6 @@ export function isIdempotentMobileHttpRequest(
   return body == null && (normalized === "GET" || normalized === "HEAD");
 }
 let cachedMobileNativeHttpStatus: MobileNativeHttpStatus | null = null;
-
-export type MobileNativeHttpStatus = NemuAidokuHttpClientStatus;
-
-export type MobileNativeFetchResponse = {
-  ok: boolean;
-  status: number;
-  headers: Record<string, string>;
-  body: string;
-  bytes: Uint8Array;
-  text: () => Promise<string>;
-  json: () => Promise<unknown>;
-  arrayBuffer: () => Promise<ArrayBuffer>;
-};
-
-export type MobileNativeFetchInit = RequestInit & {
-  responseMode?: NemuAidokuHttpResponseMode;
-  maxResponseBytes?: number;
-  requireHttps?: boolean;
-  /**
-   * Source cookie scope (profile-scoped execution key). Requests carrying it
-   * share that source's cookie jar and receive its scoped local-network grant.
-   */
-  cookieScope?: string;
-  /** false: return a 3xx response instead of following it. */
-  followRedirects?: boolean;
-};
 
 function normalizeHeaders(
   headers: HeadersInit | undefined,
