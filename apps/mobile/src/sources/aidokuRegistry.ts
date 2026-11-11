@@ -4,6 +4,7 @@ import type { AidokuRegistryDefinition } from "@nemu/core/sources";
 import { sha256Bytes } from "@nemu/core";
 import { throwIfMobileNativeHttpAborted } from "./mobileNativeHttpAbort";
 import { isReservedSourceId } from "@/lib/selfHosted/policy";
+import { assertAidokuSourcePackageIdentity } from "./sourcePackageCacheTypes";
 
 // Re-export the shared type so existing `import { type AidokuRegistryDefinition
 // } from "./aidokuRegistry"` call sites (incl. the test fixture) keep working.
@@ -76,6 +77,26 @@ export function makeAixArtifactCacheKey({
 /** True only for immutable, content-identity-bound AIX cache keys. */
 export function isAixArtifactCacheKey(value: string): boolean {
   return /^aix:[0-9a-f]{64}$/.test(value);
+}
+
+/**
+ * A cached Aidoku package carries validated metadata naming the registry
+ * entry's source and version, under an immutable artifact key. Tachiyomi
+ * extensions carry neither.
+ */
+export function assertCachedAidokuSourcePackage(
+  source: Pick<MobileRegistrySource, "id" | "version" | "sourceKind">,
+  packageCacheKey: string,
+  metadata: SourcePackageMetadata | null,
+): void {
+  if (source.sourceKind === "tachiyomi") return;
+  if (!metadata) {
+    throw new Error("The cached AIX package is missing validated metadata.");
+  }
+  assertAidokuSourcePackageIdentity(source, metadata);
+  if (!isAixArtifactCacheKey(packageCacheKey)) {
+    throw new Error("The cached AIX package does not use an immutable artifact key.");
+  }
 }
 
 function decodeSourceKeyPart(part: string): string {
