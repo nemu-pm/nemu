@@ -5,7 +5,9 @@ import { NemuAidokuSandbox } from "./aidokuSandboxRuntime";
 // A minimal aidoku-rs login source, assembled by hand: `handle_basic_login`
 // posts to domain A and, when that request fails, to domain B — the way JM
 // walks its domain list. It returns `status == 200` of the first request that
-// got a response, else false.
+// got a response, else false — or, built with `exhausted: "bail"`, fails
+// with a source message (aidoku-rs `bail!`), as JM does once every domain is
+// down.
 const DOMAIN_A = "https://a.example/login";
 const DOMAIN_B = "https://b.example/login";
 const URL_A_OFFSET = 0;
@@ -41,7 +43,7 @@ const vec = (items: number[][]) => [...uleb(items.length), ...items.flat()];
 const name = (text: string) => [...uleb(text.length), ...strToU8(text)];
 const section = (id: number, body: number[]) => [id, ...uleb(body.length), ...body];
 
-function loginSourceWasm(): Uint8Array {
+function loginSourceWasm(exhausted: "decline" | "bail" = "decline"): Uint8Array {
   const I32 = 0x7f;
   const i32Const = (value: number) => [0x41, ...sleb(value)];
   const call = (index: number) => [0x10, index];
@@ -62,7 +64,8 @@ function loginSourceWasm(): Uint8Array {
     ...vec([[1, I32]]),
     ...tryDomain(URL_A_OFFSET, DOMAIN_A.length),
     ...tryDomain(URL_B_OFFSET, DOMAIN_B.length),
-    ...i32Const(FALSE_RESULT_OFFSET),
+    // -1 is `AidokuResultErrorCode.Message`.
+    ...i32Const(exhausted === "bail" ? -1 : FALSE_RESULT_OFFSET),
     0x0b,
   ];
   const stub = [...vec([]), ...i32Const(0), 0x0b];
@@ -104,6 +107,7 @@ function loginSourceWasm(): Uint8Array {
 }
 
 const SOURCE_ID = "test.replay-failure";
+const BAILING_SOURCE_ID = "test.replay-failure-bail";
 const namedData = new Map<string, Uint8Array>();
 let namedDataSequence = 0;
 let operationSequence = 0;
@@ -126,7 +130,10 @@ type Reply = {
 type Answer = { status: number } | { failure: string };
 
 /** Runs a login, answering each source request from `answers` by URL. */
-async function login(answers: Record<string, Answer>): Promise<{
+async function login(
+  answers: Record<string, Answer>,
+  sessionId = "session",
+): Promise<{
   requests: string[];
   reply: Reply;
 }> {
@@ -134,7 +141,7 @@ async function login(answers: Record<string, Answer>): Promise<{
   const started = JSON.parse(
     NemuAidokuSandbox.beginOperation(
       operationId,
-      "session",
+      sessionId,
       { kind: "handle-basic-login", key: "login", username: "user", password: "wrong" },
       Date.now(),
     ),
@@ -193,27 +200,32 @@ describe("a source request that fails in transport", () => {
         );
       },
     };
-    const aix = zipSync({
-      "Payload/source.json": strToU8(
-        JSON.stringify({
-          info: { id: SOURCE_ID, name: "Replay", version: 1, languages: ["en"] },
-        }),
-      ),
-      "Payload/main.wasm": loginSourceWasm(),
-    });
-    const registered = JSON.parse(
-      await NemuAidokuSandbox.registerSession(
-        "session",
-        SOURCE_ID,
-        SOURCE_ID,
-        1,
-        provideNamedData(aix),
-        {},
-        {},
-        false,
-      ),
-    ) as Reply;
-    expect(registered).toEqual({ status: "registered" });
+    for (const [sessionId, sourceId, exhausted] of [
+      ["session", SOURCE_ID, "decline"],
+      ["bailing-session", BAILING_SOURCE_ID, "bail"],
+    ] as const) {
+      const aix = zipSync({
+        "Payload/source.json": strToU8(
+          JSON.stringify({
+            info: { id: sourceId, name: "Replay", version: 1, languages: ["en"] },
+          }),
+        ),
+        "Payload/main.wasm": loginSourceWasm(exhausted),
+      });
+      const registered = JSON.parse(
+        await NemuAidokuSandbox.registerSession(
+          sessionId,
+          sourceId,
+          sourceId,
+          1,
+          provideNamedData(aix),
+          {},
+          {},
+          false,
+        ),
+      ) as Reply;
+      expect(registered).toEqual({ status: "registered" });
+    }
   });
 
   test("goes back to the source, which falls through to its next domain", async () => {
@@ -242,6 +254,24 @@ describe("a source request that fails in transport", () => {
       status: "error",
       code: "runtime-failed",
       detail: "The request timed out.",
+      errorName: "AidokuReplayTransportError",
+    });
+  });
+
+  test("a source that gives up after its requests failed reports the failure, not rejected credentials", async () => {
+    const { requests, reply } = await login(
+      {
+        [DOMAIN_A]: { failure: "The request timed out." },
+        [DOMAIN_B]: { failure: "The network connection was lost." },
+      },
+      "bailing-session",
+    );
+    expect(requests).toEqual([DOMAIN_A, DOMAIN_B]);
+    expect(reply).toEqual({
+      status: "error",
+      code: "runtime-failed",
+      detail: "The network connection was lost.",
+      errorName: "AidokuReplayTransportError",
     });
   });
 

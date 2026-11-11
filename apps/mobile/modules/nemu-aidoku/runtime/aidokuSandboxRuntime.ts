@@ -1044,6 +1044,33 @@ function createReplayBridge(state: SandboxOperation): {
   };
 }
 
+/**
+ * A login that ends right after its last request failed in transport never
+ * reached the server, whether the source declines it or gives up with its own
+ * message (JM: "目前所有網域都暫時無法使用"): report the network failure, not
+ * rejected credentials.
+ */
+function loginTransportFailure(
+  state: SandboxOperation,
+  transportFailure: string | null,
+): string | null {
+  if (
+    transportFailure === null ||
+    (state.input.kind !== "handle-basic-login" &&
+      state.input.kind !== "handle-web-login")
+  ) {
+    return null;
+  }
+  return result({
+    status: "error",
+    code: "runtime-failed",
+    detail: transportFailure || "Aidoku HTTP request failed.",
+    // Lets the login copy name the network failure whatever language the
+    // platform worded it in.
+    errorName: "AidokuReplayTransportError",
+  });
+}
+
 async function runOperation(state: SandboxOperation): Promise<string> {
   const session = sessions.get(state.sessionId);
   if (!session) {
@@ -1057,6 +1084,7 @@ async function runOperation(state: SandboxOperation): Promise<string> {
   const originalDateNow = Date.now;
   let replayClockStartedAt = 0;
   let source: AidokuSource | null = null;
+  let lastTransportFailure: () => string | null = () => null;
   state.pendingRequest = null;
   try {
     if (isImageProcessingOperation(state.input) && state.imageBytes == null) {
@@ -1080,6 +1108,7 @@ async function runOperation(state: SandboxOperation): Promise<string> {
     });
     const loadSource = createLoadSource(canvasModule);
     const replayBridge = createReplayBridge(state);
+    lastTransportFailure = replayBridge.lastTransportFailure;
     state.pendingJs = null;
     const jsBridge = session.hostJsEvaluatorAvailable
       ? createSandboxJsEvaluator(state)
@@ -1127,21 +1156,9 @@ async function runOperation(state: SandboxOperation): Promise<string> {
           "Aidoku source did not consume every recorded replay response.",
       });
     }
-    // A login the source declines right after its last request failed in
-    // transport never reached the server: report the network failure, not
-    // rejected credentials.
-    const transportFailure = replayBridge.lastTransportFailure();
-    if (
-      value === false &&
-      transportFailure !== null &&
-      (state.input.kind === "handle-basic-login" ||
-        state.input.kind === "handle-web-login")
-    ) {
-      return result({
-        status: "error",
-        code: "runtime-failed",
-        detail: transportFailure || "Aidoku HTTP request failed.",
-      });
+    if (value === false) {
+      const failure = loginTransportFailure(state, lastTransportFailure());
+      if (failure) return failure;
     }
     const settingsPatch = settingsTransaction.encodedPatch();
     if (isImageProcessingOperation(state.input)) {
@@ -1200,6 +1217,8 @@ async function runOperation(state: SandboxOperation): Promise<string> {
         detail: boundedErrorMessage(error),
       });
     }
+    const failure = loginTransportFailure(state, lastTransportFailure());
+    if (failure) return failure;
     return result({
       status: "error",
       code: "runtime-failed",
