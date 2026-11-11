@@ -4370,10 +4370,11 @@ export function SettingsScreen({
 
   const renderDetailPage = (page: SettingsSectionId | null, top: boolean) =>
     page === "account" ? (
-      // The Account Form (its own page, SwiftUI on iOS): the detail
-      // column's section in the split, the pushed page in one column.
+      // The Account page (its own screen): the detail column's section in
+      // the split, the pushed page in one column, padded as the sections.
       <AccountScreen
         presentation={split ? "detail-pane" : "page"}
+        paneContentStyle={split ? padding.trailing : pagePadding}
         onLeft={leaveAccountSelection}
       />
     ) : (

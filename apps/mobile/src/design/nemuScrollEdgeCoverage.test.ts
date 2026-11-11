@@ -18,6 +18,8 @@ const SCREENS = [
   "screens/BrowseScreen.tsx",
   "screens/SearchScreen.tsx",
   "screens/SettingsScreen.tsx",
+  "screens/AccountScreen.ios.tsx",
+  "screens/DownloadsScreen.ios.tsx",
   "screens/SourceBrowseScreen.tsx",
   "screens/SourceMangaScreen.tsx",
   "screens/MangaDetailScreen.tsx",
@@ -27,7 +29,6 @@ const SCREENS = [
 ] as const;
 
 const SWIFTUI_SCREENS = [
-  "screens/AccountScreen.ios.tsx",
   "screens/ServerSourceScreen.ios.tsx",
   "components/MobileNativeFormSheet.ios.tsx",
 ] as const;
