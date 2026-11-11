@@ -1133,7 +1133,7 @@ export const mobileStringsEn: MobileStrings = {
     sourceSettingsLocalStoragePlaceholder: '{"token":"value"}',
     sourceSettingsLocalStorageKeys: "Allowed keys: {{keys}}",
     sourceSettingsBasicLoginInstructions:
-      "Enter the credentials for this source. They are saved only after the source accepts them.",
+      "Enter the credentials for this source.",
     sourceSettingsWebLoginInstructions:
       "Paste cookies and, when requested, declared local-storage values as JSON.",
     sourceSettingsSubmitLogin: "Continue",

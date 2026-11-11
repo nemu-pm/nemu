@@ -1078,7 +1078,7 @@ export const mobileStringsZh: MobileStrings = {
     sourceSettingsLocalStoragePlaceholder: '{"token":"值"}',
     sourceSettingsLocalStorageKeys: "允许的键：{{keys}}",
     sourceSettingsBasicLoginInstructions:
-      "请输入此来源的登录信息。仅在来源接受后才会保存到设备。",
+      "请输入此来源的登录信息。",
     sourceSettingsWebLoginInstructions:
       "请粘贴 Cookie；如来源有要求，请以 JSON 填写声明的本地存储值。",
     sourceSettingsSubmitLogin: "继续",
