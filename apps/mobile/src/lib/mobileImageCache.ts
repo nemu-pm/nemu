@@ -66,16 +66,6 @@ export function getCachedMobileImageUriSync(
   return null;
 }
 
-export function getCachedMobileImageAssetSync(
-  source: MobileImageCacheSource | null | undefined,
-  cacheKey?: string,
-  executionScope = getActiveMobileSourceProfileScope(),
-): MobileCachedImageAsset | null {
-  source = normalizeMobileImageCacheSource(source);
-  const uri = getCachedMobileImageUriSync(source, cacheKey, executionScope);
-  return uri ? { kind: "file", uri } : null;
-}
-
 export function getCachedMobileImageAssetByStorageKeySync(
   _storageKey: string,
 ): MobileCachedImageAsset | null {
@@ -192,5 +182,3 @@ export async function getMobileImageCacheStats(): Promise<{
     pages: { bytes: 0, entries: 0 },
   };
 }
-
-export function clearMobileImageMemoryCacheForProfileTransition(): void {}

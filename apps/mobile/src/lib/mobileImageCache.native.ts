@@ -292,18 +292,6 @@ export function getCachedMobileImageUriSync(
   );
 }
 
-export function getCachedMobileImageAssetSync(
-  source: MobileImageCacheSource | null | undefined,
-  cacheKey?: string,
-  executionScope = getActiveMobileSourceProfileScope(),
-): MobileCachedImageAsset | null {
-  source = normalizeMobileImageCacheSource(source);
-  if (!source?.uri || !isCacheableMobileImageUri(source.uri)) return null;
-  return getCachedMobileImageAssetByStorageKeySync(
-    mobileImageCacheStorageKey(source, cacheKey, executionScope),
-  );
-}
-
 /** Avoid re-reading a segmented manifest when its exact storage identity is unchanged. */
 export function getCachedMobileImageAssetByStorageKeySync(
   storageKey: string,
@@ -551,7 +539,7 @@ export async function getMobileImageCacheStats(): Promise<{
   return { covers, pages };
 }
 
-export function clearMobileImageMemoryCacheForProfileTransition(): void {
+function clearMobileImageMemoryCacheForProfileTransition(): void {
   mobileCoverImageCacheCoordinator.clearMemory();
   mobileReaderPageImageCacheCoordinator.clearMemory();
 }

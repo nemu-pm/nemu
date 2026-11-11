@@ -126,7 +126,7 @@ export function getMobileNativeHttpStatus(): MobileNativeHttpStatus {
  * failure caused by backgrounding retried once the app is active again.
  * Anything else is sent exactly once.
  */
-export async function sendMobileNativeHttpRequest(
+async function sendMobileNativeHttpRequest(
   request: NemuAidokuHttpRequest,
   signal?: AbortSignal | null,
 ): Promise<NemuAidokuHttpResponse> {
@@ -164,21 +164,6 @@ async function sendMobileNativeHttpRequestOnce(
         maxResponseBytes:
           request.maxResponseBytes ?? MOBILE_NATIVE_HTTP_DEFAULT_MAX_RESPONSE_BYTES,
       }),
-  });
-  if (response.status === 0 && response.error) {
-    throw new Error(response.error);
-  }
-  return response;
-}
-
-export function sendMobileNativeHttpRequestSync(
-  request: NemuAidokuHttpRequest,
-): NemuAidokuHttpResponse {
-  assertMobileNativeHttpCapability(getMobileNativeHttpStatus());
-  const response = NemuAidokuModule.sendHttpRequestSync({
-    ...request,
-    maxResponseBytes:
-      request.maxResponseBytes ?? MOBILE_NATIVE_HTTP_DEFAULT_MAX_RESPONSE_BYTES,
   });
   if (response.status === 0 && response.error) {
     throw new Error(response.error);

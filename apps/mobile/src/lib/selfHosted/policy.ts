@@ -51,10 +51,6 @@ export function isSelfHostedKind(value: unknown): value is SelfHostedKind {
   return typeof value === "string" && (SELF_HOSTED_KINDS as readonly string[]).includes(value);
 }
 
-export function isSelfHostedRegistryId(registryId: string | null | undefined): boolean {
-  return registryId === SELF_HOSTED_REGISTRY_ID;
-}
-
 /** Canonical (`registry:source`) key of a server source, as the rest of the app keys sources. */
 export function selfHostedSourceKey(sourceId: string): string {
   return `${SELF_HOSTED_REGISTRY_ID}:${sourceId}`;
@@ -96,11 +92,6 @@ export function makeSelfHostedSourceId(
     if (!taken.has(candidate)) return candidate;
   }
   throw new Error("Could not find a free source key.");
-}
-
-export function selfHostedKindOfSourceId(sourceId: string): SelfHostedKind | null {
-  const kind = sourceId.split(".")[0]?.toLowerCase();
-  return isSelfHostedKind(kind) ? kind : null;
 }
 
 export type ServerUrlResult =

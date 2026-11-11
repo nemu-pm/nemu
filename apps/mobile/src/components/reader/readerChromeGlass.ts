@@ -21,11 +21,6 @@ export const READER_CHROME_GLASS_BORDER = {
   light: "rgba(0, 0, 0, 0.12)",
 } as const;
 
-export const READER_CHROME_GLASS_SHADOW = {
-  dark: "rgba(0, 0, 0, 0.55)",
-  light: "rgba(0, 0, 0, 0.22)",
-} as const;
-
 /** Reader alias for the shared app-wide Liquid Glass gate. */
 export function supportsIosLiquidGlass(
   platformOS: string,

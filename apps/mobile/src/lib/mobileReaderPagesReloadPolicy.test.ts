@@ -42,16 +42,13 @@ describe("mobile reader pages reload policy", () => {
   test("installed sources keep per-item reference-stable data across reloads", () => {
     const hooks = mobileSource("data/mobileHooks.ts");
     expect(hooks).toContain("stabilizeListReferences(");
-    expect(hooks).toContain(
-      "setData((current) => keepReferenceIfUnchanged(current, source));",
-    );
   });
 
   test("installed-source hooks listen on the sources scope, not settings", () => {
     const hooks = mobileSource("data/mobileHooks.ts");
     const installedSourcesHook = hooks.slice(
       hooks.indexOf("export function useInstalledSources("),
-      hooks.indexOf("export function useLibraryItem("),
+      hooks.indexOf("const NO_COMPLETED_CHAPTERS"),
     );
     expect(installedSourcesHook).toContain(
       'useMobileDataRevision(["sources"])',

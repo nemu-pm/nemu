@@ -1,7 +1,5 @@
 import type {
   NemuAidokuHttpClientStatus,
-  NemuAidokuHttpRequest,
-  NemuAidokuHttpResponse,
   NemuAidokuHttpResponseMode,
 } from "../../modules/nemu-aidoku/src/NemuAidoku.types";
 import { MOBILE_NATIVE_HTTP_DEFAULT_MAX_RESPONSE_BYTES } from "./mobileNativeHttpLimits";
@@ -54,26 +52,6 @@ export function getMobileNativeHttpStatus(): MobileNativeHttpStatus {
     detail:
       "Native source networking is only available in the mobile native app.",
   };
-}
-
-export async function sendMobileNativeHttpRequest(
-  request: NemuAidokuHttpRequest,
-  signal?: AbortSignal | null,
-): Promise<NemuAidokuHttpResponse> {
-  void request;
-  throwIfMobileNativeHttpAborted(signal);
-  throw new Error(
-    "Native source networking is only available in the mobile native app.",
-  );
-}
-
-export function sendMobileNativeHttpRequestSync(
-  request: NemuAidokuHttpRequest,
-): NemuAidokuHttpResponse {
-  void request;
-  throw new Error(
-    "Native source networking is only available in the mobile native app.",
-  );
 }
 
 export async function mobileNativeFetch(

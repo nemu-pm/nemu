@@ -9,10 +9,8 @@
  */
 
 export const JAPANESE_LEARNING_WAVE_DEFAULT_BARS = 96;
-export const JAPANESE_LEARNING_WAVE_HEIGHT = 28;
 export const JAPANESE_LEARNING_WAVE_BAR_WIDTH = 3;
 export const JAPANESE_LEARNING_WAVE_BAR_GAP = 2;
-export const JAPANESE_LEARNING_WAVE_BAR_MIN_HEIGHT = 3;
 /** Web `SAMPLE_INTERVAL`: one amplitude bucket per 80ms of audio. */
 export const JAPANESE_LEARNING_WAVE_SAMPLE_INTERVAL = 0.08;
 /** Web `RENDER_THROTTLE_MS`. */

@@ -14,7 +14,6 @@ import {
   pageCurlAvailable,
   pageSlideAvailable,
   pagePushAvailable,
-  VerticalBarBehavior,
   WindowLayoutObserver,
 } from "../../modules/nemu-window-layout";
 import { useMobileExploreZoomLandsAt } from "@/components/explore/mobileExploreZoomLanded";
@@ -247,11 +246,9 @@ import {
 import { ReaderChapterDivider } from "@/components/reader/ReaderChapterDivider";
 import {
   buildMobileReaderPagedStrip,
-  isMobileReaderPagedStripPlaceholderKey,
   mobileReaderPagedStripCrossing,
   mobileReaderPagedStripFrameBase,
   mobileReaderPagedStripLocate,
-  mobileReaderPagedStripLocatePage,
   mobileReaderPagedStripPlaceholderKey,
   sameMobileReaderPagedStripFrames,
   shouldWarmMobileReaderPagedStripPrevious,
@@ -376,11 +373,9 @@ import { useMobileDataStore } from "@/data/mobileDataContext";
 import { emitMobileDataChanged } from "@/data/mobileDataEvents";
 import {
   makeChapterProgressId,
-  makeMangaProgressId,
   type ChapterSummary,
   type InstalledSource,
   type LocalChapterProgress,
-  type LocalMangaProgress,
 } from "@/data/schema";
 import { formatChapterRowLabel, formatChapterRowTitle, formatChapterTitle } from "@/lib/formatChapter";
 import { getMobileChapterVolumeHeaders } from "@/lib/mobileExploreChapterList";

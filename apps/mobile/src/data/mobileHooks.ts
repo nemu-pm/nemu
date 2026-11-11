@@ -30,7 +30,6 @@ import type {
   InstalledSource,
   LibraryEntry,
   LocalCollection,
-  LocalLibraryItem,
   LocalMangaProgress,
   MetadataLanguagePreference,
   PagePairingMode,
@@ -570,70 +569,6 @@ export function useInstalledSources(
       setLoading(false);
     }
   }, [includeLocalArchive, store]);
-
-  useEffect(() => {
-    ignoreReloadError(reload);
-  }, [reload, revision]);
-
-  return { data, loading, error, reload };
-}
-
-export function useInstalledSource(
-  sourceId: string | null | undefined,
-): LoadState<InstalledSource | null> {
-  const store = useMobileDataStore();
-  const revision = useMobileDataRevision(["sources"]);
-  const normalizedSourceId = sourceId?.trim() || null;
-  const [data, setData] = useState<InstalledSource | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    try {
-      setError(null);
-      const source = normalizedSourceId
-        ? await store.getInstalledSource(normalizedSourceId)
-        : null;
-      setData((current) => keepReferenceIfUnchanged(current, source));
-    } catch (nextError) {
-      setError(errorMessage(nextError));
-      throw nextError;
-    } finally {
-      setLoading(false);
-    }
-  }, [normalizedSourceId, store]);
-
-  useEffect(() => {
-    ignoreReloadError(reload);
-  }, [reload, revision]);
-
-  return { data, loading, error, reload };
-}
-
-export function useLibraryItem(
-  libraryItemId: string | null | undefined,
-): LoadState<LocalLibraryItem | null> {
-  const store = useMobileDataStore();
-  const revision = useMobileDataRevision(["library"]);
-  const normalizedLibraryItemId = libraryItemId?.trim() || null;
-  const [data, setData] = useState<LocalLibraryItem | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    try {
-      setError(null);
-      const item = normalizedLibraryItemId
-        ? await store.getLibraryItem(normalizedLibraryItemId)
-        : null;
-      setData((current) => keepReferenceIfUnchanged(current, item));
-    } catch (nextError) {
-      setError(errorMessage(nextError));
-      throw nextError;
-    } finally {
-      setLoading(false);
-    }
-  }, [normalizedLibraryItemId, store]);
 
   useEffect(() => {
     ignoreReloadError(reload);
