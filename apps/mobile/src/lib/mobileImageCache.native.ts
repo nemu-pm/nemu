@@ -322,22 +322,20 @@ export function getCachedMobileImageAssetByStorageKeySync(
   return locator ? readCachedMobileImageAsset(locator) : null;
 }
 
-export async function resolveCachedMobileImageUri(
-  source: MobileImageCacheSource | null | undefined,
-  cacheKey?: string,
-  executionScope = getActiveMobileSourceProfileScope(),
-  options: MobileImageCacheResolveOptions = {},
+/** The cached file for `source` under `key`, downloaded first when missing. */
+function resolveMobileImageLocator(
+  source: MobileImageCacheSource,
+  key: string,
+  options: MobileImageCacheResolveOptions,
+  allowLongStripSegments: boolean,
 ): Promise<string | null> {
-  source = normalizeMobileImageCacheSource(source);
-  if (!source?.uri || !isCacheableMobileImageUri(source.uri)) return null;
-  const key = mobileImageCacheStorageKey(source, cacheKey, executionScope);
-  const locator = await coordinatorForSource(source).resolve(
+  return coordinatorForSource(source).resolve(
     key,
-    async (signal) => {
-      // The native SSRF-protected file seam streams directly to disk. Keeping
-      // cover bytes out of both the bridge response and JS avoids several
-      // simultaneous 20 MiB copies while still validating every redirect/peer.
-      return cacheForSource(source).downloadFile(
+    // The native SSRF-protected file seam streams directly to disk. Keeping
+    // cover bytes out of both the bridge response and JS avoids several
+    // simultaneous 20 MiB copies while still validating every redirect/peer.
+    (signal) =>
+      cacheForSource(source).downloadFile(
         key,
         source.uri!,
         imageContentTypeForUri(source.uri!),
@@ -347,12 +345,24 @@ export async function resolveCachedMobileImageUri(
           maxBytes: MOBILE_REMOTE_IMAGE_MAX_BYTES,
           maxImageDimension: MOBILE_IMAGE_MAX_DIMENSION,
           maxImagePixels: MOBILE_IMAGE_MAX_DECODED_PIXELS,
+          allowLongStripSegments,
           signal,
         },
-      );
-    },
+      ),
     options,
   );
+}
+
+export async function resolveCachedMobileImageUri(
+  source: MobileImageCacheSource | null | undefined,
+  cacheKey?: string,
+  executionScope = getActiveMobileSourceProfileScope(),
+  options: MobileImageCacheResolveOptions = {},
+): Promise<string | null> {
+  source = normalizeMobileImageCacheSource(source);
+  if (!source?.uri || !isCacheableMobileImageUri(source.uri)) return null;
+  const key = mobileImageCacheStorageKey(source, cacheKey, executionScope);
+  const locator = await resolveMobileImageLocator(source, key, options, false);
   if (locator) await rejectKnownPlaceholderImage(source, key, locator);
   return locator;
 }
@@ -366,25 +376,7 @@ export async function resolveCachedMobileImageAsset(
   source = normalizeMobileImageCacheSource(source);
   if (!source?.uri || !isCacheableMobileImageUri(source.uri)) return null;
   const key = mobileImageCacheStorageKey(source, cacheKey, executionScope);
-  const locator = await coordinatorForSource(source).resolve(
-    key,
-    (signal) =>
-      cacheForSource(source).downloadFile(
-        key,
-        source.uri!,
-        imageContentTypeForUri(source.uri!),
-        {
-          headers: imageDownloadHeaders(source.headers),
-          cookieScope: selfHostedImageCookieScope(source.uri),
-          maxBytes: MOBILE_REMOTE_IMAGE_MAX_BYTES,
-          maxImageDimension: MOBILE_IMAGE_MAX_DIMENSION,
-          maxImagePixels: MOBILE_IMAGE_MAX_DECODED_PIXELS,
-          allowLongStripSegments: true,
-          signal,
-        },
-      ),
-    options,
-  );
+  const locator = await resolveMobileImageLocator(source, key, options, true);
   if (!locator) return null;
   const asset = readCachedMobileImageAsset(locator);
   if (asset?.kind === "file") {
