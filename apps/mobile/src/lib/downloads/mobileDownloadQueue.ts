@@ -45,6 +45,26 @@ function parseChapter(value: unknown): MobileDownloadJob["chapter"] | null {
   return value as MobileDownloadJob["chapter"];
 }
 
+/** The chapter a persisted download or job names, keyed; null when any part is missing. */
+function parsePersistedEntry(raw: Record<string, unknown>) {
+  const chapter = parseChapter(raw.chapter);
+  if (!chapter || !isString(raw.registryId) || !isString(raw.sourceId) || !isString(raw.mangaId)) return null;
+  const key = mobileDownloadChapterKey({
+    registryId: raw.registryId,
+    sourceId: raw.sourceId,
+    mangaId: raw.mangaId,
+    chapterId: chapter.id,
+  });
+  return {
+    key,
+    registryId: raw.registryId,
+    sourceId: raw.sourceId,
+    mangaId: raw.mangaId,
+    chapter,
+    mangaTitle: typeof raw.mangaTitle === "string" ? raw.mangaTitle : "",
+  };
+}
+
 const JOB_STATUSES = new Set(["queued", "downloading", "paused", "failed"]);
 
 /**
@@ -59,52 +79,27 @@ export function restoreMobileDownloadState(value: unknown): MobileDownloadState 
   const seen = new Set<string>();
   if (isRecord(value.chapters)) {
     for (const raw of Object.values(value.chapters)) {
-      if (!isRecord(raw)) continue;
-      const chapter = parseChapter(raw.chapter);
-      if (!chapter || !isString(raw.registryId) || !isString(raw.sourceId) || !isString(raw.mangaId)) continue;
-      const key = mobileDownloadChapterKey({
-        registryId: raw.registryId,
-        sourceId: raw.sourceId,
-        mangaId: raw.mangaId,
-        chapterId: chapter.id,
-      });
-      state.chapters[key] = {
-        key,
-        registryId: raw.registryId,
-        sourceId: raw.sourceId,
-        mangaId: raw.mangaId,
-        chapter,
-        mangaTitle: typeof raw.mangaTitle === "string" ? raw.mangaTitle : "",
+      const entry = isRecord(raw) && parsePersistedEntry(raw);
+      if (!entry) continue;
+      state.chapters[entry.key] = {
+        ...entry,
         pageCount: isCount(raw.pageCount) ? raw.pageCount : 0,
         bytes: isCount(raw.bytes) ? raw.bytes : 0,
         completedAt: isCount(raw.completedAt) ? raw.completedAt : 0,
       };
-      seen.add(key);
+      seen.add(entry.key);
     }
   }
   if (Array.isArray(value.jobs)) {
     for (const raw of value.jobs) {
-      if (!isRecord(raw)) continue;
-      const chapter = parseChapter(raw.chapter);
-      if (!chapter || !isString(raw.registryId) || !isString(raw.sourceId) || !isString(raw.mangaId)) continue;
-      const key = mobileDownloadChapterKey({
-        registryId: raw.registryId,
-        sourceId: raw.sourceId,
-        mangaId: raw.mangaId,
-        chapterId: chapter.id,
-      });
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const entry = isRecord(raw) && parsePersistedEntry(raw);
+      if (!entry || seen.has(entry.key)) continue;
+      seen.add(entry.key);
       const status = JOB_STATUSES.has(raw.status as string)
         ? (raw.status as MobileDownloadJob["status"])
         : "queued";
       state.jobs.push({
-        key,
-        registryId: raw.registryId,
-        sourceId: raw.sourceId,
-        mangaId: raw.mangaId,
-        chapter,
-        mangaTitle: typeof raw.mangaTitle === "string" ? raw.mangaTitle : "",
+        ...entry,
         status: status === "downloading" ? "queued" : status,
         pagesDone: isCount(raw.pagesDone) ? raw.pagesDone : 0,
         pageCount: isCount(raw.pageCount) ? raw.pageCount : 0,
