@@ -9,6 +9,7 @@ import {
   MOBILE_TACHIYOMI_UNSUPPORTED_MARKER,
   describeMobileErrorDetail,
   describeMobileSourceLoginFailure,
+  describeMobileSourceLoginRejection,
   extractMobileCloudflareDisplayUrl,
   extractMobileCloudflareSolveUrl,
   getMobileClassifiedSourceErrorCopy,
@@ -637,30 +638,58 @@ describe("formatMobileInlineErrorAnnouncement", () => {
 
 describe("a failed source login", () => {
   const strings = getMobileStrings("zh");
-  const actionFailed = strings.settings.sourceSettingsActionFailed;
+  const copy = strings.settings.sourceLoginErrors;
+  const transportFailure = (message: string) =>
+    Object.assign(new Error(message), { name: "AidokuReplayTransportError" });
 
-  test("shows what failed under the action copy instead of swallowing it", () => {
-    // What the isolated runtime reports when a replayed request diverged.
+  test("names the network cause in one sentence, whatever language the platform used", () => {
+    for (const [message, expected] of [
+      ["The request timed out.", copy.timeout],
+      ["请求超时。", copy.timeout],
+      ["要求がタイムアウトになりました。", copy.timeout],
+      ["The Internet connection appears to be offline.", copy.offline],
+      ["A server with the specified hostname could not be found.", copy.hostNotFound],
+      ['Unable to resolve host "picaapi.picacomic.com": No address associated with hostname', copy.hostNotFound],
+      ["The network connection was lost.", copy.connectionLost],
+      ["Could not connect to the server.", copy.cannotConnect],
+      ["An SSL error has occurred and a secure connection to the server cannot be made.", copy.secureConnection],
+    ] as const) {
+      expect(describeMobileSourceLoginFailure(transportFailure(message), strings)).toBe(expected);
+    }
+  });
+
+  test("a network failure it cannot name keeps the platform's words under the plain sentence", () => {
+    expect(
+      describeMobileSourceLoginFailure(transportFailure("Socket closed by peer"), strings),
+    ).toBe(`${copy.network}\nSocket closed by peer`);
+  });
+
+  test("a reply the source could not read is said plainly", () => {
+    const error = Object.assign(new Error("JSON parse error"), {
+      name: "AidokuResultError",
+      code: -8,
+    });
+    expect(describeMobileSourceLoginFailure(error, strings)).toBe(copy.unreadableReply);
+  });
+
+  test("anything else is the login failure with its sanitized cause", () => {
     const error = new Error(
       "Aidoku source did not consume every recorded replay response.",
     );
-    expect(
-      describeMobileSourceLoginFailure(error, actionFailed, strings),
-    ).toBe(
-      `${actionFailed}\nAidoku source did not consume every recorded replay response.`,
+    expect(describeMobileSourceLoginFailure(error, strings)).toBe(
+      `${copy.failed}\nAidoku source did not consume every recorded replay response.`,
+    );
+    expect(describeMobileSourceLoginFailure(new Error(""), strings)).toBe(copy.failed);
+  });
+
+  test("a refusal is wrong credentials for a password login, the source's own reason otherwise", () => {
+    expect(describeMobileSourceLoginRejection(undefined, "basic", strings)).toBe(
+      copy.wrongCredentials,
+    );
+    expect(describeMobileSourceLoginRejection(undefined, "web", strings)).toBe(copy.refused);
+    expect(describeMobileSourceLoginRejection("账号已被封禁", "basic", strings)).toBe(
+      `${copy.refused}\n账号已被封禁`,
     );
   });
-
-  test("a network failure gets the network title and keeps its cause", () => {
-    const error = new Error("The request timed out.");
-    expect(
-      describeMobileSourceLoginFailure(error, actionFailed, strings),
-    ).toBe(`${strings.common.sourceNetworkError}\nThe request timed out.`);
-  });
-
-  test("an error with nothing to add is the action copy alone", () => {
-    expect(
-      describeMobileSourceLoginFailure(new Error(""), actionFailed, strings),
-    ).toBe(actionFailed);
-  });
 });
+

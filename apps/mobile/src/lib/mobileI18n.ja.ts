@@ -1147,7 +1147,19 @@ export const mobileStringsJa: MobileStrings = {
       "Cookieと、必要な場合は宣言済みローカルストレージ値をJSONで貼り付けてください。",
     sourceSettingsSubmitLogin: "続ける",
     sourceSettingsInvalidLoginForm: "有効なログイン情報を入力してください。",
-    sourceSettingsCredentialsRejected: "ソースがこの認証情報を拒否しました。",
+    sourceLoginErrors: {
+      timeout: "サーバーから応答がなく、ログインがタイムアウトしました。",
+      offline: "オフラインのため、ログインできません。",
+      hostNotFound: "ソースのサーバーが見つかりません。",
+      connectionLost: "ログイン中にサーバーとの接続が切れました。",
+      cannotConnect: "ソースのサーバーに接続できませんでした。",
+      secureConnection: "サーバーと安全な接続を確立できませんでした。",
+      network: "ログインのリクエストがサーバーに届きませんでした。",
+      unreadableReply: "ソースがサーバーの応答を読み取れませんでした。",
+      wrongCredentials: "ユーザー名またはパスワードが正しくありません。",
+      refused: "ログインが拒否されました。",
+      failed: "ログインできませんでした。",
+    },
     sourceSettingsRuntimeUnavailable:
       "現在のモバイルランタイムではこのソース操作を実行できません。",
     sourceSettingsInvalidLink:

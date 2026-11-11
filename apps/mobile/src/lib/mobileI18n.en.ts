@@ -1138,8 +1138,19 @@ export const mobileStringsEn: MobileStrings = {
       "Paste cookies and, when requested, declared local-storage values as JSON.",
     sourceSettingsSubmitLogin: "Continue",
     sourceSettingsInvalidLoginForm: "Enter valid login information.",
-    sourceSettingsCredentialsRejected:
-      "The source rejected these credentials.",
+    sourceLoginErrors: {
+      timeout: "The server didn't respond, so the login timed out.",
+      offline: "You're offline, so you can't log in.",
+      hostNotFound: "The source's server couldn't be found.",
+      connectionLost: "The connection to the server dropped during login.",
+      cannotConnect: "Couldn't connect to the source's server.",
+      secureConnection: "A secure connection to the server couldn't be made.",
+      network: "The login request didn't reach the server.",
+      unreadableReply: "The source couldn't read the server's reply.",
+      wrongCredentials: "Incorrect username or password.",
+      refused: "The login was refused.",
+      failed: "Login failed.",
+    },
     sourceSettingsRuntimeUnavailable:
       "This source action is unavailable in the current mobile runtime.",
     sourceSettingsInvalidLink:

@@ -8,7 +8,10 @@ import {
   getMobileInstalledSourceRegistryRef,
   getMobileInstalledSourceSettingsKeys,
 } from "@/lib/mobileInstalledSourceKeys";
-import { describeMobileSourceLoginFailure } from "@/lib/mobileSourceErrors";
+import {
+  describeMobileSourceLoginFailure,
+  describeMobileSourceLoginRejection,
+} from "@/lib/mobileSourceErrors";
 import { normalizeMobileSourceExternalUrl } from "@/lib/mobileSourceExternalUrl";
 import {
   resolveMobileSourceSettingAction,
@@ -124,11 +127,6 @@ export function MobileSourceQuickSettingsSheet({
     [settings],
   );
 
-  const formatCredentialsRejected = (detail?: string): string =>
-    detail
-      ? `${strings.settings.sourceSettingsCredentialsRejected}\n${detail}`
-      : strings.settings.sourceSettingsCredentialsRejected;
-
   const runButton = (setting: SourcePackageSetting) => {
     const decision = resolveMobileSourceSettingAction(setting, settings.data);
     if (decision.kind !== "run-button") return;
@@ -171,7 +169,11 @@ export function MobileSourceQuickSettingsSheet({
         signal: options.signal,
       });
       if (result.status === "rejected") {
-        return formatCredentialsRejected(result.detail);
+        return describeMobileSourceLoginRejection(
+          result.detail,
+          submission.method,
+          strings,
+        );
       }
       if (result.status === "blocked") {
         return strings.settings.sourceSettingsRuntimeUnavailable;
@@ -185,11 +187,7 @@ export function MobileSourceQuickSettingsSheet({
     } catch (error) {
       if (isMobileSourceLoginCancellation(error)) throw error;
       await hapticError();
-      return describeMobileSourceLoginFailure(
-        error,
-        strings.settings.sourceSettingsActionFailed,
-        strings,
-      );
+      return describeMobileSourceLoginFailure(error, strings);
     } finally {
       setBusy(false);
     }

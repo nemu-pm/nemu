@@ -1,4 +1,4 @@
-import type { MobileStrings } from "@/lib/mobileI18n";
+import type { MobileSourceLoginErrorKey, MobileStrings } from "@/lib/mobileI18n";
 import {
   extractCfUrlFromMessage,
   isCloudflareErrorMessage,
@@ -433,19 +433,72 @@ export function getMobileSourceOperationErrorCopy(
 }
 
 /**
- * The login sheet's message for a login that failed rather than was refused:
- * a known failure class (network / timeout, Cloudflare, runtime) keeps its
- * localized title, anything else the action's own failure copy, and the
- * sanitized cause always follows on its own line. Logins run once, on the
- * user's network, so the cause is the only evidence of what went wrong.
+ * How the platform words a request that never got an answer: iOS URLError
+ * (localized to the app's language), Android OkHttp / java.net, and fetch.
+ * Checked in order; the first match names the cause.
+ */
+const MOBILE_LOGIN_NETWORK_CAUSES: readonly [MobileSourceLoginErrorKey, RegExp][] = [
+  ["offline", /\boffline\b|not connected to the internet|与互联网的连接|インターネット接続/i],
+  ["timeout", /timed? ?out|超时|逾時|タイムアウト/i],
+  ["hostNotFound", /hostname could not be found|unable to resolve host|\benotfound\b|主机名|ホスト名/i],
+  ["connectionLost", /connection was lost|connection reset|\beconnreset\b|unexpected end of stream|连接已中断|接続が切れ/i],
+  ["secureConnection", /\bssl\b|\btls\b|secure connection|certificate|安全连接|証明書|セキュリティ保護/i],
+  ["cannotConnect", /could not connect|failed to connect|connection refused|\beconnrefused\b|未能连接|无法连接|接続できません/i],
+];
+
+/**
+ * aidoku-rs result codes for a reply the source could not read: HTML,
+ * UTF-8, JSON and postcard decoding. Usually a block page or a changed API.
+ */
+const MOBILE_UNREADABLE_REPLY_RESULT_CODES = new Set([-4, -7, -8, -9]);
+
+/**
+ * The login sheet's message for a login that failed rather than was refused,
+ * as one plain sentence about what happened. Only a cause nemu cannot name
+ * keeps the sanitized platform message as a second line, since a login runs
+ * once, on the user's network, and that line is the only evidence left.
  */
 export function describeMobileSourceLoginFailure(
   error: unknown,
-  actionFailed: string,
-  strings: Pick<MobileStrings, "common">,
+  strings: Pick<MobileStrings, "common" | "settings">,
 ): string {
+  const copy = strings.settings.sourceLoginErrors;
+  const transportFailure =
+    error instanceof Error && error.name === "AidokuReplayTransportError";
+  if (transportFailure || isMobileNetworkSourceError(error)) {
+    const message = stripMobileNativeExceptionNoise(errorMessage(error));
+    const cause = MOBILE_LOGIN_NETWORK_CAUSES.find(([, pattern]) =>
+      pattern.test(message),
+    )?.[0];
+    return cause ? copy[cause] : describeMobileErrorDetail(error, copy.network);
+  }
+  if (
+    error instanceof Error &&
+    error.name === "AidokuResultError" &&
+    MOBILE_UNREADABLE_REPLY_RESULT_CODES.has((error as { code?: unknown }).code as number)
+  ) {
+    return copy.unreadableReply;
+  }
+  if (isMobileCloudflareError(error)) {
+    return `${strings.common.sourceCloudflareBlocked}\n${strings.common.sourceCloudflareBlockedDescription}`;
+  }
   const classified = getMobileClassifiedSourceErrorCopy(error, strings);
-  return describeMobileErrorDetail(error, classified?.title ?? actionFailed);
+  return describeMobileErrorDetail(error, classified?.title ?? copy.failed);
+}
+
+/**
+ * The login sheet's message for a login the source turned down. A source that
+ * says why keeps its own words (untranslated, sanitized) under the plain
+ * refusal; a bare refusal of a username and password means they were wrong.
+ */
+export function describeMobileSourceLoginRejection(
+  detail: string | undefined,
+  method: "basic" | "web" | "oauth" | undefined,
+  strings: Pick<MobileStrings, "settings">,
+): string {
+  const copy = strings.settings.sourceLoginErrors;
+  if (detail) return `${copy.refused}\n${detail}`;
+  return method === "basic" ? copy.wrongCredentials : copy.refused;
 }
 
 export function getMobileSourceErrorSummary(
