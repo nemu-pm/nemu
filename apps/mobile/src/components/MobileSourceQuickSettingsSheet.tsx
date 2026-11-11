@@ -8,6 +8,7 @@ import {
   getMobileInstalledSourceRegistryRef,
   getMobileInstalledSourceSettingsKeys,
 } from "@/lib/mobileInstalledSourceKeys";
+import { describeMobileSourceLoginFailure } from "@/lib/mobileSourceErrors";
 import { normalizeMobileSourceExternalUrl } from "@/lib/mobileSourceExternalUrl";
 import {
   resolveMobileSourceSettingAction,
@@ -184,7 +185,11 @@ export function MobileSourceQuickSettingsSheet({
     } catch (error) {
       if (isMobileSourceLoginCancellation(error)) throw error;
       await hapticError();
-      return strings.settings.sourceSettingsActionFailed;
+      return describeMobileSourceLoginFailure(
+        error,
+        strings.settings.sourceSettingsActionFailed,
+        strings,
+      );
     } finally {
       setBusy(false);
     }

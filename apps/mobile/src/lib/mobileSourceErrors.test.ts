@@ -8,6 +8,7 @@ import {
   MOBILE_SOURCE_DISABLED_MARKER,
   MOBILE_TACHIYOMI_UNSUPPORTED_MARKER,
   describeMobileErrorDetail,
+  describeMobileSourceLoginFailure,
   extractMobileCloudflareDisplayUrl,
   extractMobileCloudflareSolveUrl,
   getMobileClassifiedSourceErrorCopy,
@@ -631,5 +632,35 @@ describe("formatMobileInlineErrorAnnouncement", () => {
   });
   test("keeps the diagnostic line", () => {
     expect(formatMobileInlineErrorAnnouncement("Failed.", "Failed.\nboom")).toBe("Failed. boom");
+  });
+});
+
+describe("a failed source login", () => {
+  const strings = getMobileStrings("zh");
+  const actionFailed = strings.settings.sourceSettingsActionFailed;
+
+  test("shows what failed under the action copy instead of swallowing it", () => {
+    // What the isolated runtime reports when a replayed request diverged.
+    const error = new Error(
+      "Aidoku source did not consume every recorded replay response.",
+    );
+    expect(
+      describeMobileSourceLoginFailure(error, actionFailed, strings),
+    ).toBe(
+      `${actionFailed}\nAidoku source did not consume every recorded replay response.`,
+    );
+  });
+
+  test("a network failure gets the network title and keeps its cause", () => {
+    const error = new Error("The request timed out.");
+    expect(
+      describeMobileSourceLoginFailure(error, actionFailed, strings),
+    ).toBe(`${strings.common.sourceNetworkError}\nThe request timed out.`);
+  });
+
+  test("an error with nothing to add is the action copy alone", () => {
+    expect(
+      describeMobileSourceLoginFailure(new Error(""), actionFailed, strings),
+    ).toBe(actionFailed);
   });
 });

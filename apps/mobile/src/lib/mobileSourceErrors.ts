@@ -432,6 +432,22 @@ export function getMobileSourceOperationErrorCopy(
   };
 }
 
+/**
+ * The login sheet's message for a login that failed rather than was refused:
+ * a known failure class (network / timeout, Cloudflare, runtime) keeps its
+ * localized title, anything else the action's own failure copy, and the
+ * sanitized cause always follows on its own line. Logins run once, on the
+ * user's network, so the cause is the only evidence of what went wrong.
+ */
+export function describeMobileSourceLoginFailure(
+  error: unknown,
+  actionFailed: string,
+  strings: Pick<MobileStrings, "common">,
+): string {
+  const classified = getMobileClassifiedSourceErrorCopy(error, strings);
+  return describeMobileErrorDetail(error, classified?.title ?? actionFailed);
+}
+
 export function getMobileSourceErrorSummary(
   error: unknown,
   strings: Pick<MobileStrings, "common">,

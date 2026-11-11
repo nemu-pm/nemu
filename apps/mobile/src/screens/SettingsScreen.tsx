@@ -192,6 +192,7 @@ import {
 } from "@/lib/mobileI18n";
 import {
   describeMobileErrorDetail,
+  describeMobileSourceLoginFailure,
   getMobileSourceErrorPresentation,
 } from "@/lib/mobileSourceErrors";
 import {
@@ -2793,7 +2794,11 @@ function SettingsScreenContent({
     } catch (error) {
       if (isMobileSourceLoginCancellation(error)) throw error;
       await hapticError();
-      return strings.settings.sourceSettingsActionFailed;
+      return describeMobileSourceLoginFailure(
+        error,
+        strings.settings.sourceSettingsActionFailed,
+        strings,
+      );
     } finally {
       finishSettingsMutation(mutationKey);
     }
