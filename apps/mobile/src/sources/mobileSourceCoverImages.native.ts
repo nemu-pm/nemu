@@ -11,7 +11,6 @@ import {
   downloadMobileNativeHttpFile,
   releaseMobileNativeHttpFile,
 } from "./mobileNativeHttpFile";
-import type { MobileAidokuExecutorSource } from "./mobileSourceExecutor";
 import {
   isMobileProcessedCoverInputByteLengthAllowed,
   isMobileProcessedCoverOutputByteLengthAllowed,
@@ -21,26 +20,8 @@ import {
   MOBILE_PROCESSED_COVER_DIRECTORY_NAME,
   MOBILE_PROCESSED_COVER_INPUT_MAX_BYTES,
   type MobileProcessedCoverFileStat,
-  type MobileProcessedCoverImageRequest,
+  type MobileProcessedCoverInput,
 } from "./mobileSourceCoverProcessing";
-
-export type MobileProcessedCoverSource = Pick<
-  MobileAidokuExecutorSource,
-  "hasCoverImageProcessor" | "processCoverImage"
->;
-
-export type MobileProcessedCoverInput = {
-  source: MobileProcessedCoverSource;
-  /** The source's own rewrite for this cover (url plus any headers). */
-  request: MobileProcessedCoverImageRequest;
-  /** Same identity the image-request cache keys on. */
-  cacheKey: string;
-  signal?: AbortSignal | null;
-};
-
-export type ResolveMobileProcessedCoverUri = (
-  input: MobileProcessedCoverInput,
-) => Promise<string | null>;
 
 function processedCoverDirectory(): Directory {
   return new Directory(Paths.cache, MOBILE_PROCESSED_COVER_DIRECTORY_NAME);

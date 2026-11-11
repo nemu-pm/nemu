@@ -12,11 +12,11 @@ import {
   getActiveMobileSourceProfileScope,
   registerMobileSourceProfileTransitionHandler,
 } from "./mobileSourceProfileScope";
+import { resolveMobileProcessedCoverUri } from "./mobileSourceCoverImages";
 import {
-  resolveMobileProcessedCoverUri,
+  selectMobileCoverImageRequest,
   type ResolveMobileProcessedCoverUri,
-} from "./mobileSourceCoverImages";
-import { selectMobileCoverImageRequest } from "./mobileSourceCoverProcessing";
+} from "./mobileSourceCoverProcessing";
 
 export type MobileSourceImageRequest = {
   url: string;
