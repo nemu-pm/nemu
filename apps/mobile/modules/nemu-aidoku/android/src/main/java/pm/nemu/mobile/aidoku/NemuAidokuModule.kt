@@ -485,6 +485,28 @@ class NemuAidokuModule : Module() {
       )
     }
 
+    AsyncFunction("readAidokuSandboxSettings") {
+        sourceKey: String,
+        promise: Promise ->
+      settleSandboxPromise(
+        getAidokuSandboxManager().readPersistedSettings(sourceKey),
+        promise,
+        20_000
+      )
+    }
+
+    AsyncFunction("commitAidokuSandboxSettings") {
+        sourceKey: String,
+        patchJson: String,
+        deleteKeys: List<String>,
+        promise: Promise ->
+      settleSandboxPromise(
+        getAidokuSandboxManager().commitPersistedSettings(sourceKey, patchJson, deleteKeys),
+        promise,
+        20_000
+      )
+    }
+
     AsyncFunction("clearAidokuSandboxSettings") {
         key: String,
         matchPrefix: Boolean,

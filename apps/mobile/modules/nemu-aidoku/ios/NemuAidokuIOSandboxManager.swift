@@ -117,12 +117,22 @@ private final class NemuAidokuIOSandboxSettingsStore {
     return legacy
   }
 
-  func commitPatch(sourceKey: String, patch: [String: Any]) throws -> String {
+  func commitPatch(
+    sourceKey: String,
+    patch: [String: Any],
+    deleteKeys: [String] = []
+  ) throws -> String {
     try Self.validateSourceKey(sourceKey)
-    guard patch.count <= 128 else {
+    guard patch.count <= 128, deleteKeys.count <= 128 else {
       throw Self.error("Aidoku settings patch exceeds the key limit.")
     }
     var current = try Self.object(from: load(sourceKey: sourceKey))
+    for key in deleteKeys {
+      guard !key.isEmpty, key.count <= 256 else {
+        throw Self.error("Aidoku persisted setting key is invalid.")
+      }
+      current.removeValue(forKey: key)
+    }
     for (key, value) in patch {
       guard !key.isEmpty, key.count <= 256 else {
         throw Self.error("Aidoku persisted setting key is invalid.")
@@ -607,6 +617,37 @@ final class NemuAidokuIOSandboxManager: NSObject, WKNavigationDelegate {
         _ = try? self.disposeRuntimeSession(sessionId)
       }
       return try Self.jsonString(["status": "cleared", "count": cleared])
+    }
+  }
+
+  /// The source's own settings, as its operations persisted them (encoded).
+  func readPersistedSettings(
+    sourceKey: String,
+    completion: @escaping (Result<String, Error>) -> Void
+  ) {
+    submit(completion: completion) {
+      try self.settingsStore.load(sourceKey: sourceKey)
+    }
+  }
+
+  /// Writes into the source's own settings on its behalf (a login's result):
+  /// the same store its operations write, so the source reads and replaces
+  /// that value itself. Live sessions re-register from disk before their
+  /// next operation.
+  func commitPersistedSettings(
+    sourceKey: String,
+    patchJson: String,
+    deleteKeys: [String],
+    completion: @escaping (Result<String, Error>) -> Void
+  ) {
+    submit(completion: completion) {
+      _ = try self.settingsStore.commitPatch(
+        sourceKey: sourceKey,
+        patch: try Self.jsonObject(patchJson),
+        deleteKeys: deleteKeys
+      )
+      self.invalidateRegistrations(sourceKey: sourceKey)
+      return try Self.jsonString(["status": "committed"])
     }
   }
 

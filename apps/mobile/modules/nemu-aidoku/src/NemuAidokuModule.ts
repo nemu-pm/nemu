@@ -113,6 +113,21 @@ declare class NemuAidokuModule extends NativeModule<NemuAidokuEventsMap> {
     sessionId: string,
     settingsJson: string,
   ): Promise<string>;
+  /**
+   * The settings a source's own operations persisted for `sourceKey`, as the
+   * encoded JSON object the sandbox runtime decodes.
+   */
+  readAidokuSandboxSettings(sourceKey: string): Promise<string>;
+  /**
+   * Writes an encoded patch into that same store on the source's behalf (a
+   * login's result) and removes `deleteKeys`; live sessions of `sourceKey`
+   * pick it up before their next operation.
+   */
+  commitAidokuSandboxSettings(
+    sourceKey: string,
+    patchJson: string,
+    deleteKeys: string[],
+  ): Promise<string>;
   clearAidokuSandboxSettings(
     key: string,
     matchPrefix: boolean,

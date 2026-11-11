@@ -98,6 +98,14 @@ class NemuAidokuModule extends NativeModule<NemuAidokuEventsMap> {
     throw new Error("The isolated Android Aidoku runtime is not available on web.");
   }
 
+  async readAidokuSandboxSettings(): Promise<string> {
+    return "{}";
+  }
+
+  async commitAidokuSandboxSettings(): Promise<string> {
+    throw new Error("The isolated Android Aidoku runtime is not available on web.");
+  }
+
   async clearAidokuSandboxSettings(): Promise<string> {
     return '{"status":"cleared"}';
   }
