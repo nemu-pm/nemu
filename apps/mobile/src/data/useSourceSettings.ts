@@ -48,18 +48,19 @@ export function useSourceSettings(
 } {
   const store = useMobileDataStore();
   const revision = useMobileDataRevision(["sourceSettings"]);
-  const [data, setData] = useState<Record<string, unknown>>(() =>
+  // One object for shown and saved: a load applies only while they are the
+  // same (nothing unsaved on screen). Two default objects made the first load
+  // of a source known at mount (the quick settings sheet) never apply, so it
+  // showed defaults and its next write dropped the stored login.
+  const [initialData] = useState<Record<string, unknown>>(() =>
     mergeSourceSettingValues(schema, null),
   );
+  const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const mutationRun = useRef(0);
-  const dataRef = useRef<Record<string, unknown>>(
-    mergeSourceSettingValues(schema, null),
-  );
-  const savedData = useRef<Record<string, unknown>>(
-    mergeSourceSettingValues(schema, null),
-  );
+  const dataRef = useRef(initialData);
+  const savedData = useRef(initialData);
   const userDataRef = useRef<Record<string, unknown>>({});
   const savedUserData = useRef<Record<string, unknown>>({});
   const mutationQueue = useRef(Promise.resolve());
