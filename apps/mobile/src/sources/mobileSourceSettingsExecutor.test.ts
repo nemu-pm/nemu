@@ -362,6 +362,8 @@ describe("mobile source settings executor", () => {
   });
 
   test("commits and notifies login before a later logout notification", async () => {
+    // The source's own settings: what its handlers write, and where the login
+    // is committed, so the notification reads it there.
     const persistedDefaults: Record<string, unknown> = {};
     const visibleSettings: Record<string, unknown> = {};
     const observedSettings: Record<string, unknown>[] = [];
@@ -375,11 +377,11 @@ describe("mobile source settings executor", () => {
         async handleNotification(notification) {
           if (notification === "login-changed") {
             if (
-              visibleSettings.auth === "logged_in" &&
+              persistedDefaults.auth === "logged_in" &&
               persistedDefaults.just_logged_in === true
             ) {
               delete persistedDefaults.just_logged_in;
-            } else if (visibleSettings.auth === undefined) {
+            } else if (persistedDefaults.auth === undefined) {
               delete persistedDefaults.token;
             }
           }
@@ -412,6 +414,10 @@ describe("mobile source settings executor", () => {
       },
       currentSettings: {},
       async clearSandbox() {},
+      async commitSandboxSettings(_sourceKey, patch, deleteKeys) {
+        for (const key of deleteKeys) delete persistedDefaults[key];
+        Object.assign(persistedDefaults, patch);
+      },
       async persistSettings(patch, deleteKeys) {
         for (const key of deleteKeys) delete visibleSettings[key];
         Object.assign(visibleSettings, patch);
@@ -419,11 +425,18 @@ describe("mobile source settings executor", () => {
     });
 
     expect(result).toEqual({ status: "complete" });
-    expect(persistedDefaults).toEqual({ token: "native-token" });
-    expect(visibleSettings.auth).toBe("logged_in");
-    expect(observedSettings.at(-1)?.auth).toBe("logged_in");
+    expect(persistedDefaults).toEqual({
+      token: "native-token",
+      auth: "logged_in",
+      "auth.username": "reader",
+      "auth.password": "secret",
+    });
+    expect(visibleSettings).toEqual({});
+    expect(observedSettings.at(-1)?.auth).toBeUndefined();
 
-    delete visibleSettings.auth;
+    delete persistedDefaults.auth;
+    delete persistedDefaults["auth.username"];
+    delete persistedDefaults["auth.password"];
     expect(
       await runMobileSourceSettingsOperation({
         cache,
@@ -486,6 +499,9 @@ describe("mobile source settings executor", () => {
         async clearSandbox() {
           for (const key of Object.keys(nativeState)) delete nativeState[key];
         },
+        async commitSandboxSettings(_sourceKey, patch) {
+          Object.assign(nativeState, patch);
+        },
         async persistSettings(patch, deleteKeys) {
           for (const key of deleteKeys) delete visibleSettings[key];
           Object.assign(visibleSettings, patch);
@@ -525,6 +541,9 @@ describe("mobile source settings executor", () => {
       currentSettings: {},
       async clearSandbox() {
         for (const key of Object.keys(nativeState)) delete nativeState[key];
+      },
+      async commitSandboxSettings() {
+        throw new Error("must not persist rejected credentials");
       },
       async persistSettings() {
         throw new Error("must not persist rejected credentials");
@@ -569,6 +588,9 @@ describe("mobile source settings executor", () => {
       currentSettings: {},
       async clearSandbox() {
         for (const key of Object.keys(nativeState)) delete nativeState[key];
+      },
+      async commitSandboxSettings() {
+        throw new Error("must not persist rejected credentials");
       },
       async persistSettings() {
         throw new Error("must not persist rejected credentials");
@@ -624,6 +646,9 @@ describe("mobile source settings executor", () => {
       async clearSandbox() {
         for (const key of Object.keys(nativeState)) delete nativeState[key];
       },
+      async commitSandboxSettings(_sourceKey, patch) {
+        persistedPatches.push(patch);
+      },
       async persistSettings(patch) {
         persistedPatches.push(patch);
       },
@@ -648,7 +673,11 @@ describe("mobile source settings executor", () => {
     const persistenceGate = new Promise<void>((resolve) => {
       releasePersistence = resolve;
     });
-    const visibleSettings: Record<string, unknown> = { theme: "dark" };
+    // A login an older build stored among the user settings.
+    const visibleSettings: Record<string, unknown> = {
+      theme: "dark",
+      auth: "logged_in",
+    };
     const nativeState: Record<string, unknown> = {};
     let persistenceCalls = 0;
     const cache = readyCache(
@@ -678,6 +707,9 @@ describe("mobile source settings executor", () => {
       async clearSandbox() {
         for (const key of Object.keys(nativeState)) delete nativeState[key];
       },
+      async commitSandboxSettings(_sourceKey, patch) {
+        Object.assign(nativeState, patch);
+      },
       async persistSettings(patch, deleteKeys) {
         persistenceCalls += 1;
         for (const key of deleteKeys) delete visibleSettings[key];
@@ -694,7 +726,7 @@ describe("mobile source settings executor", () => {
     releasePersistence();
 
     await expect(login).rejects.toMatchObject({ name: "AbortError" });
-    expect(visibleSettings).toEqual({ theme: "dark" });
+    expect(visibleSettings).toEqual({ theme: "dark", auth: "logged_in" });
     expect(nativeState).toEqual({});
     expect(persistenceCalls).toBe(2);
   });
@@ -724,6 +756,9 @@ describe("mobile source settings executor", () => {
         currentSettings: {},
         async clearSandbox() {
           for (const key of Object.keys(nativeState)) delete nativeState[key];
+        },
+        async commitSandboxSettings() {
+          throw new Error("must not persist failed credentials");
         },
         async persistSettings() {
           throw new Error("must not persist failed credentials");
@@ -789,6 +824,9 @@ describe("mobile source settings executor", () => {
         currentSettings: {},
         async clearSandbox(_sourceKey, executionScope) {
           clearedScopes.push(executionScope);
+        },
+        async commitSandboxSettings() {
+          persisted = true;
         },
         async persistSettings() {
           persisted = true;
@@ -1312,7 +1350,6 @@ describe("mobile source settings executor", () => {
   test("restores profile and native state when persisting a login fails partway", async () => {
     const visibleSettings: Record<string, unknown> = { theme: "dark" };
     const nativeState: Record<string, unknown> = {};
-    let persistenceCalls = 0;
 
     await expect(
       completeMobileSourceLogin({
@@ -1337,11 +1374,13 @@ describe("mobile source settings executor", () => {
         async clearSandbox() {
           for (const key of Object.keys(nativeState)) delete nativeState[key];
         },
+        async commitSandboxSettings(_sourceKey, patch) {
+          Object.assign(nativeState, patch);
+          throw new Error("write failed");
+        },
         async persistSettings(patch, deleteKeys) {
-          persistenceCalls += 1;
           for (const key of deleteKeys) delete visibleSettings[key];
           Object.assign(visibleSettings, patch);
-          if (persistenceCalls === 1) throw new Error("write failed");
         },
       }),
     ).rejects.toThrow("write failed");

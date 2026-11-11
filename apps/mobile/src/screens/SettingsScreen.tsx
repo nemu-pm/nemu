@@ -274,7 +274,10 @@ import {
   type MobileSourceLoginCapabilities,
   type MobileSourceSettingsOperation,
 } from "@/sources/mobileSourceSettingsExecutor";
-import { clearMobileAidokuSandboxDataForSource } from "@/sources/mobileAidokuSandboxData";
+import {
+  clearMobileAidokuSandboxDataForSource,
+  commitMobileAidokuSandboxSettings,
+} from "@/sources/mobileAidokuSandboxData";
 import {
   cacheImportedAixSourcePackage,
   clearCachedSourcePackage,
@@ -2307,6 +2310,11 @@ function SettingsScreenContent({
     selectedSourceKey,
     selectedSourceSchema,
     selectedSourceSettingsKeys,
+    {
+      sourceStoreKey: selectedRuntimeSource
+        ? makeMobileRuntimeSourceKey(selectedRuntimeSource)
+        : null,
+    },
   );
   const [selectedSourceLoginCapabilities, setSelectedSourceLoginCapabilities] =
     useState<MobileSourceLoginCapabilities | null>(null);
@@ -2773,6 +2781,7 @@ function SettingsScreenContent({
         submission,
         currentSettings: selectedSourceSettings.data,
         clearSandbox: clearMobileAidokuSandboxDataForSource,
+        commitSandboxSettings: commitMobileAidokuSandboxSettings,
         persistSettings: selectedSourceSettings.setSettings,
         signal: options.signal,
       });
@@ -3980,7 +3989,7 @@ function SettingsScreenContent({
             }
             disabled={settingsActionBusy}
             settings={selectedSourceSchema}
-            values={selectedSourceSettings.data}
+            values={selectedSourceSettings.displayData}
             loading={selectedSourceSettings.loading}
             error={selectedSourceSettings.error ?? operationError}
             navigationResetKey={getMobileSourceSettingsNavigationResetKey(

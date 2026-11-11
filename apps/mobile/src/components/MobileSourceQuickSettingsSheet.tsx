@@ -23,8 +23,14 @@ import {
   makeMobileSourceKey,
   sourceSettingRequestsDataRefresh,
 } from "@/lib/mobileSourceSettings";
-import { clearMobileAidokuSandboxDataForSource } from "@/sources/mobileAidokuSandboxData";
-import { normalizeInstalledSource } from "@/sources/mobileSourceRuntime";
+import {
+  clearMobileAidokuSandboxDataForSource,
+  commitMobileAidokuSandboxSettings,
+} from "@/sources/mobileAidokuSandboxData";
+import {
+  makeMobileRuntimeSourceKey,
+  normalizeInstalledSource,
+} from "@/sources/mobileSourceRuntime";
 import {
   completeMobileSourceLogin,
   completeMobileSourceLogout,
@@ -82,7 +88,9 @@ export function MobileSourceQuickSettingsSheet({
     const { registryId, sourceId } = getMobileInstalledSourceRegistryRef(source);
     return makeMobileSourceKey(registryId, sourceId);
   }, [source]);
-  const settings = useSourceSettings(sourceKey, schema, settingsKeys);
+  const settings = useSourceSettings(sourceKey, schema, settingsKeys, {
+    sourceStoreKey: makeMobileRuntimeSourceKey(runtimeSource),
+  });
 
   const run = useCallback(async (task: () => Promise<void>) => {
     setBusy(true);
@@ -165,6 +173,7 @@ export function MobileSourceQuickSettingsSheet({
         submission,
         currentSettings: settings.data,
         clearSandbox: clearMobileAidokuSandboxDataForSource,
+        commitSandboxSettings: commitMobileAidokuSandboxSettings,
         persistSettings: settings.setSettings,
         signal: options.signal,
       });
@@ -201,7 +210,7 @@ export function MobileSourceQuickSettingsSheet({
       visible={visible}
       disabled={busy}
       settings={schema}
-      values={settings.data}
+      values={settings.displayData}
       loading={settings.loading}
       error={settings.error ?? operationError}
       navigationResetKey={getMobileSourceSettingsNavigationResetKey(
