@@ -1,6 +1,8 @@
 /**
- * The User-Agent the Aidoku runtime puts on every source request unless the
- * source package overrides it (`@nemu.pm/aidoku-runtime`'s `DEFAULT_USER_AGENT`).
+ * The browser User-Agent the Aidoku runtime sends when a source names none, to
+ * a host that served a Cloudflare challenge and on image requests
+ * (`@nemu.pm/aidoku-runtime`'s `BROWSER_USER_AGENT`). Other source requests go
+ * out with the HTTP client's own.
  *
  * A Cloudflare clearance cookie is bound to the User-Agent that solved the
  * challenge, so the native solver's WebView has to present exactly the string

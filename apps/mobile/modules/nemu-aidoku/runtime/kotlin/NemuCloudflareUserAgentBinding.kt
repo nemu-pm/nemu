@@ -10,8 +10,8 @@ import okhttp3.Response
  * derived from this device's own WebView default so the engine, version and
  * device model it claims are the ones actually running.
  *
- * **Why not the Aidoku default.** Every other source request keeps the
- * runtime's iPhone Safari UA ([NEMU_AIDOKU_DEFAULT_USER_AGENT]), and on iOS
+ * **Why not the Aidoku default.** A challenged host's requests otherwise get
+ * the runtime's iPhone Safari UA ([NEMU_AIDOKU_DEFAULT_USER_AGENT]), and on iOS
  * the solver presents it too. On Android that UA sits on a Chromium engine,
  * and Turnstile notices: verified on the emulator (WebView 133) against a
  * persistent Cloudflare challenge, the Safari UA got a `cf_clearance` the edge
@@ -47,8 +47,8 @@ internal const val NEMU_CLOUDFLARE_MAX_UA_BINDING_SCOPES = 128
  * Which User-Agent a solved `cf_clearance` is bound to, per source.
  *
  * A clearance only works next to the UA that earned it. On Android the solver
- * presents a Chrome UA ([nemuCloudflareChromeUserAgent]) while every source
- * request defaults to the Aidoku runtime's iPhone UA, so after a solve that one
+ * presents a Chrome UA ([nemuCloudflareChromeUserAgent]) while a challenged
+ * host's requests default to the Aidoku runtime's iPhone UA, so after a solve that one
  * source's requests to the solved host must switch to the solver's UA — and
  * nothing else may.
  *

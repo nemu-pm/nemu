@@ -49,19 +49,22 @@ describe("mobile Aidoku default user agent", () => {
     expect(kotlin).toContain(MOBILE_AIDOKU_DEFAULT_USER_AGENT);
   });
 
-  test("is the User-Agent the Aidoku runtime actually sends", () => {
+  test("is the browser User-Agent the Aidoku runtime sends", () => {
     // The clearance cookie has to match the requests the source will make
-    // after the solve, which the runtime stamps with its own default.
+    // after the solve: the runtime sends its browser UA to a host that
+    // challenged a request without a source UA, and on image requests.
     const runtime = readFileSync(
       fileURLToPath(
         new URL(
-          "../../../../node_modules/@nemu.pm/aidoku-runtime/dist/runtime.js",
+          "../../../../node_modules/@nemu.pm/aidoku-runtime/dist/imports/net.js",
           import.meta.url,
         ),
       ),
       "utf8",
     );
-    expect(runtime).toContain(MOBILE_AIDOKU_DEFAULT_USER_AGENT);
+    expect(runtime).toContain(
+      `export const BROWSER_USER_AGENT = "${MOBILE_AIDOKU_DEFAULT_USER_AGENT}"`,
+    );
   });
 
   test("reads a runtime-supplied user agent without asserting a shape", () => {
@@ -146,7 +149,11 @@ describe("mobile Aidoku default user agent", () => {
     expect(iosModule).toMatch(
       /sourceImageHeaders\(\s*output,\s*sourceCookie: explicitCookie,\s*sourceUserAgent: nemuAidokuDefaultUserAgent\s*\)/,
     );
-    expect(iosModule).toContain("sourceDefault: nemuAidokuDefaultUserAgent");
+    // Native adds no User-Agent of its own to a source's (scoped) request.
+    expect(iosModule).not.toContain("sourceDefault:");
+    expect(iosModule).toMatch(
+      /fallbackUserAgent\(\s*cookieScope: request\.cookieScope,\s*platformDefault: nemuMobileUserAgent\s*\)/,
+    );
     const iosSandbox = read("ios/NemuAidokuIOSandboxManager.swift");
     expect(iosSandbox).toContain("NemuAidokuModule.decorateSourceImageRequest(");
     const androidModule = read(
@@ -158,8 +165,11 @@ describe("mobile Aidoku default user agent", () => {
     );
     expect(androidModule).toContain("NemuNativeHttpAddressPolicy.resolvePublicAddresses(url.host, grant)");
     expect(androidModule).toContain("sourceUserAgent = NEMU_AIDOKU_DEFAULT_USER_AGENT");
+    expect(androidModule).not.toContain("sourceDefault =");
     expect(
-      androidModule.match(/sourceDefault = NEMU_AIDOKU_DEFAULT_USER_AGENT/g),
+      androidModule.match(
+        /fallbackUserAgent\(\s*cookieScope = request\.cookieScope,\s*platformDefault = MOBILE_USER_AGENT\s*\)\?\.let/g,
+      ),
     ).toHaveLength(2);
   });
 });

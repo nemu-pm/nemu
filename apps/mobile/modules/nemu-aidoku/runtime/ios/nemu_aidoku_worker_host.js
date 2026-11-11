@@ -130,6 +130,7 @@ const __nemuAllowedMethods = new Set([
   "beginOperation",
   "executeOperation",
   "appendReplayResponse",
+  "appendReplayFailure",
   "appendJsEvalResult",
   "updateSessionSettings",
   "applyPersistedSettings",

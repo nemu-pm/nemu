@@ -4,6 +4,20 @@ import { withMobileDesignExploreCopy } from "./mobileI18nExploreCopy";
 import type { MobileSourceOAuthErrorCode } from "./mobileSourceOAuthLogic";
 import { normalizeAppLanguage } from "./mobileLanguageSettings";
 
+/** What a failed source login was, as the login sheet words it. */
+export type MobileSourceLoginErrorKey =
+  | "timeout"
+  | "offline"
+  | "hostNotFound"
+  | "connectionLost"
+  | "cannotConnect"
+  | "secureConnection"
+  | "network"
+  | "unreadableReply"
+  | "wrongCredentials"
+  | "refused"
+  | "failed";
+
 export type MobileStrings = {
   about: {
     appIconLabel: string;
@@ -1013,7 +1027,7 @@ export type MobileStrings = {
     sourceSettingsWebLoginInstructions: string;
     sourceSettingsSubmitLogin: string;
     sourceSettingsInvalidLoginForm: string;
-    sourceSettingsCredentialsRejected: string;
+    sourceLoginErrors: Record<MobileSourceLoginErrorKey, string>;
     sourceSettingsRuntimeUnavailable: string;
     sourceSettingsInvalidLink: string;
     sourceSettingsOpenLink: string;

@@ -1142,12 +1142,24 @@ export const mobileStringsJa: MobileStrings = {
     sourceSettingsLocalStoragePlaceholder: '{"token":"value"}',
     sourceSettingsLocalStorageKeys: "許可されたキー：{{keys}}",
     sourceSettingsBasicLoginInstructions:
-      "このソースの認証情報を入力してください。ソースが受け付けた後にのみ保存されます。",
+      "このソースの認証情報を入力してください。",
     sourceSettingsWebLoginInstructions:
       "Cookieと、必要な場合は宣言済みローカルストレージ値をJSONで貼り付けてください。",
     sourceSettingsSubmitLogin: "続ける",
     sourceSettingsInvalidLoginForm: "有効なログイン情報を入力してください。",
-    sourceSettingsCredentialsRejected: "ソースがこの認証情報を拒否しました。",
+    sourceLoginErrors: {
+      timeout: "ログインリクエストがタイムアウトしました。",
+      offline: "このデバイスはインターネットに接続されていません。",
+      hostNotFound: "このソースのサーバーが見つかりませんでした。",
+      connectionLost: "ログイン中にこのソースのサーバーとの接続が切断されました。",
+      cannotConnect: "このソースのサーバーに接続できませんでした。",
+      secureConnection: "このソースのサーバーと安全な接続を確立できませんでした。",
+      network: "ログインリクエストがこのソースのサーバーに届きませんでした。",
+      unreadableReply: "このソースはサーバーの応答を読み取れませんでした。",
+      wrongCredentials: "ユーザー名またはパスワードが正しくありません。",
+      refused: "このソースがログインリクエストを拒否しました。",
+      failed: "このソースにログインできませんでした。",
+    },
     sourceSettingsRuntimeUnavailable:
       "現在のモバイルランタイムではこのソース操作を実行できません。",
     sourceSettingsInvalidLink:

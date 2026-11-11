@@ -523,7 +523,7 @@ export async function completeMobileSourceLogout({
   if (notification) {
     try {
       assertActiveMobileSourceProfileScope(executionScope);
-      const result = await runMobileSourceSettingsOperation({
+      await runMobileSourceSettingsOperation({
         cache,
         source,
         settings: nextSettings,
@@ -531,10 +531,6 @@ export async function completeMobileSourceLogout({
         executionScope,
       });
       assertActiveMobileSourceProfileScope(executionScope);
-      if (result.status === "complete") {
-        await clearCookiesIfRequested();
-        return result;
-      }
     } catch (error) {
       if (isMobileSourceProfileChangedError(error)) {
         try {
@@ -550,10 +546,13 @@ export async function completeMobileSourceLogout({
         }
         throw error;
       }
-      // Clearing the source sandbox is the fail-closed logout path below.
+      // A failed notification still logs out: the sandbox is cleared below.
     }
   }
 
+  // Whatever the notification did, the source's sandbox goes: a source's
+  // login persists its own settings there (Pika's username, password and
+  // token), which deleting the login keys above does not reach.
   try {
     await clearNativeSourceState(
       cache,

@@ -1133,13 +1133,24 @@ export const mobileStringsEn: MobileStrings = {
     sourceSettingsLocalStoragePlaceholder: '{"token":"value"}',
     sourceSettingsLocalStorageKeys: "Allowed keys: {{keys}}",
     sourceSettingsBasicLoginInstructions:
-      "Enter the credentials for this source. They are saved only after the source accepts them.",
+      "Enter the credentials for this source.",
     sourceSettingsWebLoginInstructions:
       "Paste cookies and, when requested, declared local-storage values as JSON.",
     sourceSettingsSubmitLogin: "Continue",
     sourceSettingsInvalidLoginForm: "Enter valid login information.",
-    sourceSettingsCredentialsRejected:
-      "The source rejected these credentials.",
+    sourceLoginErrors: {
+      timeout: "The login request timed out.",
+      offline: "This device is not connected to the internet.",
+      hostNotFound: "The server for this source could not be found.",
+      connectionLost: "The connection to this source's server was lost during login.",
+      cannotConnect: "Could not connect to this source's server.",
+      secureConnection: "Could not establish a secure connection to this source's server.",
+      network: "The login request did not reach this source's server.",
+      unreadableReply: "This source could not read the server's response.",
+      wrongCredentials: "The username or password is incorrect.",
+      refused: "This source rejected the login request.",
+      failed: "Could not log in to this source.",
+    },
     sourceSettingsRuntimeUnavailable:
       "This source action is unavailable in the current mobile runtime.",
     sourceSettingsInvalidLink:

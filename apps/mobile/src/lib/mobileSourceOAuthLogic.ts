@@ -7,9 +7,21 @@ import {
   resolveLoginActionUrl,
   withPkce,
 } from "@nemu/core";
+import { sanitizeSourceErrorDiagnostic } from "@nemu/core/sources";
 
 export const MOBILE_SOURCE_OAUTH_MAX_ENDPOINT_CHARS = 8_192;
 export const MOBILE_SOURCE_OAUTH_STORED_VALUE_MAX_BYTES = 64 * 1024;
+
+/**
+ * The User-Agent of the code → token exchange. Without one, native HTTP sends
+ * the app's Safari User-Agent, and an identity provider behind bot protection
+ * answers a browser UA that is not a browser with a challenge page instead of
+ * the token: MangaDex's Keycloak redirects it to "Redirecting to bot challenge
+ * page... (if this isn't a browser, don't send a browser UA)". Aidoku sends
+ * URLSession's default `<app> CFNetwork/... Darwin/...`; any non-browser UA
+ * gets the token.
+ */
+export const MOBILE_SOURCE_OAUTH_TOKEN_USER_AGENT = "nemu";
 
 /**
  * A source `login` setting narrowed with the OAuth fields the Aidoku runtime
@@ -373,4 +385,125 @@ export type MobileSourceOAuthLoginInput = {
 
 export type MobileSourceOAuthLoginResult =
   | { ok: true; token: string }
-  | { ok: false; code: MobileSourceOAuthErrorCode };
+  | {
+      ok: false;
+      code: MobileSourceOAuthErrorCode;
+      /**
+       * What the token endpoint (or the request) actually said, sanitized:
+       * shown under the localized copy, never instead of it.
+       */
+      detail?: string;
+    };
+
+/**
+ * The reason a token endpoint gave for not returning a token: an OAuth error
+ * response's `error_description` (else `error`), otherwise the status and
+ * content type (a challenge or error page is HTML).
+ */
+export function describeMobileSourceOAuthTokenFailure(
+  status: number,
+  headers: Record<string, string>,
+  body: string,
+): string | undefined {
+  let reason: string | null = null;
+  try {
+    const parsed = JSON.parse(body.trim()) as unknown;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>;
+      const description = record.error_description;
+      const error = record.error;
+      reason =
+        typeof description === "string" && description.trim()
+          ? description
+          : typeof error === "string" && error.trim()
+            ? error
+            : null;
+    }
+  } catch {
+    // Not JSON: fall back to the status line below.
+  }
+  if (!reason) {
+    const contentType = Object.entries(headers)
+      .find(([name]) => name.toLowerCase() === "content-type")?.[1]
+      ?.split(";")[0]
+      ?.trim();
+    reason = contentType ? `HTTP ${status}, ${contentType}` : `HTTP ${status}`;
+  }
+  return sanitizeSourceErrorDiagnostic(reason) ?? undefined;
+}
+
+/** What the token exchange needs from the platform's HTTP stack. */
+export type MobileSourceOAuthTokenFetch = (
+  url: string,
+  init: {
+    method: "POST";
+    headers: Record<string, string>;
+    body: string;
+  },
+) => Promise<{
+  ok: boolean;
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}>;
+
+/**
+ * Exchange a PKCE authorization code at the source's token endpoint, as
+ * Aidoku does: `grant_type`, `code`, `code_verifier`, and the `redirect_uri`
+ * and `client_id` of the source's authorization URL, form-encoded.
+ */
+export async function exchangeMobileSourceOAuthCode(
+  params: {
+    tokenUrl: string;
+    code: string;
+    codeVerifier: string;
+    authUrl: string;
+  },
+  fetchToken: MobileSourceOAuthTokenFetch,
+): Promise<MobileSourceOAuthLoginResult> {
+  let response;
+  try {
+    response = await fetchToken(params.tokenUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+        // Ask for an uncompressed response so the body is a plain string we
+        // can parse directly — mirrors the web agent path's
+        // `x-proxy-accept-encoding: identity`. RN has no DecompressionStream,
+        // so we cannot decode gzip/deflate here the way web does.
+        "Accept-Encoding": "identity",
+        "User-Agent": MOBILE_SOURCE_OAUTH_TOKEN_USER_AGENT,
+      },
+      body: buildMobileSourceOAuthExchangeBody(params),
+    });
+  } catch (error) {
+    const detail = sanitizeSourceErrorDiagnostic(error);
+    return {
+      ok: false,
+      code: "token-request-failed",
+      ...(detail ? { detail } : {}),
+    };
+  }
+
+  const responseText = typeof response.body === "string" ? response.body : "";
+  if (!response.ok || !hasOAuthTokenPayload(responseText)) {
+    const detail = describeMobileSourceOAuthTokenFailure(
+      response.status,
+      response.headers,
+      responseText,
+    );
+    return {
+      ok: false,
+      code: "token-exchange-failed",
+      ...(detail ? { detail } : {}),
+    };
+  }
+  // The native fetch asks for text only, so its byte payload is empty. Bound
+  // the actual UTF-8 string that will be persisted instead.
+  if (!isMobileSourceOAuthStoredValueWithinLimit(responseText)) {
+    return { ok: false, code: "oversized-token" };
+  }
+
+  return { ok: true, token: responseText };
+}

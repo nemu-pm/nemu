@@ -953,8 +953,23 @@ internal class AidokuSandboxManager(
             // A cancelled request fails with a transport error; report the
             // cancellation instead so React Native re-queues the operation.
             cancellation.throwIfCancelled(cancelToken)
+            // During a login a transport failure goes back to the source, which
+            // may fall through to its next domain; see
+            // [aidokuSandboxHandsTransportFailureToSource]. The operation
+            // deadline still bounds the whole exchange.
             if (response.status == 0 || response.error != null) {
-              throw IllegalStateException(response.error ?: "Aidoku HTTP request failed.")
+              if (!aidokuSandboxHandsTransportFailureToSource(operationKind)) {
+                throw IllegalStateException(response.error ?: "Aidoku HTTP request failed.")
+              }
+              val failure = evaluate(
+                "NemuAidokuSandbox.appendReplayFailure(" +
+                  "${quote(operationId)},$cursor," +
+                  "JSON.parse(${quote(requestJson.toString())})," +
+                  "${quote((response.error ?: "Aidoku HTTP request failed.").take(512))})",
+                remainingMillis(deadline)
+              )
+              requireStatus(failure, "appended")
+              return@repeat
             }
             check(response.bytes.size <= NEMU_AIDOKU_SANDBOX_MAX_HTTP_BYTES) {
               "Aidoku HTTP response exceeds the safety limit."

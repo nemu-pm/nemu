@@ -192,6 +192,8 @@ import {
 } from "@/lib/mobileI18n";
 import {
   describeMobileErrorDetail,
+  describeMobileSourceLoginFailure,
+  describeMobileSourceLoginRejection,
   getMobileSourceErrorPresentation,
 } from "@/lib/mobileSourceErrors";
 import {
@@ -2720,11 +2722,6 @@ function SettingsScreenContent({
 
   // The source's own reason is untranslated, so it rides under the localized
   // copy as a secondary line rather than replacing it.
-  const formatCredentialsRejected = (detail?: string): string =>
-    detail
-      ? `${strings.settings.sourceSettingsCredentialsRejected}\n${detail}`
-      : strings.settings.sourceSettingsCredentialsRejected;
-
   const executeSelectedSourceSettingOperation = async (
     operation: MobileSourceSettingsOperation,
     settings: Record<string, unknown> = selectedSourceSettings.data,
@@ -2740,7 +2737,11 @@ function SettingsScreenContent({
       });
       if (result.status === "complete") return null;
       if (result.status === "rejected") {
-        return formatCredentialsRejected(result.detail);
+        return describeMobileSourceLoginRejection(
+          result.detail,
+          operation.kind === "basic-login" ? "basic" : undefined,
+          strings,
+        );
       }
       return strings.settings.sourceSettingsRuntimeUnavailable;
     } catch {
@@ -2776,7 +2777,11 @@ function SettingsScreenContent({
         signal: options.signal,
       });
       if (result.status === "rejected") {
-        return formatCredentialsRejected(result.detail);
+        return describeMobileSourceLoginRejection(
+          result.detail,
+          submission.method,
+          strings,
+        );
       }
       if (result.status === "blocked") {
         return strings.settings.sourceSettingsRuntimeUnavailable;
@@ -2793,7 +2798,7 @@ function SettingsScreenContent({
     } catch (error) {
       if (isMobileSourceLoginCancellation(error)) throw error;
       await hapticError();
-      return strings.settings.sourceSettingsActionFailed;
+      return describeMobileSourceLoginFailure(error, strings);
     } finally {
       finishSettingsMutation(mutationKey);
     }
