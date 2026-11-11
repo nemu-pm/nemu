@@ -417,6 +417,12 @@ type MobileReaderGalleryProps = {
   pageBackgroundFor?: ((page: MobileReaderPage) => string) | null;
   /** The curl is turning a leaf: page overlays wait for the settled page. */
   onPageTurningChange?: (turning: boolean) => void;
+  /**
+   * A native pager (curl, slide, push) settled from the reader's own swipe,
+   * reported before the settle itself. Its drags never reach the list's
+   * `onUserScrollBegin`.
+   */
+  onPagerGestureTurn?: () => void;
   /** Overlays are mounted on the pages (Japanese-learning bubbles): a curl waits for them to leave. */
   pageOverlaysMounted?: boolean;
   /** A page wide enough to lie across the spine of a spread (split across the panes of a fold). */
@@ -716,6 +722,7 @@ export function MobileReaderGallery({
   pageTurnTransition = null,
   pageBackgroundFor = null,
   onPageTurningChange,
+  onPagerGestureTurn,
   pageOverlaysMounted = false,
   isWidePage,
   pageFrameSize,
@@ -3073,8 +3080,10 @@ export function MobileReaderGallery({
     [isTwoPageMode, pagedSinglePages, pagedSpreads],
   );
   const handleCurlSettle = useCallback(
-    (frame: number) => {
-      // The reader reads a settled curl like the slide pager's momentum end.
+    (frame: number, gesture: boolean) => {
+      // A swipe: the reader turned it (a turn back into the chapter before
+      // needs that), then reads the settle like the list's momentum end.
+      if (gesture) onPagerGestureTurn?.();
       const width = Math.max(1, readerPageWidth);
       handleGalleryMomentumScrollEnd({
         nativeEvent: {
@@ -3085,7 +3094,7 @@ export function MobileReaderGallery({
       } as NativeSyntheticEvent<NativeScrollEvent>);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads the latest handlers like the list's own callbacks.
-    [galleryItemCount, readerPageWidth, windowHeight, onMomentumScrollEnd],
+    [galleryItemCount, readerPageWidth, windowHeight, onMomentumScrollEnd, onPagerGestureTurn],
   );
   const handleCurlEdgeIntent = useCallback((intent: "next" | "previous") => {
     if (pagesState.status !== "ready" || pages.length === 0) return;
