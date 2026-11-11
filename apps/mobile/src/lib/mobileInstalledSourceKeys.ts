@@ -47,6 +47,13 @@ export function getMobileInstalledSourceRegistryKeys(source: InstalledSource): s
   return [...keys].filter((key) => key.length > 0);
 }
 
+/** Every key an installed source answers to, across all installed sources. */
+export function buildMobileInstalledSourceKeySet(
+  sources: InstalledSource[],
+): Set<string> {
+  return new Set(sources.flatMap(getMobileInstalledSourceRegistryKeys));
+}
+
 export function getMobileInstalledSourceSettingsKeys(source: InstalledSource): string[] {
   return getMobileInstalledSourceRegistryKeys(source);
 }

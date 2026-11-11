@@ -126,7 +126,6 @@ import {
 import { MobilePaneAlignedView } from "@/lib/MobilePaneAlignedView";
 import { useMobileContainerFold } from "@/lib/useMobileContainerFold";
 import {
-  buildMobileInstalledSourceKeySet,
   buildMobileSourceQuickActions,
   canStartMobileSourceInstall,
   filterMobileAvailableSources,
@@ -151,7 +150,10 @@ import {
   getMobileSourceOriginLabel,
   formatMobileSourceLanguages,
 } from "@/lib/mobileBrowseSources";
-import { getMobileInstalledSourceRegistryRef } from "@/lib/mobileInstalledSourceKeys";
+import {
+  buildMobileInstalledSourceKeySet,
+  getMobileInstalledSourceRegistryRef,
+} from "@/lib/mobileInstalledSourceKeys";
 import {
   getMobileInstalledSourceName,
   getMobileInstalledSourceOriginLabel,

@@ -5,7 +5,6 @@ import type { InstalledSource } from "@/data/schema";
 import { getMobileStrings } from "@/lib/mobileI18n";
 import type { MobileRegistrySource } from "@/sources/aidokuRegistry";
 import {
-  buildMobileWelcomeInstalledSourceKeySet,
   canRunMobileWelcomePrimaryAction,
   canRunMobileWelcomeSkipAction,
   canSelectMobileWelcomeLanguageOption,
@@ -24,6 +23,7 @@ import {
   MOBILE_WELCOME_ICON_SIZE,
   MOBILE_WELCOME_SOURCE_ORDER,
 } from "./mobileWelcome";
+import { buildMobileInstalledSourceKeySet } from "./mobileInstalledSourceKeys";
 import { resolveMobileNativeSheetBodyTopPadding } from "./mobileNativeSheet";
 
 function source(
@@ -441,7 +441,7 @@ describe("mobile welcome helpers", () => {
   });
 
   test("marks recommended sources installed across stored source aliases", () => {
-    const keys = buildMobileWelcomeInstalledSourceKeySet([
+    const keys = buildMobileInstalledSourceKeySet([
       installedSource("en.legacy", { sourceId: "manifest.id" }),
       installedSource("aidoku-community:registry-id", {
         sourceId: "runtime.id",
