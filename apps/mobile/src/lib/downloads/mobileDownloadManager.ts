@@ -22,6 +22,7 @@ import {
   progressMobileDownloadJob,
   removeMobileDownloadedChapters,
   requeueMobileDownloadJob,
+  requeueMobileDownloadJobsFailedSince,
   restoreMobileDownloadState,
   resumeMobileDownloads,
   startMobileDownloadJob,
@@ -85,6 +86,8 @@ export type MobileDownloadedTitle = {
 type StopReason = "pause" | "cancel" | "scope" | "network";
 
 const SAVE_DELAY_MS = 400;
+/** A chapter that failed this shortly before the network went away failed because of it. */
+export const MOBILE_DOWNLOAD_NETWORK_LOSS_WINDOW_MS = 15_000;
 
 export class MobileDownloadManager {
   private state: MobileDownloadState = createMobileDownloadState();
@@ -124,7 +127,12 @@ export class MobileDownloadManager {
   }
 
   setNetwork(network: MobileDownloadNetwork): void {
+    const lost = network.connected === false && this.network.connected !== false;
     this.network = network;
+    if (lost) {
+      const now = this.now();
+      this.update(requeueMobileDownloadJobsFailedSince(this.state, now - MOBILE_DOWNLOAD_NETWORK_LOSS_WINDOW_MS, now));
+    }
     if (!this.canRun()) this.stopAll("network");
     this.pump();
   }

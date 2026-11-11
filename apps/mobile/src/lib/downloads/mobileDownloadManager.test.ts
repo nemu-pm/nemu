@@ -256,6 +256,39 @@ describe("download manager", () => {
     expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
   });
 
+  test("a chapter whose pages failed just before the network was reported gone resumes with it", async () => {
+    let offline = true;
+    let clock = 100_000;
+    const fake = setup({ body: () => (offline ? HTML : JPEG) });
+    const manager = new MobileDownloadManager(fake.files, () => clock);
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.setNetwork({ connected: true, unmetered: true });
+    manager.enqueue([request("c1")]);
+    await flush();
+    expect(manager.getState().jobs[0]?.status).toBe("failed");
+    clock += 1_000;
+    manager.setNetwork({ connected: false, unmetered: null });
+    expect(manager.getState().jobs[0]?.status).toBe("queued");
+    offline = false;
+    manager.setNetwork({ connected: true, unmetered: true });
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
+  });
+
+  test("a chapter that failed long before the network went away stays failed", async () => {
+    let clock = 100_000;
+    const fake = setup({ body: () => HTML });
+    const manager = new MobileDownloadManager(fake.files, () => clock);
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.enqueue([request("c1")]);
+    await flush();
+    clock += 60_000;
+    manager.setNetwork({ connected: false, unmetered: null });
+    expect(manager.getState().jobs[0]?.status).toBe("failed");
+  });
+
   test("pause holds the chapter, cancel drops it and its partial pages", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {

@@ -13,6 +13,7 @@ import {
   pickRunnableMobileDownloads,
   progressMobileDownloadJob,
   removeMobileDownloadedChapters,
+  requeueMobileDownloadJobsFailedSince,
   restoreMobileDownloadState,
   resumeMobileDownloads,
   startMobileDownloadJob,
@@ -61,6 +62,18 @@ describe("download queue", () => {
     expect(getMobileChapterDownloadStatus(state, key("c1"))).toEqual({ kind: "failed" });
     state = enqueueMobileDownloads(state, [request("c1")], 4);
     expect(state.jobs[0]).toMatchObject({ status: "queued", error: undefined });
+  });
+
+  test("chapters that failed just before the network went away wait for it", () => {
+    let state = enqueueMobileDownloads(createMobileDownloadState(), [request("c1"), request("c2")], 1);
+    state = failMobileDownloadJob(startMobileDownloadJob(state, key("c1"), 2), key("c1"), "old", 3);
+    state = failMobileDownloadJob(startMobileDownloadJob(state, key("c2"), 20), key("c2"), "offline", 21);
+    state = requeueMobileDownloadJobsFailedSince(state, 10, 22);
+    expect(state.jobs.map((job) => [job.status, job.error])).toEqual([
+      ["failed", "old"],
+      ["queued", undefined],
+    ]);
+    expect(requeueMobileDownloadJobsFailedSince(state, 10, 23)).toBe(state);
   });
 
   test("pause, resume and cancel", () => {
