@@ -1503,5 +1503,7 @@ export const mobileStringsJa: MobileStrings = {
     deleteAllMessage: "このデバイスから{{size}}のダウンロード済みチャプターを削除します。ライブラリと読書の進み具合はそのままです。",
     delete: "削除",
     localOnlyFooter: "ダウンロードしたチャプターはこのデバイスにのみ保存されます。",
+    notDownloadedOfflineTitle: "ダウンロードされていません",
+    notDownloadedOfflineDetail: "オンラインに戻るとこのチャプターを開けます。",
   },
 };

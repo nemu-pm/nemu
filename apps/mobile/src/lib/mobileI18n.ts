@@ -1356,6 +1356,9 @@ export type MobileStrings = {
     deleteAllMessage: string;
     delete: string;
     localOnlyFooter: string;
+    /** The reader, offline, on a chapter that is not downloaded. */
+    notDownloadedOfflineTitle: string;
+    notDownloadedOfflineDetail: string;
   };
 };
 

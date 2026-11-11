@@ -13,6 +13,7 @@ import {
   mobileInstalledSourceMatchesRoute,
 } from "@/lib/mobileInstalledSourceKeys";
 import { normalizeReaderProcessPageImages } from "@/lib/mobileReaderSettings";
+import { getCachedMobileSourceDetail, makeMobileSourceDetailCacheKey } from "@/lib/mobileSourceDetailCache";
 import { loadMobileSourceSettingsByKeys, mergeSourceSettingValues } from "@/lib/mobileSourceSettings";
 import { applyMobileSourcePackageHydration } from "@/sources/mobileSourcePackageLoader";
 import { refreshMobileReaderPages } from "@/sources/mobileSourcePages";
@@ -55,10 +56,16 @@ function createSourceAccess(store: MobileDataStore): MobileDownloadSourceAccess 
       });
       if (refreshed.status === "blocked") throw new Error(refreshed.detail);
       const processor = refreshed.pageProcessor;
+      // The title page's last fetch: saved with the chapter so the page
+      // still has its details offline, after the cache is cleared.
+      const cached = await getCachedMobileSourceDetail(
+        makeMobileSourceDetailCacheKey(job.registryId, job.sourceId, job.mangaId),
+      ).catch(() => null);
       return {
         pages: refreshed.pages,
         chapter: refreshed.chapter,
         chapters: refreshed.chapterIndexStatus === "ready" ? refreshed.chapters : null,
+        metadata: cached && !cached.payload.partialMetadata ? cached.payload.metadata : null,
         resolvePage: async (index, signal) =>
           (await processor?.resolvePage?.(index, { signal, priority: "background" })) ?? null,
         dispose: () => processor?.dispose(),

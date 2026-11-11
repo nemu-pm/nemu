@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ChapterSummary } from "@/data/schema";
+import type { ChapterSummary, MangaMetadata } from "@/data/schema";
 import type { MobileReaderPage } from "@/sources/mobileSourcePages";
 import { createMemoryMobileDownloadFiles } from "./mobileDownloadFilesMemory";
 import { MobileDownloadManager, type MobileDownloadSourceAccess } from "./mobileDownloadManager";
@@ -36,6 +36,9 @@ type FakeOptions = {
   body?: (uri: string) => Uint8Array;
   /** Holds every image fetch until released. */
   gate?: Promise<void>;
+  /** The work's chapter index the source returns (default: c2, c1). */
+  chapters?: () => ChapterSummary[] | null;
+  metadata?: () => MangaMetadata | null;
 };
 
 function setup(options: FakeOptions = {}) {
@@ -49,7 +52,8 @@ function setup(options: FakeOptions = {}) {
       return {
         pages,
         chapter: { ...job.chapter, title: `${job.chapter.title} (source)` },
-        chapters: [chapter("c2"), chapter("c1")],
+        chapters: options.chapters ? options.chapters() : [chapter("c2"), chapter("c1")],
+        metadata: options.metadata?.() ?? null,
         // The processor decorates the request, as the reader's does.
         resolvePage: async (index) => ({ ...pages[index]!, headers: { Referer: "https://site.example/" } }),
         dispose: () => {
@@ -252,6 +256,39 @@ describe("download manager", () => {
     expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
   });
 
+  test("a chapter whose pages failed just before the network was reported gone resumes with it", async () => {
+    let offline = true;
+    let clock = 100_000;
+    const fake = setup({ body: () => (offline ? HTML : JPEG) });
+    const manager = new MobileDownloadManager(fake.files, () => clock);
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.setNetwork({ connected: true, unmetered: true });
+    manager.enqueue([request("c1")]);
+    await flush();
+    expect(manager.getState().jobs[0]?.status).toBe("failed");
+    clock += 1_000;
+    manager.setNetwork({ connected: false, unmetered: null });
+    expect(manager.getState().jobs[0]?.status).toBe("queued");
+    offline = false;
+    manager.setNetwork({ connected: true, unmetered: true });
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
+  });
+
+  test("a chapter that failed long before the network went away stays failed", async () => {
+    let clock = 100_000;
+    const fake = setup({ body: () => HTML });
+    const manager = new MobileDownloadManager(fake.files, () => clock);
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.enqueue([request("c1")]);
+    await flush();
+    clock += 60_000;
+    manager.setNetwork({ connected: false, unmetered: null });
+    expect(manager.getState().jobs[0]?.status).toBe("failed");
+  });
+
   test("pause holds the chapter, cancel drops it and its partial pages", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -295,6 +332,38 @@ describe("download manager", () => {
     await manager.deleteAll();
     expect(manager.getState().chapters).toEqual({});
     expect([...files.files.keys()].filter((path) => !path.endsWith(MOBILE_DOWNLOADS_STATE_FILE))).toEqual([]);
+  });
+
+  test("keeps the title's details and chapter index for the title page offline", async () => {
+    let metadata: MangaMetadata | null = { title: "Demo", description: "A demo.", tags: ["Comedy"], cover: "https://img.example/c.jpg" };
+    const { manager } = await ready({ metadata: () => metadata });
+    expect(await manager.loadDownloadedTitle(manga)).toBeNull();
+    manager.enqueue([request("c1")]);
+    await flush();
+    // A later chapter whose run had no details keeps the saved ones.
+    metadata = null;
+    manager.enqueue([request("c2")]);
+    await flush();
+    expect(await manager.loadDownloadedTitle(manga)).toEqual({
+      metadata: { title: "Demo", description: "A demo.", tags: ["Comedy"], cover: "https://img.example/c.jpg" },
+      partialMetadata: false,
+      chapters: [chapter("c2"), chapter("c1")],
+      fetchedAt: 7,
+    });
+    expect(await manager.loadDownloadedTitle({ ...manga, mangaId: "m2" })).toBeNull();
+  });
+
+  test("without saved details or index the title page lists the downloaded chapters", async () => {
+    const { manager } = await ready({ chapters: () => null });
+    manager.enqueue([
+      { ...request("c1"), chapter: { ...chapter("c1"), chapterNumber: 1 } },
+      { ...request("c2"), chapter: { ...chapter("c2"), chapterNumber: 2 } },
+    ]);
+    await flush(60);
+    const title = await manager.loadDownloadedTitle(manga);
+    expect(title?.metadata).toEqual({ title: "Demo" });
+    expect(title?.partialMetadata).toBe(true);
+    expect(title?.chapters.map((item) => item.id)).toEqual(["c2", "c1"]);
   });
 
   test("Clear All Data removes every profile's downloads", async () => {

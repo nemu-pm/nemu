@@ -295,6 +295,23 @@ export function requeueMobileDownloadJob(
   );
 }
 
+/**
+ * The network went away: chapters that failed since `since` failed because
+ * of it (a page request can fail before the system reports the network
+ * gone), so they wait for it like the rest of the queue.
+ */
+export function requeueMobileDownloadJobsFailedSince(
+  state: MobileDownloadState,
+  since: number,
+  now: number,
+): MobileDownloadState {
+  return updateJobs(state, null, (job) =>
+    job.status === "failed" && job.updatedAt >= since
+      ? { ...job, status: "queued", error: undefined, updatedAt: now }
+      : job,
+  );
+}
+
 export function removeMobileDownloadedChapters(
   state: MobileDownloadState,
   keys: ReadonlySet<string>,

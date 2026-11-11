@@ -1491,5 +1491,7 @@ export const mobileStringsEn: MobileStrings = {
     deleteAllMessage: "{{size}} of downloaded chapters will be removed from this device. Your library and reading progress stay.",
     delete: "Delete",
     localOnlyFooter: "Downloaded chapters are kept on this device only.",
+    notDownloadedOfflineTitle: "Not downloaded",
+    notDownloadedOfflineDetail: "This chapter opens when you're back online.",
   },
 };

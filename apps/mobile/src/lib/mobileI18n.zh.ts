@@ -1417,5 +1417,7 @@ export const mobileStringsZh: MobileStrings = {
     deleteAllMessage: "将从这台设备删除 {{size}} 的已下载章节。书库和阅读进度不受影响。",
     delete: "删除",
     localOnlyFooter: "已下载的章节只保存在这台设备上。",
+    notDownloadedOfflineTitle: "未下载",
+    notDownloadedOfflineDetail: "联网后即可打开这一章。",
   },
 };

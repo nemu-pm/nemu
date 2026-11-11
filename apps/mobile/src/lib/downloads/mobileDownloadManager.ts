@@ -1,4 +1,4 @@
-import type { ChapterSummary } from "@/data/schema";
+import type { ChapterSummary, MangaMetadata } from "@/data/schema";
 import type { MobileReaderPage } from "@/sources/mobileSourcePages";
 import type { MobileDownloadFiles } from "./mobileDownloadFiles";
 import {
@@ -22,6 +22,7 @@ import {
   progressMobileDownloadJob,
   removeMobileDownloadedChapters,
   requeueMobileDownloadJob,
+  requeueMobileDownloadJobsFailedSince,
   restoreMobileDownloadState,
   resumeMobileDownloads,
   startMobileDownloadJob,
@@ -30,6 +31,7 @@ import {
   mobileDownloadedReaderPages,
   readMobileDownloadChapterIndex,
   readMobileDownloadManifest,
+  readMobileDownloadTitle,
 } from "./mobileDownloadStore";
 import {
   runMobileChapterDownload,
@@ -38,6 +40,7 @@ import {
 import type {
   MobileDownloadChapterRef,
   MobileDownloadJob,
+  MobileDownloadMangaRef,
   MobileDownloadRequest,
   MobileDownloadState,
 } from "./mobileDownloadTypes";
@@ -70,9 +73,21 @@ export type MobileDownloadedChapterPages = {
   fetchedAt: number;
 };
 
+/** A title with downloads, as its title page paints it with no network. */
+export type MobileDownloadedTitle = {
+  metadata: MangaMetadata;
+  /** Only the title is known: the details were never saved with a download. */
+  partialMetadata: boolean;
+  chapters: ChapterSummary[];
+  /** When the newest of its chapters finished. */
+  fetchedAt: number;
+};
+
 type StopReason = "pause" | "cancel" | "scope" | "network";
 
 const SAVE_DELAY_MS = 400;
+/** A chapter that failed this shortly before the network went away failed because of it. */
+export const MOBILE_DOWNLOAD_NETWORK_LOSS_WINDOW_MS = 15_000;
 
 export class MobileDownloadManager {
   private state: MobileDownloadState = createMobileDownloadState();
@@ -112,7 +127,12 @@ export class MobileDownloadManager {
   }
 
   setNetwork(network: MobileDownloadNetwork): void {
+    const lost = network.connected === false && this.network.connected !== false;
     this.network = network;
+    if (lost) {
+      const now = this.now();
+      this.update(requeueMobileDownloadJobsFailedSince(this.state, now - MOBILE_DOWNLOAD_NETWORK_LOSS_WINDOW_MS, now));
+    }
     if (!this.canRun()) this.stopAll("network");
     this.pump();
   }
@@ -267,6 +287,39 @@ export class MobileDownloadManager {
     if (!pages) return null;
     const chapters = (await readMobileDownloadChapterIndex(this.files, directory, ref)) ?? [];
     return { pages, chapter: manifest.chapter, chapters, fetchedAt: manifest.completedAt };
+  }
+
+  /**
+   * A title's saved details and chapter index, or null when none of its
+   * chapters is downloaded. Without a saved index the list is the downloaded
+   * chapters themselves.
+   */
+  async loadDownloadedTitle(ref: MobileDownloadMangaRef): Promise<MobileDownloadedTitle | null> {
+    await this.loading.catch(() => undefined);
+    const directory = this.scopeDirectory;
+    if (!directory) return null;
+    const mangaKey = mobileDownloadMangaKey(ref);
+    const downloaded = Object.values(this.state.chapters).filter(
+      (chapter) => mobileDownloadMangaKey(chapter) === mangaKey,
+    );
+    if (downloaded.length === 0) return null;
+    const saved = await readMobileDownloadTitle(this.files, directory, ref);
+    const newest = downloaded.reduce((latest, chapter) => (chapter.completedAt > latest.completedAt ? chapter : latest));
+    const chapters =
+      saved.chapters ??
+      [...downloaded]
+        .sort(
+          (left, right) =>
+            (right.chapter.chapterNumber ?? -1) - (left.chapter.chapterNumber ?? -1) ||
+            right.completedAt - left.completedAt,
+        )
+        .map((chapter) => chapter.chapter);
+    return {
+      metadata: saved.metadata ?? { title: newest.mangaTitle },
+      partialMetadata: !saved.metadata,
+      chapters,
+      fetchedAt: newest.completedAt,
+    };
   }
 
   /** Writes any pending state now (the app is going to the background). */

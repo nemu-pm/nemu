@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
+import type { MobileSourceDetailCacheHit } from "@/lib/mobileSourceDetailCache";
 import { mobileDownloadFiles } from "./mobileDownloadFiles";
 import { MobileDownloadManager } from "./mobileDownloadManager";
 import { mobileDownloadChapterKey } from "./mobileDownloadPaths";
@@ -11,6 +12,28 @@ import type {
 
 /** The app's one download queue (wired up by `MobileDownloadsBridge`). */
 export const mobileDownloads = new MobileDownloadManager(mobileDownloadFiles);
+
+/**
+ * A title's details as its downloads saved them, shaped as a stale detail
+ * cache hit: the title page paints it and revalidates when it can.
+ */
+export async function getMobileDownloadedSourceDetail(
+  ref: MobileDownloadMangaRef,
+  now = Date.now(),
+): Promise<MobileSourceDetailCacheHit | null> {
+  const title = await mobileDownloads.loadDownloadedTitle(ref).catch(() => null);
+  if (!title) return null;
+  return {
+    payload: {
+      metadata: title.metadata,
+      chapters: title.chapters,
+      fetchedAt: title.fetchedAt,
+      ...(title.partialMetadata ? { partialMetadata: true } : {}),
+    },
+    ageMs: Math.max(0, now - title.fetchedAt),
+    isStale: true,
+  };
+}
 
 export function useMobileDownloadState(): MobileDownloadState {
   return useSyncExternalStore(mobileDownloads.subscribe, mobileDownloads.getState, mobileDownloads.getState);

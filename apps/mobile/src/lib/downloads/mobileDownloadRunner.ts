@@ -1,4 +1,4 @@
-import type { ChapterSummary } from "@/data/schema";
+import type { ChapterSummary, MangaMetadata } from "@/data/schema";
 import { decodeBase64 } from "@/lib/mobileBase64";
 import type { MobileReaderPage } from "@/sources/mobileSourcePages";
 import type { MobileDownloadFiles } from "./mobileDownloadFiles";
@@ -9,7 +9,7 @@ import {
   mobileDownloadPartialDirectory,
   sniffMobileDownloadImageFormat,
 } from "./mobileDownloadPaths";
-import { writeMobileDownloadChapterIndex } from "./mobileDownloadStore";
+import { writeMobileDownloadTitle } from "./mobileDownloadStore";
 import type {
   MobileDownloadJob,
   MobileDownloadManifest,
@@ -33,6 +33,8 @@ export type MobileDownloadPageSource = {
   chapter: ChapterSummary;
   /** The work's chapter index, when the source returned it. */
   chapters: ChapterSummary[] | null;
+  /** The title's details, when known (the title page's last fetch). */
+  metadata?: MangaMetadata | null;
   dispose(): void;
 };
 
@@ -218,11 +220,10 @@ export async function runMobileChapterDownload(
     };
     await deps.files.writeText(`${partial}/${MOBILE_DOWNLOAD_MANIFEST_FILE}`, JSON.stringify(manifest));
     await deps.files.move(partial, final);
-    if (source.chapters?.length) {
-      await writeMobileDownloadChapterIndex(deps.files, deps.scopeDirectory, job, source.chapters).catch(
-        () => undefined,
-      );
-    }
+    await writeMobileDownloadTitle(deps.files, deps.scopeDirectory, job, {
+      chapters: source.chapters,
+      metadata: source.metadata ?? null,
+    }).catch(() => undefined);
     return { pageCount, bytes, completedAt };
   } finally {
     source.dispose();
