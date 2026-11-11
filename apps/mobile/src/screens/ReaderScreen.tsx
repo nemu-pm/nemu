@@ -6181,6 +6181,12 @@ export function ReaderScreen() {
     noteReaderStripGate,
     recheckReaderStripPrevious,
   ]);
+  // A swipe on the native pager (curl, slide, push): its drags never reach
+  // the list's scroll begin, so the turn is noted as it settles — a swipe
+  // back from p1 onto the chapter before (or its placeholder) crosses.
+  const noteReaderPagerGestureTurn = useCallback(() => {
+    noteReaderStripGate({ kind: "user-gesture" });
+  }, [noteReaderStripGate]);
   /** Seamless scroll: the chapter just opened was scrolled into (mid-scroll). */
   const readerStripCrossedIntoRef = useRef<string | null>(null);
   useEffect(() => {
@@ -13618,6 +13624,7 @@ export function ReaderScreen() {
         pageTurnTransition={readerPageTurnTransition}
         pageBackgroundFor={readerPageBackgroundFor}
         onPageTurningChange={setReaderPageTurning}
+        onPagerGestureTurn={noteReaderPagerGestureTurn}
         pageOverlaysMounted={japaneseLearningDetections.length > 0}
         isWidePage={readerPagedGallery ? readerPagedIsWidePage : readerIsWidePage}
         pageFrameSize={readerPagedGallery ? readerPagedPageFrameSize : getReaderImageFrameSize}
