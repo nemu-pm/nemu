@@ -9,13 +9,13 @@ import {
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   nemuFontWeight,
-  nemuText,
   NemuButton,
   NemuPressable,
   NEMU_PROMINENT_CTA_SIZE,
   useNemuTheme,
 } from "@/design-system";
 import { JapaneseLearningText as Text } from "./JapaneseLearningText";
+import { MobileDiagnosticDisclosure } from "@/components/MobileDiagnosticDisclosure";
 import { JapaneseLearningSurfaceFrame } from "./JapaneseLearningSurfaceFrame";
 import { useJapaneseLearningDrawerFrame } from "./useJapaneseLearningDrawerFrame";
 import { JapaneseLearningAudioWaveform } from "./JapaneseLearningAudioWaveform";
@@ -98,7 +98,6 @@ export function JapaneseLearningTranscriptSheet({
 }: TranscriptSheetProps) {
   const { tokens, scheme } = useNemuTheme();
   const colors = mobileJapaneseLearningSurfaceColors(scheme === "dark" ? "dark" : "light");
-  const [diagnosticOpen, setDiagnosticOpen] = useState(false);
   const [playedTranscript, setPlayedTranscript] = useState<string | null>(null);
 
   // Web flow: the transcript action detects the visible page when it has no
@@ -310,40 +309,11 @@ export function JapaneseLearningTranscriptSheet({
           <Text style={[styles.stateDescription, { color: tokens.mutedForeground }]}>
             {ocrErrorCopy.description}
           </Text>
-          {ocrErrorCopy.diagnostic ? (
-            <View style={styles.diagnostic}>
-              <NemuPressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: diagnosticOpen }}
-                accessibilityLabel={strings.feedback.technicalDetails}
-                hapticFeedback="selection"
-                pressProfile="row"
-                onPress={() => setDiagnosticOpen((open) => !open)}
-                style={styles.diagnosticToggle}
-              >
-                <Ionicons
-                  name={diagnosticOpen ? "chevron-down-outline" : "chevron-forward-outline"}
-                  size={12}
-                  color={tokens.mutedForeground}
-                />
-                <Text style={[nemuText.caption, { color: tokens.mutedForeground }]}>
-                  {strings.feedback.technicalDetails}
-                </Text>
-              </NemuPressable>
-              {diagnosticOpen ? (
-                <Text
-                  selectable
-                  style={[
-                    styles.diagnosticBody,
-                    styles.diagnosticMono,
-                    { backgroundColor: tokens.secondary, color: tokens.mutedForeground },
-                  ]}
-                >
-                  {ocrErrorCopy.diagnostic}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
+          <MobileDiagnosticDisclosure
+            diagnostic={ocrErrorCopy.diagnostic}
+            label={strings.feedback.technicalDetails}
+            TextComponent={Text}
+          />
           <NemuButton
             accessibilityLabel={strings.common.retry}
             icon="refresh"
@@ -448,32 +418,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     textAlign: "center",
-  },
-  diagnostic: {
-    alignSelf: "stretch",
-    alignItems: "center",
-    gap: 4,
-  },
-  diagnosticToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  diagnosticBody: {
-    alignSelf: "stretch",
-    padding: 10,
-    borderRadius: 8,
-  },
-  diagnosticMono: {
-    fontFamily: Platform.select({
-      ios: "Menlo",
-      android: "monospace",
-      default: "monospace",
-    }),
-    fontSize: 11,
-    lineHeight: 15,
   },
   stateContent: {
     alignItems: "center",
