@@ -70,7 +70,7 @@
   },
   "sync": {
     "syncing": "同步中",
-    "syncingDescription": "正在同步您的库和设置...",
+    "syncingDescription": "正在同步你的库和设置...",
     "clockInvalid": {
       "title": "请检查设备日期和时间",
       "description": "同步时间仍超出允许范围。请开启设备的自动日期、时间和时区设置，然后刷新 nemu。",
@@ -242,7 +242,7 @@
   },
   "about": {
     "tagline": "魔法の漫画リーダー",
-    "description": "nemu 是一款跨平台网页漫画阅读器，让您能够从各种来源发现和阅读漫画。",
+    "description": "nemu 是一款跨平台网页漫画阅读器，让你能够从各种来源发现和阅读漫画。",
     "sourceCode": "源代码",
     "privacyPolicy": "隐私政策"
   },
@@ -255,7 +255,7 @@
     "cloudSync": "云同步",
     "loadingAuth": "加载中...",
     "signOut": "登出",
-    "signInDescription": "登录以在设备间同步您的书库和阅读进度。",
+    "signInDescription": "登录以在设备间同步你的书库和阅读进度。",
     "signIn": "登录",
     "installedSources": "已安装来源",
     "addSource": "添加来源",
@@ -270,12 +270,12 @@
     "clearAllDataDescription": "重置所有内容并重新开始",
     "appearance": "外观",
     "language": "语言",
-    "languageDescription": "选择您的首选语言",
+    "languageDescription": "选择你的首选语言",
     "languageEnglish": "English",
     "languageChinese": "中文",
     "languageJapanese": "日本語",
     "theme": "主题",
-    "themeDescription": "选择您的首选主题",
+    "themeDescription": "选择你的首选主题",
     "themeSystem": "跟随系统",
     "themeLight": "浅色",
     "themeDark": "深色",
@@ -283,7 +283,7 @@
     "metadataLanguageDescription": "使用智能匹配时标题、作者、简介和标签的语言",
     "metadataLanguageAuto": "自动",
     "uninstallSource": "卸载来源",
-    "uninstallSourceDescription": "确定要卸载「{{name}}」吗？这将移除来源但保留您的书库数据。",
+    "uninstallSourceDescription": "确定要卸载「{{name}}」吗？这将移除来源但保留你的书库数据。",
     "configureSource": "设置{{name}}",
     "uninstallSourceLabel": "卸载{{name}}",
     "sourceDisabledBadge": "已停用",
@@ -367,17 +367,17 @@
   },
   "clearData": {
     "clearCache": "清除缓存",
-    "clearCacheDescription": "这将清除下载的来源文件和缓存数据。您的书库和设置不会受到影响。",
+    "clearCacheDescription": "这将清除下载的来源文件和缓存数据。你的书库和设置不会受到影响。",
     "clearAll": "清除所有数据",
-    "clearAllDescription": "这将删除所有本地数据，包括您的书库、设置和已安装的来源。页面将重新加载。",
+    "clearAllDescription": "这将删除所有本地数据，包括你的书库、设置和已安装的来源。页面将重新加载。",
     "alsoDeleteCloud": "同时删除云端数据",
-    "alsoDeleteCloudDescription": "永久删除您同步的书库和阅读进度。此操作无法撤消。",
+    "alsoDeleteCloudDescription": "永久删除你同步的书库和阅读进度。此操作无法撤消。",
     "clearing": "清除中...",
     "failed": "无法完成所有数据的清除。部分本地数据可能已被删除。请关闭其他 nemu 标签页后重试。"
   },
   "signIn": {
     "title": "登录",
-    "description": "登录以在设备间同步您的书库。",
+    "description": "登录以在设备间同步你的书库。",
     "continueWith": "使用 {{provider}} 继续",
     "failed": "登录失败",
     "reasons": {
@@ -390,11 +390,11 @@
     "title": "登出",
     "description": "选择如何处理此设备上的数据。",
     "keepData": "保留此设备上的数据",
-    "keepDataDescription": "您可以随时重新登录以继续同步。",
+    "keepDataDescription": "你可以随时重新登录以继续同步。",
     "removeData": "从此设备移除数据",
-    "removeDataDescription": "您的云端数据将保持安全。",
+    "removeDataDescription": "你的云端数据将保持安全。",
     "signingOut": "登出中...",
-    "failed": "无法登出，您的本地数据未被更改。"
+    "failed": "无法登出，你的本地数据未被更改。"
   },
   "sourceSettings": {
     "noSettings": "此来源没有可配置的设置。",
