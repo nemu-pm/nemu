@@ -212,8 +212,10 @@ describe("unloaded pages (source)", () => {
     expect(reader).not.toContain("if (restoredPersistedPageList) return;");
     const failure = reader.slice(reader.indexOf("} catch (nextError) {"));
     expect(failure.slice(0, failure.indexOf("cloudflareSheetRef"))).toContain("await processRestoredPageList?.();");
-    // Offline at open: no refresh to wait out.
-    expect(reader).toContain("if (processRestoredPageList && readerOfflineRef.current) {");
+    // Offline at open: no refresh (nor prefetch) to wait out.
+    const offlineAtOpen = reader.indexOf("if (processRestoredPageList && readerOfflineRef.current) {");
+    expect(offlineAtOpen).toBeGreaterThan(-1);
+    expect(offlineAtOpen).toBeLessThan(reader.indexOf("refreshed = await prefetched;"));
     expect(reader).toContain("createMobileReaderRestoredPageProcessor(");
   });
 
