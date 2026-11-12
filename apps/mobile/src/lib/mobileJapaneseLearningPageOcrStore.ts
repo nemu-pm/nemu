@@ -257,6 +257,11 @@ export function createMobileJapaneseLearningPageOcrStore(options: {
         inFlight.set(key, entry);
       }
       const shared = entry;
+      // `waiters` counts the callers still interested in this run. A caller
+      // without a signal stays interested until the run settles, so its count
+      // is never given back: signalled callers leaving cannot abort a run it
+      // awaits, and the entry goes with the run (`inFlight.delete` above), so
+      // the count dies with it. Audit japanese-learning.md A (B14).
       shared.waiters += 1;
       if (!signal) return shared.promise;
       return new Promise<MobileJapaneseLearningOcrResult>((resolve, reject) => {

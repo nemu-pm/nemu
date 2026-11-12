@@ -22,7 +22,6 @@ import type {
 } from "@/data/schema";
 import type { MobileDataStore } from "@/data/storeTypes";
 import {
-  areSyncAccountIdentitiesAligned,
   canonicalizeSyncSnapshotRecords,
   chapterProgressWinnersForPush,
   chunkCollectionMutationItems,
@@ -38,10 +37,24 @@ import {
   toCloudLibrarySaveInputBatches,
   supportsChapterProgressResetSync,
 } from "@nemu/core";
+import {
+  dispatchSyncApplyRetry,
+  initialSyncApplyRetryState,
+  type SyncApplyRetryEvent,
+  type SyncApplyRetryState,
+} from "@nemu/core/sync-apply-retry";
 import { mobileAuthClient } from "./mobileAuthClient";
 import { MobileConvexAuthProvider } from "./mobileConvexAuth";
 import { didMobileInstalledSourcesApplyChange } from "./mobileInstalledSourcesApply";
 import { mobileSyncApplyRetryDelayMs } from "./mobileSyncApplyRetry";
+import {
+  isMobileSyncBridgeSkipped,
+  isSameMobileSyncBridgePhase,
+  mobileSyncSnapshotQueryArgs,
+  resolveMobileSyncBridgePhase,
+  resolveMobileSyncSnapshotSubscription,
+  type MobileSyncSnapshotGate,
+} from "./mobileSyncBridgePhase";
 import {
   beginMobileSyncProgress,
   getMobileSyncProgress,
@@ -616,31 +629,32 @@ export function MobileSyncProvider({ children }: { children: ReactNode }) {
 function ConfiguredMobileSyncBridge() {
   const store = useMobileDataStore();
   const syncStatusRevision = useMobileDataRevision(["syncStatus"]);
-  const [snapshotGate, setSnapshotGate] = useState<{
-    store: MobileDataStore;
-    accountId: string;
-    blockedGeneration: number | null;
-  } | null>(null);
+  const [snapshotGate, setSnapshotGate] =
+    useState<MobileSyncSnapshotGate<MobileDataStore> | null>(null);
   const { isAuthenticated } = useConvexAuth();
   const { data: session } = mobileAuthClient.useSession();
   const sessionUserId = session?.user?.id;
-  // Session and websocket authentication are independent transports. During
-  // an account switch they can briefly report different users; never merge a
-  // websocket user's snapshot into the session user's profile database.
+  // The session user and the websocket user must agree before anything
+  // subscribes; the rule and the phases it gates live in
+  // mobileSyncBridgePhase.ts.
   const convexUser = useQuery(
     api.auth.getCurrentUserId,
     !isAuthenticated || !sessionUserId ? "skip" : {},
   );
   const convexUserId = convexUser ?? undefined;
-  const skipSubscriptions =
-    !isAuthenticated ||
-    !areSyncAccountIdentitiesAligned(sessionUserId, convexUserId);
+  const skipSubscriptions = isMobileSyncBridgeSkipped({
+    isAuthenticated,
+    sessionUserId,
+    convexUserId,
+  });
 
   // Apply-failure retry. The three apply effects below only re-run when their
   // cloud snapshot inputs change; without this revision a thrown error (store
   // failure, network failure inside a reconciliation mutation) would leave
   // that domain unapplied until the cloud data changed again or the app
-  // restarted. Same contract as the web bridge's retry-backoff.
+  // restarted. The schedule lives in the shared reducer
+  // (@nemu/core/sync-apply-retry); this component keeps the timers and the
+  // revisions and runs the reducer's effects.
   type MobileSyncApplyDomain = "library-collections" | "progress" | "settings";
   const [syncApplyRetryRevision, setSyncApplyRetryRevision] = useState<
     Record<MobileSyncApplyDomain, number>
@@ -652,21 +666,55 @@ function ConfiguredMobileSyncBridge() {
   const libraryRetryRevision = syncApplyRetryRevision["library-collections"];
   const progressRetryRevision = syncApplyRetryRevision.progress;
   const settingsRetryRevision = syncApplyRetryRevision.settings;
+  const syncApplyRetryRef = useRef<SyncApplyRetryState<MobileSyncApplyDomain>>(
+    initialSyncApplyRetryState,
+  );
   const syncApplyRetryTimersRef = useRef(
     new Map<MobileSyncApplyDomain, ReturnType<typeof setTimeout>>(),
   );
-  const syncApplyRetryAttemptsRef = useRef(
-    new Map<MobileSyncApplyDomain, number>(),
+
+  const dispatchSyncApplyRetryEvent = useCallback(
+    (event: SyncApplyRetryEvent<MobileSyncApplyDomain>) => {
+      const timers = syncApplyRetryTimersRef.current;
+      function run(next: SyncApplyRetryEvent<MobileSyncApplyDomain>) {
+        for (const effect of dispatchSyncApplyRetry(syncApplyRetryRef, next)) {
+          switch (effect.type) {
+            case "schedule": {
+              const { domain } = effect;
+              timers.set(
+                domain,
+                setTimeout(() => {
+                  timers.delete(domain);
+                  run({ type: "fired", domain });
+                }, mobileSyncApplyRetryDelayMs(effect.attempt)),
+              );
+              break;
+            }
+            case "cancel": {
+              const timer = timers.get(effect.domain);
+              if (timer) clearTimeout(timer);
+              timers.delete(effect.domain);
+              break;
+            }
+            case "retry":
+              setSyncApplyRetryRevision((current) => ({
+                ...current,
+                [effect.domain]: current[effect.domain] + 1,
+              }));
+              break;
+          }
+        }
+      }
+      run(event);
+    },
+    [],
   );
 
   const markSyncApplySucceeded = useCallback(
     (domain: MobileSyncApplyDomain) => {
-      const timer = syncApplyRetryTimersRef.current.get(domain);
-      if (timer) clearTimeout(timer);
-      syncApplyRetryTimersRef.current.delete(domain);
-      syncApplyRetryAttemptsRef.current.delete(domain);
+      dispatchSyncApplyRetryEvent({ type: "succeeded", domain });
     },
-    [],
+    [dispatchSyncApplyRetryEvent],
   );
 
   const markSyncApplyFailed = useCallback(
@@ -676,34 +724,19 @@ function ConfiguredMobileSyncBridge() {
         `[MobileSync] Failed to apply ${domain} snapshot:`,
         error,
       );
-      if (syncApplyRetryTimersRef.current.has(domain)) return;
-      const attempt = (syncApplyRetryAttemptsRef.current.get(domain) ?? 0) + 1;
-      syncApplyRetryAttemptsRef.current.set(domain, attempt);
-      const timer = setTimeout(() => {
-        syncApplyRetryTimersRef.current.delete(domain);
-        setSyncApplyRetryRevision((current) => ({
-          ...current,
-          [domain]: current[domain] + 1,
-        }));
-      }, mobileSyncApplyRetryDelayMs(attempt));
-      syncApplyRetryTimersRef.current.set(domain, timer);
+      dispatchSyncApplyRetryEvent({ type: "failed", domain });
     },
-    [],
+    [dispatchSyncApplyRetryEvent],
   );
 
   // Retry state belongs to one account's profile store. On unmount, and on
   // every account/store swap, drop pending timers and the accumulated backoff
   // so the next account does not inherit a maxed-out delay (or get its
   // effects re-driven by the previous account's timer).
-  useEffect(() => {
-    const timers = syncApplyRetryTimersRef.current;
-    const attempts = syncApplyRetryAttemptsRef.current;
-    return () => {
-      for (const timer of timers.values()) clearTimeout(timer);
-      timers.clear();
-      attempts.clear();
-    };
-  }, [sessionUserId, store]);
+  useEffect(
+    () => () => dispatchSyncApplyRetryEvent({ type: "reset" }),
+    [dispatchSyncApplyRetryEvent, sessionUserId, store],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -816,20 +849,16 @@ function ConfiguredMobileSyncBridge() {
     );
     return () => setMobileChapterProgressIntraPageSyncVersion(undefined);
   }, [chapterProgressIntraPageVersion]);
-  const snapshotGateReady =
-    snapshotGate?.store === store && snapshotGate.accountId === sessionUserId;
-  const snapshotBlocked =
-    snapshotGateReady &&
-    snapshotGate.blockedGeneration !== null &&
-    cloudGeneration !== undefined &&
-    snapshotGate.blockedGeneration >= cloudGeneration.generation;
-  const snapshotArgs =
-    skipSubscriptions ||
-    !snapshotGateReady ||
-    snapshotBlocked ||
-    cloudGeneration === undefined
-      ? ("skip" as const)
-      : { generation: cloudGeneration.generation };
+  const snapshotArgs = mobileSyncSnapshotQueryArgs(
+    resolveMobileSyncSnapshotSubscription({
+      isAuthenticated,
+      sessionUserId,
+      convexUserId,
+      store,
+      snapshotGate,
+      cloudGeneration,
+    }),
+  );
   const libraryPages = usePaginatedQuery(
     api.sync.libraryItemsAllV2,
     snapshotArgs,
@@ -1096,7 +1125,7 @@ function ConfiguredMobileSyncBridge() {
       updatedAt: Math.max(0, ...rows.map((row) => row.updatedAt)),
     };
   }, [generation, settingsPages.results, settingsPages.status]);
-  const snapshotGeneration = consistentSyncGeneration(
+  const consistentGeneration = consistentSyncGeneration(
     cloudLibraryItems,
     cloudSourceLinks,
     cloudCollections,
@@ -1106,20 +1135,32 @@ function ConfiguredMobileSyncBridge() {
     cloudSettings,
   );
 
+  // One phase for the record and apply effects below. The object's identity
+  // follows its value: a render that changes nothing about the phase (the gate
+  // re-read after the healthy record, a page update in another domain) must
+  // not restart an apply in flight.
+  const resolvedBridgePhase = resolveMobileSyncBridgePhase({
+    isAuthenticated,
+    sessionUserId,
+    convexUserId,
+    store,
+    snapshotGate,
+    cloudGeneration,
+    plan: snapshotPaginationPlan,
+    snapshotGeneration: consistentGeneration,
+  });
+  const [bridgePhase, setBridgePhase] = useState(resolvedBridgePhase);
+  if (!isSameMobileSyncBridgePhase(bridgePhase, resolvedBridgePhase)) {
+    setBridgePhase(resolvedBridgePhase);
+  }
+
   useEffect(() => {
-    if (
-      snapshotPaginationPlan.status !== "budget-exceeded" ||
-      cloudGeneration === undefined ||
-      !isAuthenticated ||
-      !sessionUserId ||
-      !areSyncAccountIdentitiesAligned(sessionUserId, convexUserId) ||
-      isMobileSyncSuspended()
-    ) {
+    if (bridgePhase.phase !== "budget-exceeded" || isMobileSyncSuspended()) {
       return;
     }
     let cancelled = false;
     const syncEpoch = getMobileSyncEpoch();
-    const expectedUserId = sessionUserId;
+    const { accountId: expectedUserId } = bridgePhase;
     const shouldRecord = makeMobileSyncRunGuard({
       isCancelled: () => cancelled,
       expectedUserId,
@@ -1133,11 +1174,11 @@ function ConfiguredMobileSyncBridge() {
     void recordMobileSyncSnapshotState(
       store,
       createMobileSyncBudgetExceededState({
-        generation: cloudGeneration.generation,
+        generation: bridgePhase.generation,
         origin: "foreground",
-        resourceKey: snapshotPaginationPlan.key,
-        totalRows: snapshotPaginationPlan.totalRows,
-        totalEstimatedBytes: snapshotPaginationPlan.totalEstimatedBytes,
+        resourceKey: bridgePhase.key,
+        totalRows: bridgePhase.totalRows,
+        totalEstimatedBytes: bridgePhase.totalEstimatedBytes,
       }),
       shouldRecord,
     ).catch((error) => {
@@ -1156,29 +1197,17 @@ function ConfiguredMobileSyncBridge() {
     return () => {
       cancelled = true;
     };
-  }, [
-    cloudGeneration,
-    convexUserId,
-    isAuthenticated,
-    sessionUserId,
-    snapshotPaginationPlan,
-    store,
-  ]);
+  }, [bridgePhase, convexUserId, store]);
 
+  // Recorded as soon as the pages are in, before the applies finish (see the
+  // gate effect above for why the gate must not cancel the toast on it).
   useEffect(() => {
-    if (
-      snapshotPaginationPlan.status !== "complete" ||
-      snapshotGeneration === null ||
-      !isAuthenticated ||
-      !sessionUserId ||
-      !areSyncAccountIdentitiesAligned(sessionUserId, convexUserId) ||
-      isMobileSyncSuspended()
-    ) {
+    if (bridgePhase.phase !== "applying" || isMobileSyncSuspended()) {
       return;
     }
     let cancelled = false;
     const syncEpoch = getMobileSyncEpoch();
-    const expectedUserId = sessionUserId;
+    const { accountId: expectedUserId } = bridgePhase;
     const shouldRecord = makeMobileSyncRunGuard({
       isCancelled: () => cancelled,
       expectedUserId,
@@ -1189,7 +1218,7 @@ function ConfiguredMobileSyncBridge() {
     void recordMobileSyncSnapshotState(
       store,
       createMobileSyncHealthyState({
-        generation: snapshotGeneration,
+        generation: bridgePhase.generation,
         origin: "foreground",
       }),
       shouldRecord,
@@ -1209,31 +1238,24 @@ function ConfiguredMobileSyncBridge() {
     return () => {
       cancelled = true;
     };
-  }, [
-    convexUserId,
-    isAuthenticated,
-    sessionUserId,
-    snapshotGeneration,
-    snapshotPaginationPlan.status,
-    store,
-  ]);
+  }, [bridgePhase, convexUserId, store]);
 
+  // The three apply effects: `applying` means every snapshot is complete and
+  // consistent, so the `undefined` checks only narrow each domain's inputs.
   useEffect(() => {
     if (
-      !isAuthenticated ||
-      !sessionUserId ||
-      !areSyncAccountIdentitiesAligned(sessionUserId, convexUserId) ||
+      bridgePhase.phase !== "applying" ||
       isMobileSyncSuspended() ||
       cloudLibraryItems === undefined ||
       cloudSourceLinks === undefined ||
       cloudCollections === undefined ||
-      cloudCollectionItems === undefined ||
-      snapshotGeneration === null
+      cloudCollectionItems === undefined
     )
       return;
     let cancelled = false;
     const syncEpoch = getMobileSyncEpoch();
-    const expectedUserId = sessionUserId;
+    const { accountId: expectedUserId, generation: snapshotGeneration } =
+      bridgePhase;
     const runGuard = makeMobileSyncRunGuard({
       isCancelled: () => cancelled,
       expectedUserId,
@@ -1434,6 +1456,7 @@ function ConfiguredMobileSyncBridge() {
       cancelled = true;
     };
   }, [
+    bridgePhase,
     cloudCollectionItems,
     cloudCollections,
     cloudLibraryItems,
@@ -1443,25 +1466,21 @@ function ConfiguredMobileSyncBridge() {
     libraryRetryRevision,
     markSyncApplyFailed,
     markSyncApplySucceeded,
-    sessionUserId,
-    snapshotGeneration,
     store,
   ]);
 
   useEffect(() => {
     if (
-      !isAuthenticated ||
-      !sessionUserId ||
-      !areSyncAccountIdentitiesAligned(sessionUserId, convexUserId) ||
+      bridgePhase.phase !== "applying" ||
       isMobileSyncSuspended() ||
       cloudChapterProgress === undefined ||
-      cloudMangaProgress === undefined ||
-      snapshotGeneration === null
+      cloudMangaProgress === undefined
     )
       return;
     let cancelled = false;
     const syncEpoch = getMobileSyncEpoch();
-    const expectedUserId = sessionUserId;
+    const { accountId: expectedUserId, generation: snapshotGeneration } =
+      bridgePhase;
     const runGuard = makeMobileSyncRunGuard({
       isCancelled: () => cancelled,
       expectedUserId,
@@ -1507,6 +1526,7 @@ function ConfiguredMobileSyncBridge() {
       cancelled = true;
     };
   }, [
+    bridgePhase,
     cloudChapterProgress,
     cloudMangaProgress,
     convexUserId,
@@ -1514,24 +1534,20 @@ function ConfiguredMobileSyncBridge() {
     markSyncApplyFailed,
     markSyncApplySucceeded,
     progressRetryRevision,
-    sessionUserId,
-    snapshotGeneration,
     store,
   ]);
 
   useEffect(() => {
     if (
-      !isAuthenticated ||
-      !sessionUserId ||
-      !areSyncAccountIdentitiesAligned(sessionUserId, convexUserId) ||
+      bridgePhase.phase !== "applying" ||
       isMobileSyncSuspended() ||
-      cloudSettings === undefined ||
-      snapshotGeneration === null
+      cloudSettings === undefined
     )
       return;
     let cancelled = false;
     const syncEpoch = getMobileSyncEpoch();
-    const expectedUserId = sessionUserId;
+    const { accountId: expectedUserId, generation: snapshotGeneration } =
+      bridgePhase;
     const runGuard = makeMobileSyncRunGuard({
       isCancelled: () => cancelled,
       expectedUserId,
@@ -1681,14 +1697,13 @@ function ConfiguredMobileSyncBridge() {
     };
   }, [
     backendFeaturesSupported,
+    bridgePhase,
     cloudSettings,
     convexUserId,
     isAuthenticated,
     markSyncApplyFailed,
     markSyncApplySucceeded,
-    sessionUserId,
     settingsRetryRevision,
-    snapshotGeneration,
     store,
   ]);
 

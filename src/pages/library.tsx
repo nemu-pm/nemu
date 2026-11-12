@@ -18,12 +18,14 @@ import {
 } from "@/data/view";
 import { Keys } from "@/data/keys";
 import { formatChapterShort } from "@/lib/format-chapter";
+import { createLibraryRefreshClock } from "@/lib/library-refresh";
+import { isLibraryRefreshStale, LIBRARY_REFRESH_INTERVAL_MS } from "@nemu/core/library";
 import { CollectionsManagerDialog } from "@/components/collections/collections-manager-dialog";
 import { useLibraryTitleMenu } from "@/components/collections/library-title-menu";
 
-const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
-const REFRESH_STORAGE_KEY = "library_last_refresh";
 const MAX_CONCURRENT_REQUESTS = 5;
+// One clock for the session: the page remounts on every navigation.
+const libraryRefreshClock = createLibraryRefreshClock(() => localStorage);
 
 /** Compute progress display info for a library entry */
 function useProgressInfo(
@@ -83,11 +85,7 @@ function useProgressInfo(
   }, [entry, progressIndex, t]);
 }
 
-let libraryPageRenders = 0;
-const libraryPagePrev = { entries: 0, sources: 0, libLoading: true, setLoading: true };
-
 export function LibraryPage() {
-  const renderNum = ++libraryPageRenders;
   const { t } = useTranslation();
   const { useLibraryStore, useSettingsStore, useCollectionsStore } = useStores();
   const progressIndex = useAllMangaProgress();
@@ -101,18 +99,6 @@ export function LibraryPage() {
     collections,
     onManage: () => setCollectionsManagerOpen(true),
   });
-
-  // Debug: track what changed
-  const changes: string[] = [];
-  if (libraryPagePrev.entries !== entries.length) changes.push(`entries: ${libraryPagePrev.entries}→${entries.length}`);
-  if (libraryPagePrev.sources !== installedSources.length) changes.push(`sources: ${libraryPagePrev.sources}→${installedSources.length}`);
-  if (libraryPagePrev.libLoading !== libraryLoading) changes.push(`libLoading: ${libraryPagePrev.libLoading}→${libraryLoading}`);
-  if (libraryPagePrev.setLoading !== settingsLoading) changes.push(`setLoading: ${libraryPagePrev.setLoading}→${settingsLoading}`);
-  libraryPagePrev.entries = entries.length;
-  libraryPagePrev.sources = installedSources.length;
-  libraryPagePrev.libLoading = libraryLoading;
-  libraryPagePrev.setLoading = settingsLoading;
-  console.log(`[LibraryPage] render #${renderNum}`, changes.length > 0 ? `CHANGED: ${changes.join(", ")}` : "(no change)");
 
   // Refresh library: fetch chapters for ALL sources of each entry
   const refreshLibrary = useCallback(async () => {
@@ -165,8 +151,7 @@ export function LibraryPage() {
           })
         );
       }
-      // Save last refresh time
-      localStorage.setItem(REFRESH_STORAGE_KEY, Date.now().toString());
+      libraryRefreshClock.markRefreshed(Date.now());
     } finally {
       refreshingRef.current = false;
       setIsRefreshing(false);
@@ -175,17 +160,15 @@ export function LibraryPage() {
 
   // Check if refresh is needed (stale > 30 min)
   const checkAndRefresh = useCallback(() => {
-    const lastRefresh = localStorage.getItem(REFRESH_STORAGE_KEY);
-    const isStale = !lastRefresh || Date.now() - Number(lastRefresh) > REFRESH_INTERVAL_MS;
-    if (isStale) {
-      refreshLibrary();
+    if (isLibraryRefreshStale(libraryRefreshClock.lastRefreshedAt(), Date.now())) {
+      void refreshLibrary();
     }
   }, [refreshLibrary]);
 
   // On mount: check if stale and refresh
   useEffect(() => {
     checkAndRefresh();
-    const interval = setInterval(checkAndRefresh, REFRESH_INTERVAL_MS);
+    const interval = setInterval(checkAndRefresh, LIBRARY_REFRESH_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [checkAndRefresh]);
 

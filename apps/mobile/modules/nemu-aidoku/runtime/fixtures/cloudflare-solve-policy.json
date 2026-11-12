@@ -1,0 +1,56 @@
+{
+  "$comment": "One table for both Cloudflare solvers. Read by runtime/iosTest/NemuCloudflareChallengePolicyTests.swift, runtime/kotlinTest/NemuCloudflareSolvePolicyTest.kt and apps/mobile/src/lib/mobileCloudflareSolvePolicy.test.ts; the prose is CLOUDFLARE_SOLVE_POLICY.md. Change a value here and in both policy files in the same commit.",
+  "failureReasons": [
+    "unsupported-url",
+    "blocked-destination",
+    "rule-list-unavailable",
+    "no-presenter",
+    "navigation-failed",
+    "timeout",
+    "cancelled",
+    "queue-overflow",
+    "interrupted",
+    "unsolicited-host"
+  ],
+  "androidOnlyFailureReasons": ["not-challenged"],
+  "hiddenTimeoutMs": 12000,
+  "firstInteractionMs": 3000,
+  "probeIntervalMs": 700,
+  "clearedDocumentGraceMs": 15000,
+  "notChallengedGraceMs": 4000,
+  "maxQueuedSolves": 8,
+  "mergeKey": ["challengeHost", "cookieScope"],
+  "presentRule": [
+    { "sheetVisible": false, "elapsedMs": 0, "challengeNeedsUser": true, "present": false },
+    { "sheetVisible": false, "elapsedMs": 2999, "challengeNeedsUser": true, "present": false },
+    { "sheetVisible": false, "elapsedMs": 3000, "challengeNeedsUser": true, "present": true },
+    { "sheetVisible": false, "elapsedMs": 9000, "challengeNeedsUser": true, "present": true },
+    { "sheetVisible": false, "elapsedMs": 9000, "challengeNeedsUser": false, "present": false },
+    { "sheetVisible": true, "elapsedMs": 9000, "challengeNeedsUser": true, "present": false }
+  ],
+  "hiddenDeadlineExtension": [
+    { "clearedDocumentCommitted": true, "alreadyExtended": false, "sheetVisible": false, "extendMs": 15000 },
+    { "clearedDocumentCommitted": false, "alreadyExtended": false, "sheetVisible": false, "extendMs": null },
+    { "clearedDocumentCommitted": true, "alreadyExtended": true, "sheetVisible": false, "extendMs": null },
+    { "clearedDocumentCommitted": true, "alreadyExtended": false, "sheetVisible": true, "extendMs": null }
+  ],
+  "solveComplete": [
+    { "clearance": null, "baselineClearance": null, "committedDocumentCleared": true, "probeReportsChallenge": false, "complete": false },
+    { "clearance": "", "baselineClearance": null, "committedDocumentCleared": true, "probeReportsChallenge": false, "complete": false },
+    { "clearance": "stale", "baselineClearance": "stale", "committedDocumentCleared": true, "probeReportsChallenge": false, "complete": false },
+    { "clearance": "fresh", "baselineClearance": "stale", "committedDocumentCleared": false, "probeReportsChallenge": false, "complete": false },
+    { "clearance": "fresh", "baselineClearance": "stale", "committedDocumentCleared": true, "probeReportsChallenge": true, "complete": false },
+    { "clearance": "fresh", "baselineClearance": "stale", "committedDocumentCleared": true, "probeReportsChallenge": false, "complete": true },
+    { "clearance": "fresh", "baselineClearance": null, "committedDocumentCleared": true, "probeReportsChallenge": false, "complete": true }
+  ],
+  "androidOnly": {
+    "$comment": "Rules only the Kotlin policy has. The iOS port recipe is in CLOUDFLARE_SOLVE_POLICY.md.",
+    "unchallengedLoad": [
+      { "committedDocumentCleared": true, "challengeObserved": false, "challengeOnScreen": false, "sheetVisible": false, "unchallenged": true },
+      { "committedDocumentCleared": false, "challengeObserved": false, "challengeOnScreen": false, "sheetVisible": false, "unchallenged": false },
+      { "committedDocumentCleared": true, "challengeObserved": true, "challengeOnScreen": false, "sheetVisible": false, "unchallenged": false },
+      { "committedDocumentCleared": true, "challengeObserved": false, "challengeOnScreen": true, "sheetVisible": false, "unchallenged": false },
+      { "committedDocumentCleared": true, "challengeObserved": false, "challengeOnScreen": false, "sheetVisible": true, "unchallenged": false }
+    ]
+  }
+}

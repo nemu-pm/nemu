@@ -150,7 +150,15 @@ export type NemuAidokuCfFailureReason =
    * cookie scope. Only hosts that answered one of this source's own requests
    * with a Cloudflare mitigation can be solved.
    */
-  | "unsolicited-host";
+  | "unsolicited-host"
+  /**
+   * The challenge host served the solver its real page without ever
+   * presenting a challenge, so there was nothing to solve. Android only
+   * today; iOS ends the same solve with `timeout`. The shared set and this
+   * divergence are pinned by `runtime/fixtures/cloudflare-solve-policy.json`
+   * (see `CLOUDFLARE_SOLVE_POLICY.md`).
+   */
+  | "not-challenged";
 
 /**
  * Cloudflare solver lifecycle events emitted by `solveCloudflare`. Each event

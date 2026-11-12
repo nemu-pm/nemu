@@ -5,8 +5,13 @@ import {
   extractAuthorizationCode,
   hasOAuthTokenPayload,
   isLikelyOAuthCallbackValue,
+  LOGIN_CODE_VERIFIER_SUFFIX,
+  LOGIN_OAUTH_REQUEST_SUFFIX,
+  LOGIN_OAUTH_STATE_SUFFIX,
   resolveLoginActionUrl,
   verifyOAuthCallbackState,
+  withOAuthState,
+  withPkce,
 } from "@nemu/core";
 import { sanitizeSourceErrorDiagnostic } from "@nemu/core/sources";
 
@@ -177,6 +182,91 @@ export function parseSourceOAuthPendingRequest(
   } catch {
     return null;
   }
+}
+
+/**
+ * One login sheet is in one of these; `opening` is the popup being prepared
+ * and navigated, `submitting` the pasted callback being resolved. Pending
+ * (a login page opened, callback not yet pasted) is not a phase: it is the
+ * persisted envelope, read with `readSourceOAuthPendingRequest`.
+ */
+export type SourceLoginPhase = "idle" | "opening" | "submitting";
+
+/** The source-settings writes an OAuth attempt needs, scoped to one source. */
+export interface SourceLoginSettingWrites {
+  setSetting(key: string, value: unknown): void;
+  deleteSetting(key: string): void;
+}
+
+/** The persisted authorization attempt for a login setting, if a valid one exists. */
+export function readSourceOAuthPendingRequest(
+  values: Record<string, unknown> | undefined,
+  settingKey: string,
+): SourceOAuthPendingRequest | null {
+  return parseSourceOAuthPendingRequest(
+    values?.[`${settingKey}${LOGIN_OAUTH_REQUEST_SUFFIX}`],
+  );
+}
+
+/**
+ * Drop the single-use PKCE verifier and OAuth state for a login setting.
+ * They are only meaningful between opening the authorization page and the
+ * token exchange, and both are persisted, so they must not linger after the
+ * flow ends (success or logout). The atomic envelope is the commit marker:
+ * it goes first so a crash during cleanup always fails closed.
+ */
+export function clearSourceOAuthPendingRequest(
+  settingKey: string,
+  writes: SourceLoginSettingWrites,
+): void {
+  writes.deleteSetting(`${settingKey}${LOGIN_OAUTH_REQUEST_SUFFIX}`);
+  writes.deleteSetting(`${settingKey}${LOGIN_CODE_VERIFIER_SUFFIX}`);
+  writes.deleteSetting(`${settingKey}${LOGIN_OAUTH_STATE_SUFFIX}`);
+}
+
+/**
+ * Start a distinct authorization attempt: retire the previous envelope before
+ * any async work so an old callback cannot race the new flow, bind state (and
+ * a PKCE verifier) to the URL, write the documented compatibility keys for
+ * source runtimes, then the envelope last as the only UI-consumed commit
+ * marker. A partial persistence therefore cannot mix two attempts.
+ */
+export async function prepareSourceOAuthPendingRequest(input: {
+  settingKey: string;
+  pkce: boolean;
+  /** Validated HTTPS authorization URL (`normalizeSourceLoginHttpsUrl`). */
+  authUrl: string;
+  writes: SourceLoginSettingWrites;
+}): Promise<{ url: string }> {
+  const { settingKey, authUrl, writes } = input;
+  clearSourceOAuthPendingRequest(settingKey, writes);
+
+  let url: string;
+  let state: string;
+  let codeVerifier: string | null;
+  if (input.pkce) {
+    const prepared = await withPkce(authUrl);
+    url = prepared.url;
+    state = prepared.state;
+    codeVerifier = prepared.codeVerifier;
+  } else {
+    const prepared = withOAuthState(authUrl);
+    url = prepared.url;
+    state = prepared.state;
+    codeVerifier = null;
+  }
+
+  if (codeVerifier) {
+    writes.setSetting(`${settingKey}${LOGIN_CODE_VERIFIER_SUFFIX}`, codeVerifier);
+  } else {
+    writes.deleteSetting(`${settingKey}${LOGIN_CODE_VERIFIER_SUFFIX}`);
+  }
+  writes.setSetting(`${settingKey}${LOGIN_OAUTH_STATE_SUFFIX}`, state);
+  writes.setSetting(
+    `${settingKey}${LOGIN_OAUTH_REQUEST_SUFFIX}`,
+    serializeSourceOAuthPendingRequest({ version: 1, authUrl, state, codeVerifier }),
+  );
+  return { url };
 }
 
 async function readResponseTextWithinLimit(

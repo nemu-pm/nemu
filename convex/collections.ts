@@ -273,6 +273,10 @@ export const remove = mutation({
             membershipRemovalCascade: cascadeLock,
           });
         }
+        // The live operation's worker and watchdog are already scheduled; a
+        // second chain with the same operationId would page the same
+        // memberships again and arm a second recovery timer.
+        if (cascadeLock === existingLock) return null;
       }
     } else {
       cascadeLock = newRemovalCascadeLock({

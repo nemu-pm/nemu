@@ -46,11 +46,10 @@ internal const val NEMU_AIDOKU_DEFAULT_USER_AGENT =
 
 internal const val NEMU_CLOUDFLARE_CLEARANCE_COOKIE = "cf_clearance"
 
-/** Hidden phase only. Once the dialog is up the user owns the pace. */
-private const val NEMU_CLOUDFLARE_HIDDEN_TIMEOUT_MS = 12_000L
-
-private const val NEMU_CLOUDFLARE_PROBE_INTERVAL_MS = 700L
-private const val NEMU_CLOUDFLARE_MAX_QUEUED_SOLVES = 8
+// The hidden-phase timings, the queue bound and the failure reasons live in
+// [NemuCloudflareChallengePolicy] (`NemuCloudflareChallengePolicy.kt`), pinned
+// to the iOS twin by `runtime/fixtures/cloudflare-solve-policy.json`; see
+// `CLOUDFLARE_SOLVE_POLICY.md`.
 
 /**
  * The hidden WebView still needs a plausible viewport: a genuinely 0x0 web
@@ -90,52 +89,6 @@ internal fun nemuCloudflareDocumentStartScriptSupported(): Boolean =
   runCatching {
     WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
   }.getOrDefault(false)
-
-/**
- * Stable, machine-readable `nemuAidokuCfFailed` reasons. The JS Nemu Agent
- * sheet maps these onto localized copy; anything unknown falls back to the
- * generic failure string. Mirrors `NemuCloudflareSolveFailure` on iOS.
- */
-internal enum class NemuCloudflareSolveFailure(val reason: String) {
-  UNSUPPORTED_URL("unsupported-url"),
-  BLOCKED_DESTINATION("blocked-destination"),
-
-  /**
-   * The network boundary could not be installed, so nothing was loaded. iOS:
-   * the `WKContentRuleList` failed to compile. Android: this WebView has no
-   * `DOCUMENT_START_SCRIPT` support, or the socket guard would not register.
-   */
-  RULE_LIST_UNAVAILABLE("rule-list-unavailable"),
-  NO_PRESENTER("no-presenter"),
-  NAVIGATION_FAILED("navigation-failed"),
-  TIMEOUT("timeout"),
-  CANCELLED("cancelled"),
-  QUEUE_OVERFLOW("queue-overflow"),
-  INTERRUPTED("interrupted"),
-
-  /**
-   * The url names a host this source never reached, or names it without a
-   * cookie scope at all. Only hosts that answered one of this source's own
-   * requests with a Cloudflare mitigation can be solved.
-   */
-  UNSOLICITED_HOST("unsolicited-host"),
-
-  /**
-   * The challenge host served the WebView its real page without ever
-   * presenting a challenge, and no new clearance appeared. Cloudflare is
-   * treating the WebView and the source's own requests differently (e.g. a
-   * rule keyed on request headers only a browser sends), so there is nothing
-   * the user could solve here; retrying the solve cannot change that.
-   */
-  NOT_CHALLENGED("not-challenged")
-}
-
-/**
- * The first moment an unchallenged, cleared challenge-host document ends the
- * solve with [NemuCloudflareSolveFailure.NOT_CHALLENGED]; see
- * [NemuCloudflareChallengePolicy.isUnchallengedLoad].
- */
-private const val NEMU_CLOUDFLARE_NOT_CHALLENGED_GRACE_MS = 4_000L
 
 /**
  * The one thing the solver reads from the page: whether the interstitial's
@@ -433,7 +386,7 @@ internal class NemuCloudflareSolver(
       return
     }
     if (current != null) {
-      if (queue.size >= NEMU_CLOUDFLARE_MAX_QUEUED_SOLVES) {
+      if (queue.size >= NemuCloudflareChallengePolicy.MAX_QUEUED_SOLVES) {
         emitFailure(solve.url.toString(), NemuCloudflareSolveFailure.QUEUE_OVERFLOW)
         solve.completions.forEach { it(false) }
         return
@@ -506,7 +459,7 @@ internal class NemuCloudflareSolver(
       override fun run() {
         if (finished) return
         probe()
-        main.postDelayed(this, NEMU_CLOUDFLARE_PROBE_INTERVAL_MS)
+        main.postDelayed(this, NemuCloudflareChallengePolicy.PROBE_INTERVAL_MS)
       }
     }
 
@@ -623,8 +576,8 @@ internal class NemuCloudflareSolver(
       view.loadUrl(solve.url.toString())
 
       emitWaitingOnce()
-      main.postDelayed(timeoutRunnable, NEMU_CLOUDFLARE_HIDDEN_TIMEOUT_MS)
-      main.postDelayed(probeRunnable, NEMU_CLOUDFLARE_PROBE_INTERVAL_MS)
+      main.postDelayed(timeoutRunnable, NemuCloudflareChallengePolicy.HIDDEN_TIMEOUT_MS)
+      main.postDelayed(probeRunnable, NemuCloudflareChallengePolicy.PROBE_INTERVAL_MS)
     }
 
     // `allowFileAccessFromFileURLs` / `allowUniversalAccessFromFileURLs` are
@@ -826,7 +779,7 @@ internal class NemuCloudflareSolver(
         unchallengedSinceMs = null
       } else {
         val since = unchallengedSinceMs ?: now.also { unchallengedSinceMs = it }
-        if (now - since >= NEMU_CLOUDFLARE_NOT_CHALLENGED_GRACE_MS) {
+        if (now - since >= NemuCloudflareChallengePolicy.NOT_CHALLENGED_GRACE_MS) {
           fail(NemuCloudflareSolveFailure.NOT_CHALLENGED)
           return
         }

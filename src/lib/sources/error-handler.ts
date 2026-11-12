@@ -5,7 +5,7 @@
  */
 import { toast } from "sonner";
 import i18n from "@/lib/i18n";
-import { useCloudflareBypassStore } from "@/components/cloudflare-bypass-dialog";
+import { useCloudflareBypassStore } from "@/stores/cloudflare-bypass";
 import {
   extractCfUrlFromMessage,
   isCloudflareErrorMessage,

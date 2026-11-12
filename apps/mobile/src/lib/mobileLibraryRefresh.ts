@@ -22,8 +22,9 @@ import {
 } from "@/sources/mobileSourceRuntime";
 import { mobileInstalledSourceMatchesLink } from "./mobileInstalledSourceKeys";
 import { markMobilePerformance } from "./mobilePerformance";
+import { isLibraryRefreshStale, LIBRARY_REFRESH_INTERVAL_MS } from "@nemu/core/library";
 
-export const MOBILE_LIBRARY_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+export const MOBILE_LIBRARY_REFRESH_INTERVAL_MS = LIBRARY_REFRESH_INTERVAL_MS;
 export const MOBILE_LIBRARY_REFRESH_MAX_CONCURRENT_REQUESTS = 1;
 
 export type MobileLibraryRefreshLifecycleDecision = {
@@ -57,55 +58,184 @@ export function getMobileLibraryRefreshLifecycleDecision(options: {
   };
 }
 
-export type MobileLibraryRefreshSignal = { aborted: boolean };
-
-export type MobileLibraryRefreshRuns = {
-  /** A run has started and not returned yet (aborted or not). */
-  readonly inFlight: boolean;
-  /** Starts a run, or returns null while another one has not returned. */
-  start(): MobileLibraryRefreshSignal | null;
-  /** Leaving the Library or the app: the run stops and its spinner ends now. */
-  abort(): void;
-  /** The run returned. */
-  finish(signal: MobileLibraryRefreshSignal): void;
+/**
+ * The Library screen's refresh lifecycle (audit library-refresh.md A/B): one
+ * run at a time, the launch check that waited for the rows, the foreground
+ * catch-up, focus and app state. The screen keeps one of these in a ref,
+ * dispatches, and runs the effects the reducer hands back; the timers, the
+ * abort flag and the spinner's state stay in the screen.
+ *
+ * The spinner ends with the abort, not with the run. An aborted run only
+ * returns once the source request it is waiting on does; a rate-limited
+ * source (Chikari) held one for half a minute. The spinner used to follow the
+ * run to that return, and iOS freezes a refresh control whose list left the
+ * window, so the Library came back with a still spinner over the grid until
+ * the request settled. The phase stays `running` until `finished`, so no
+ * second run starts on top of the aborted one.
+ */
+export type MobileLibraryRefreshState = {
+  phase: "idle" | "running";
+  /** The current (or last) run; a `finished` for any other run is stale. */
+  run: number;
+  /** The run's spinner is showing: on at start, off at its abort or its return. */
+  spinning: boolean;
+  /** A launch check asked before the library rows had loaded. */
+  launchPending: boolean;
+  /** The app came to the foreground while a run was in flight. */
+  catchupPending: boolean;
+  focused: boolean;
+  /** Kept by the AppState listener; RN updates `currentState` and emits `change` together. */
+  appState: string;
 };
 
-/**
- * The Library's one refresh run at a time, and its spinner.
- *
- * An aborted run only returns once the source request it is waiting on
- * does; a rate-limited source (Chikari) held one for half a minute. The
- * spinner used to follow the run to that return, and iOS freezes a refresh
- * control whose list left the window, so the Library came back with a still
- * spinner over the grid until the request settled. The spinner now ends with
- * the abort; the run still keeps a second one from starting until it returns.
- */
-export function createMobileLibraryRefreshRuns(
-  setRefreshing: (refreshing: boolean) => void,
-): MobileLibraryRefreshRuns {
-  let current: MobileLibraryRefreshSignal | null = null;
+export type MobileLibraryRefreshEvent =
+  | {
+      type: "refresh-requested";
+      interactive: boolean;
+      force: boolean;
+      /** The library rows or the installed sources are still loading. */
+      loading: boolean;
+      hasEntries: boolean;
+      /** Read only when the other guards pass. */
+      stale: () => boolean;
+    }
+  /** The idle task after the rows loaded, for the launch check that waited. */
+  | { type: "launch-refresh" }
+  | { type: "finished"; run: number }
+  | { type: "focused" }
+  | { type: "blurred" }
+  | { type: "app-state"; next: string };
+
+export type MobileLibraryRefreshEffect =
+  /** Run the sweep now (the request passed every guard) and show the spinner. */
+  | "start"
+  /** Flip the current run's abort flag. */
+  | "abort"
+  /** End the spinner. */
+  | "spinner-off"
+  /** Ask for a refresh (goes through `refresh-requested` and its guards). */
+  | "refresh"
+  /** Ask for a refresh once the finishing run has unwound. */
+  | "catch-up"
+  | "stop-schedule"
+  | "start-schedule";
+
+export function initialMobileLibraryRefreshState(appState: string): MobileLibraryRefreshState {
   return {
-    get inFlight() {
-      return current !== null;
-    },
-    start() {
-      if (current) return null;
-      const signal = { aborted: false };
-      current = signal;
-      setRefreshing(true);
-      return signal;
-    },
-    abort() {
-      if (!current || current.aborted) return;
-      current.aborted = true;
-      setRefreshing(false);
-    },
-    finish(signal) {
-      if (current !== signal) return;
-      current = null;
-      if (!signal.aborted) setRefreshing(false);
-    },
+    phase: "idle",
+    run: 0,
+    spinning: false,
+    launchPending: false,
+    catchupPending: false,
+    focused: true,
+    appState,
   };
+}
+
+/** The abort effects: a spinning run's spinner ends now, its phase does not. */
+function abortEffects(state: MobileLibraryRefreshState): {
+  state: MobileLibraryRefreshState;
+  effects: MobileLibraryRefreshEffect[];
+} {
+  if (!state.spinning) return { state, effects: ["abort"] };
+  return { state: { ...state, spinning: false }, effects: ["abort", "spinner-off"] };
+}
+
+export function reduceMobileLibraryRefresh(
+  state: MobileLibraryRefreshState,
+  event: MobileLibraryRefreshEvent,
+): { state: MobileLibraryRefreshState; effects: MobileLibraryRefreshEffect[] } {
+  switch (event.type) {
+    case "refresh-requested": {
+      if (event.loading) {
+        // The launch sweep fires on the first idle frame, usually before the
+        // rows have loaded; it runs once they have instead of being skipped.
+        if (event.interactive || state.launchPending) return { state, effects: [] };
+        return { state: { ...state, launchPending: true }, effects: [] };
+      }
+      if (
+        !isMobileLibraryRefreshAppActive(state.appState) ||
+        state.phase === "running" ||
+        !event.hasEntries ||
+        !state.focused ||
+        (!event.force && !event.stale())
+      ) {
+        return { state, effects: [] };
+      }
+      return {
+        state: { ...state, phase: "running", run: state.run + 1, spinning: true },
+        effects: ["start"],
+      };
+    }
+    case "launch-refresh":
+      if (!state.launchPending) return { state, effects: [] };
+      return { state: { ...state, launchPending: false }, effects: ["refresh"] };
+    case "finished": {
+      if (state.phase !== "running" || event.run !== state.run) return { state, effects: [] };
+      const catchUp =
+        state.catchupPending && isMobileLibraryRefreshAppActive(state.appState) && state.focused;
+      const effects: MobileLibraryRefreshEffect[] = [];
+      // An aborted run's spinner already ended; its return leaves it alone.
+      if (state.spinning) effects.push("spinner-off");
+      if (catchUp) effects.push("catch-up");
+      return {
+        state: {
+          ...state,
+          phase: "idle",
+          spinning: false,
+          catchupPending: catchUp ? false : state.catchupPending,
+        },
+        effects,
+      };
+    }
+    case "focused":
+      return { state: { ...state, focused: true }, effects: [] };
+    case "blurred": {
+      // Leaving the library yields the shared source runtime to the screen
+      // the user went to; the flag on a finished run is inert.
+      const aborted = abortEffects(state);
+      return { state: { ...aborted.state, focused: false }, effects: aborted.effects };
+    }
+    case "app-state": {
+      const decision = getMobileLibraryRefreshLifecycleDecision({
+        previous: state.appState,
+        next: event.next,
+        inFlight: state.phase === "running",
+      });
+      let base = state;
+      const effects: MobileLibraryRefreshEffect[] = [];
+      if (decision.abortCurrent) {
+        const aborted = abortEffects(state);
+        base = aborted.state;
+        effects.push(...aborted.effects, "stop-schedule");
+      }
+      if (decision.refreshNow) effects.push("refresh");
+      if (isMobileLibraryRefreshAppActive(event.next)) effects.push("start-schedule");
+      return {
+        state: {
+          ...base,
+          appState: event.next,
+          catchupPending: decision.refreshAfterInFlight || state.catchupPending,
+        },
+        effects,
+      };
+    }
+  }
+}
+
+/**
+ * Reduces in place on the screen's ref and hands back the effects. A module
+ * function rather than a `useCallback` so the effects that dispatch keep their
+ * empty dependency lists (the AppState scheduler must not resubscribe on
+ * callback identity).
+ */
+export function dispatchMobileLibraryRefresh(
+  holder: { current: MobileLibraryRefreshState },
+  event: MobileLibraryRefreshEvent,
+): MobileLibraryRefreshEffect[] {
+  const next = reduceMobileLibraryRefresh(holder.current, event);
+  holder.current = next.state;
+  return next.effects;
 }
 
 export type MobileLibraryRefreshResult = {
@@ -187,7 +317,8 @@ export function sourceLinkNeedsLatestRefresh(
   now: number,
   intervalMs = MOBILE_LIBRARY_REFRESH_INTERVAL_MS
 ): boolean {
-  return sourceLink.latestFetchedAt == null || now - sourceLink.latestFetchedAt > intervalMs;
+  // Same rule as the web library's single timestamp.
+  return isLibraryRefreshStale(sourceLink.latestFetchedAt, now, intervalMs);
 }
 
 export function hasMobileLibraryStaleSourceLinks(

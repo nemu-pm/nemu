@@ -12,52 +12,19 @@ let nemuAidokuDefaultUserAgent =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 " +
   "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 
-/// Hidden phase only. Once the sheet is on screen the user owns the pace and
-/// there is no timeout at all.
-private let nemuCloudflareHiddenTimeoutSeconds: TimeInterval = 12
-/// First moment a still-interactive challenge escalates to the visible sheet.
-/// The probe below keeps running afterwards, so a challenge that only renders
-/// its widget after an initial scripted round trip escalates on the next tick
-/// (the ~6s recheck) instead of waiting for the hidden-phase deadline.
-private let nemuCloudflareFirstInteractionProbeSeconds: TimeInterval = 3
-private let nemuCloudflareProbeIntervalSeconds: TimeInterval = 0.7
 /// The clearance cookie a solved challenge issues. Bound to the User-Agent
 /// that solved it, which is why the solver pins the runtime's UA.
 let nemuCloudflareClearanceCookieName = "cf_clearance"
-private let nemuCloudflareMaxQueuedSolves = 8
 /// The hidden WebView still needs a plausible viewport: a genuinely 0x0 web
 /// content view never lays out, so the challenge script cannot run. The web
 /// content gets a phone-sized frame inside a 1x1 clipping container that is
 /// parked behind every other subview.
 private let nemuCloudflareHiddenContentSize = CGSize(width: 390, height: 844)
 
-/// Stable, machine-readable `nemuAidokuCfFailed` reasons. The JS Nemu Agent
-/// sheet maps these onto localized copy; anything unknown falls back to the
-/// generic failure string.
-enum NemuCloudflareSolveFailure: String {
-  /// Not https, carries credentials, or is an address literal / private name.
-  case unsupportedUrl = "unsupported-url"
-  /// The native address policy refused to resolve a public destination.
-  case blockedDestination = "blocked-destination"
-  /// WebKit could not compile or store the allow-list; never load without it.
-  case ruleListUnavailable = "rule-list-unavailable"
-  /// No view controller to host (or later present) the WebView.
-  case noPresenter = "no-presenter"
-  /// WebKit failed the navigation, or the allow-list refused it.
-  case navigationFailed = "navigation-failed"
-  /// The hidden phase expired without a fresh clearance cookie.
-  case timeout = "timeout"
-  /// The user closed the challenge sheet.
-  case cancelled = "cancelled"
-  /// Too many distinct hosts already waiting.
-  case queueOverflow = "queue-overflow"
-  /// The module or app context went away mid-solve.
-  case interrupted = "interrupted"
-  /// The url names a host this source never reached, or names it without a
-  /// cookie scope at all. Only hosts that answered one of this source's own
-  /// requests with a Cloudflare mitigation can be solved.
-  case unsolicitedHost = "unsolicited-host"
-}
+// The hidden-phase timings, the queue bound and the failure reasons live in
+// `NemuCloudflareChallengePolicy` (`ios/NemuCloudflareChallengePolicy.swift`),
+// pinned to the Android twin by `runtime/fixtures/cloudflare-solve-policy.json`;
+// see `CLOUDFLARE_SOLVE_POLICY.md`.
 
 /// What the DOM says about the current page.
 private struct NemuCloudflareChallengeProbe {
@@ -341,7 +308,7 @@ final class NemuAidokuCloudflareSolver {
       return
     }
     if active != nil {
-      guard queue.count < nemuCloudflareMaxQueuedSolves else {
+      guard queue.count < NemuCloudflareChallengePolicy.maxQueuedSolves else {
         solve.emit("nemuAidokuCfFailed", [
           "url": solve.url.absoluteString,
           "reason": NemuCloudflareSolveFailure.queueOverflow.rawValue,
@@ -584,7 +551,7 @@ private final class NemuCloudflareSolveSession: NSObject, WKNavigationDelegate, 
     emit("nemuAidokuCfWaiting", ["url": url.absoluteString])
   }
 
-  private func armHiddenTimeout(after seconds: TimeInterval = nemuCloudflareHiddenTimeoutSeconds) {
+  private func armHiddenTimeout(after seconds: TimeInterval = NemuCloudflareChallengePolicy.hiddenTimeoutSeconds) {
     timeoutWork?.cancel()
     let work = DispatchWorkItem { [weak self] in
       guard let self, !self.finished, self.challengeController == nil else { return }
@@ -600,7 +567,7 @@ private final class NemuCloudflareSolveSession: NSObject, WKNavigationDelegate, 
   private func armProbeTimer() {
     probeTimer?.invalidate()
     let timer = Timer(
-      timeInterval: nemuCloudflareProbeIntervalSeconds,
+      timeInterval: NemuCloudflareChallengePolicy.probeIntervalSeconds,
       repeats: true
     ) { [weak self] _ in
       self?.probe()
@@ -666,10 +633,13 @@ private final class NemuCloudflareSolveSession: NSObject, WKNavigationDelegate, 
       succeed(with: adoptable)
       return
     }
-    guard challengeController == nil, probe.needsInteraction else { return }
-    let elapsed = Date().timeIntervalSince(startedAt)
-    guard elapsed >= nemuCloudflareFirstInteractionProbeSeconds else { return }
-    present()
+    if NemuCloudflareChallengePolicy.shouldPresentChallenge(
+      needsInteraction: probe.needsInteraction,
+      elapsed: Date().timeIntervalSince(startedAt),
+      sheetVisible: challengeController != nil
+    ) {
+      present()
+    }
   }
 
   private static func parseProbe(_ value: Any?) -> NemuCloudflareChallengeProbe {

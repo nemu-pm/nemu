@@ -277,6 +277,45 @@ enum NemuCloudflareChallengePolicy {
     return committedDocumentCleared && !probeReportsChallenge
   }
 
+  // MARK: - Solve timings and bounds
+  //
+  // Every value here is pinned to the Kotlin twin by
+  // `runtime/fixtures/cloudflare-solve-policy.json` (read by the Swift
+  // executable test, the Kotlin unit test and the Bun test); the table in
+  // `CLOUDFLARE_SOLVE_POLICY.md` says which rules the platforms share.
+
+  /// Hidden phase only. Once the sheet is on screen the user owns the pace and
+  /// there is no timeout at all.
+  static let hiddenTimeoutSeconds: TimeInterval = 12
+
+  /// First moment a still-interactive challenge escalates to the visible sheet.
+  /// The probe keeps running afterwards, so a challenge that only renders its
+  /// widget after an initial scripted round trip escalates on the next tick
+  /// instead of waiting for the hidden-phase deadline.
+  static let firstInteractionSeconds: TimeInterval = 3
+
+  /// How often the hidden document is probed for a challenge and its widget.
+  static let probeIntervalSeconds: TimeInterval = 0.7
+
+  /// Distinct (challenge host, cookie scope) solves that may wait at once; the
+  /// next one fails with `queueOverflow`.
+  static let maxQueuedSolves = 8
+
+  /// Whether the solver escalates to the visible sheet on this probe tick.
+  ///
+  /// iOS has the strongest evidence available: the probe reports whether the
+  /// document holds a Turnstile widget or an error panel the user has to act
+  /// on (`needsInteraction`), so a scripted challenge that will clear on its
+  /// own never shows a sheet. The Kotlin twin cannot see the widget and
+  /// presents on "the document is a challenge" alone. Same timing on both.
+  static func shouldPresentChallenge(
+    needsInteraction: Bool,
+    elapsed: TimeInterval,
+    sheetVisible: Bool
+  ) -> Bool {
+    !sheetVisible && needsInteraction && elapsed >= firstInteractionSeconds
+  }
+
   /// How long the hidden phase keeps waiting once a cleared challenge-host
   /// document has committed. See `hiddenDeadlineExtension`.
   static let clearedDocumentGraceSeconds: TimeInterval = 15
@@ -486,6 +525,36 @@ enum NemuCloudflareChallengePolicy {
     }
     return json
   }
+}
+
+/// Stable, machine-readable `nemuAidokuCfFailed` reasons. The JS Nemu Agent
+/// sheet maps these onto localized copy; anything unknown falls back to the
+/// generic failure string. The raw values are the shared set in
+/// `runtime/fixtures/cloudflare-solve-policy.json`; the Kotlin twin carries
+/// one more (`not-challenged`), see `CLOUDFLARE_SOLVE_POLICY.md`.
+enum NemuCloudflareSolveFailure: String, CaseIterable {
+  /// Not https, carries credentials, or is an address literal / private name.
+  case unsupportedUrl = "unsupported-url"
+  /// The native address policy refused to resolve a public destination.
+  case blockedDestination = "blocked-destination"
+  /// WebKit could not compile or store the allow-list; never load without it.
+  case ruleListUnavailable = "rule-list-unavailable"
+  /// No view controller to host (or later present) the WebView.
+  case noPresenter = "no-presenter"
+  /// WebKit failed the navigation, or the allow-list refused it.
+  case navigationFailed = "navigation-failed"
+  /// The hidden phase expired without a fresh clearance cookie.
+  case timeout = "timeout"
+  /// The user closed the challenge sheet.
+  case cancelled = "cancelled"
+  /// Too many distinct hosts already waiting.
+  case queueOverflow = "queue-overflow"
+  /// The module or app context went away mid-solve.
+  case interrupted = "interrupted"
+  /// The url names a host this source never reached, or names it without a
+  /// cookie scope at all. Only hosts that answered one of this source's own
+  /// requests with a Cloudflare mitigation can be solved.
+  case unsolicitedHost = "unsolicited-host"
 }
 
 /// Hosts that answered one source's own requests with a Cloudflare mitigation.

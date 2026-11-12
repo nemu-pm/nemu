@@ -201,6 +201,39 @@ test("keeps a shared run alive until every waiting caller has gone", async () =>
   expect(runs[1]!.options.signal!.aborted).toBe(true);
 });
 
+test("a caller without a signal keeps the run alive after every signalled caller aborts", async () => {
+  // Audit japanese-learning.md A / B14: the signal-less caller's count is
+  // never given back on purpose; it awaits the result, and the entry it
+  // pins ends with the run.
+  const { runs, recognize } = manualRecognizer();
+  const store = createMobileJapaneseLearningPageOcrStore({ recognize });
+  const chat = new AbortController();
+  const fromReader = store.recognize({ key: "p", page: page("p") });
+  const fromChat = store.recognize({ key: "p", page: page("p"), signal: chat.signal });
+  await flush();
+  chat.abort(new Error("chat gone"));
+  await expect(fromChat).rejects.toThrow("chat gone");
+  expect(runs[0]!.options.signal!.aborted).toBe(false);
+  expect(store.isRecognizing("p")).toBe(true);
+  runs[0]!.done.resolve(result("read"));
+  expect((await fromReader).text).toBe("read");
+  expect(store.isRecognizing("p")).toBe(false);
+
+  // Once settled nothing of the old run is left: a page that failed is run
+  // again, and its lone signalled caller can abort it.
+  const again = new AbortController();
+  const q = store.recognize({ key: "q", page: page("q") });
+  await flush();
+  runs[1]!.done.reject(new Error("engine failed"));
+  await expect(q).rejects.toThrow("engine failed");
+  expect(store.isRecognizing("q")).toBe(false);
+  const retry = store.recognize({ key: "q", page: page("q"), signal: again.signal });
+  await flush();
+  again.abort(new Error("reader left"));
+  await expect(retry).rejects.toThrow("reader left");
+  expect(runs[2]!.options.signal!.aborted).toBe(true);
+});
+
 test("reports a page without an image and never caches failures", async () => {
   let calls = 0;
   const store = createMobileJapaneseLearningPageOcrStore({
