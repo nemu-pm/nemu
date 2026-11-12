@@ -1359,6 +1359,10 @@ export type MobileStrings = {
     /** The reader, offline, on a chapter that is not downloaded. */
     notDownloadedOfflineTitle: string;
     notDownloadedOfflineDetail: string;
+    /** The system's progress UI while downloads run in the background (iOS 26+). */
+    backgroundTitle: string;
+    backgroundProgressOne: string;
+    backgroundProgressOther: string;
   };
 };
 

@@ -1493,5 +1493,8 @@ export const mobileStringsEn: MobileStrings = {
     localOnlyFooter: "Downloaded chapters are kept on this device only.",
     notDownloadedOfflineTitle: "Not downloaded",
     notDownloadedOfflineDetail: "This chapter opens when you're back online.",
+    backgroundTitle: "Downloading chapters",
+    backgroundProgressOne: "{{done}} of 1 chapter",
+    backgroundProgressOther: "{{done}} of {{total}} chapters",
   },
 };

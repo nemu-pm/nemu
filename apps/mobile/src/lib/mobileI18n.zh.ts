@@ -1419,5 +1419,8 @@ export const mobileStringsZh: MobileStrings = {
     localOnlyFooter: "已下载的章节只保存在这台设备上。",
     notDownloadedOfflineTitle: "未下载",
     notDownloadedOfflineDetail: "联网后即可打开这一章。",
+    backgroundTitle: "正在下载章节",
+    backgroundProgressOne: "{{done}}/1 章",
+    backgroundProgressOther: "{{done}}/{{total}} 章",
   },
 };
