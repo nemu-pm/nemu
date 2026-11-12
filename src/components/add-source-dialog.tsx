@@ -4,6 +4,7 @@ import { useStores } from "@/data/context";
 import { type SourceInfo } from "@/stores/settings";
 import { Keys } from "@/data/keys";
 import { TACHIYOMI_LOCAL_REGISTRY_ID } from "@/lib/sources/tachiyomi/local-registry";
+import { isOfferedOnWeb } from "@/lib/sources/registry";
 import { groupSourcesByLanguage, getLanguagePriorityOrder } from "@/lib/sources/language-priority";
 import { languageStore } from "@/stores/language";
 import {
@@ -297,9 +298,9 @@ function RegistrySourceList({
   const [showNSFW, setShowNSFW] = useState(false);
   const [selectedLangs, setSelectedLangs] = useState<Set<string>>(new Set());
 
-  // Base sources (exclude dev registry)
+  // Base sources (exclude dev registry and the example directory)
   const baseSources = useMemo(
-    () => availableSources.filter(s => s.registryId !== TACHIYOMI_LOCAL_REGISTRY_ID),
+    () => availableSources.filter(s => s.registryId !== TACHIYOMI_LOCAL_REGISTRY_ID && isOfferedOnWeb(s)),
     [availableSources]
   );
 
