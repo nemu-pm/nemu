@@ -4,10 +4,12 @@ import path from "node:path";
 import {
   createMobileReaderScrollViewportStore,
   mobileReaderPageSpinnerHalfBox,
+  MOBILE_READER_OFFLINE_PAGE_WAIT_MS,
   MOBILE_READER_PAGE_ARRIVAL_PAINT_MS,
   MOBILE_READER_PAGE_SPINNER_DELAY_MS,
   MOBILE_READER_PAGE_STATUS_COLOR_DARK,
   MOBILE_READER_PAGE_STATUS_COLOR_LIGHT,
+  mobileReaderPageFailsOffline,
   mobileReaderPageFramePaintsBackground,
   mobileReaderPageHasText,
   mobileReaderPageSpinnerCentre,
@@ -55,6 +57,22 @@ describe("page frame background", () => {
 
   test("transparent for a shown page, so a remount shows the previous one through", () => {
     expect(mobileReaderPageFramePaintsBackground(idle)).toBe(false);
+  });
+});
+
+describe("a page waiting offline", () => {
+  const waiting = { offline: true, loading: true, failed: false, withheld: false };
+
+  test("gives up waiting for its image after a moment", () => {
+    expect(mobileReaderPageFailsOffline(waiting)).toBe(true);
+    expect(MOBILE_READER_OFFLINE_PAGE_WAIT_MS).toBeGreaterThan(MOBILE_READER_PAGE_SPINNER_DELAY_MS);
+  });
+
+  test("online, shown, already failed or withheld: nothing to give up", () => {
+    expect(mobileReaderPageFailsOffline({ ...waiting, offline: false })).toBe(false);
+    expect(mobileReaderPageFailsOffline({ ...waiting, loading: false })).toBe(false);
+    expect(mobileReaderPageFailsOffline({ ...waiting, failed: true })).toBe(false);
+    expect(mobileReaderPageFailsOffline({ ...waiting, withheld: true })).toBe(false);
   });
 });
 

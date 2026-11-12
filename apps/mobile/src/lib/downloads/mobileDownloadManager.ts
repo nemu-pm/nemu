@@ -6,6 +6,7 @@ import {
   mobileDownloadChapterDirectory,
   mobileDownloadMangaDirectory,
   mobileDownloadMangaKey,
+  mobileDownloadMangaKeyOfChapter,
   mobileDownloadPartialDirectory,
   mobileDownloadScopeDirectory,
 } from "./mobileDownloadPaths";
@@ -30,10 +31,22 @@ import {
 import {
   mobileDownloadedReaderPages,
   readMobileDownloadChapterIndex,
+  readMobileDownloadCover,
   readMobileDownloadManifest,
   readMobileDownloadTitle,
 } from "./mobileDownloadStore";
 import {
+  clearMobileDownloadedCovers,
+  deleteMobileDownloadedCover,
+  setMobileDownloadedCover,
+  setMobileDownloadedCoversIndexed,
+} from "./mobileDownloadedCovers";
+import {
+  isMobileDownloadNetworkError,
+  mobileDownloadNetworkRetryDelayMs,
+} from "./mobileDownloadRetry";
+import {
+  MobileDownloadPageError,
   runMobileChapterDownload,
   type MobileDownloadPageSource,
 } from "./mobileDownloadRunner";
@@ -57,6 +70,8 @@ export type MobileDownloadSourceAccess = {
     request: { uri: string; headers?: Record<string, string> },
     signal: AbortSignal,
   ): Promise<{ fileUri: string }>;
+  /** A file of a cover, from the cover image cache (fetched into it when missing); never moved. */
+  fetchCover?(uri: string, signal: AbortSignal): Promise<{ fileUri: string }>;
 };
 
 /** `null`: not known yet (treated as allowed, so a slow probe never blocks). */
@@ -85,6 +100,14 @@ export type MobileDownloadedTitle = {
 
 type StopReason = "pause" | "cancel" | "scope" | "network" | "suspend";
 
+/** Waits the queue keeps (tests shorten them). */
+export type MobileDownloadTimings = {
+  /** Before asking again for a page the source says is gone. */
+  missingPageRetryMs?: number;
+  /** Before the queue starts again after network failures in a row. */
+  networkRetryMs?: (failures: number) => number;
+};
+
 const SAVE_DELAY_MS = 400;
 /** A chapter that failed this shortly before the network went away failed because of it. */
 export const MOBILE_DOWNLOAD_NETWORK_LOSS_WINDOW_MS = 15_000;
@@ -102,11 +125,16 @@ export class MobileDownloadManager {
   private saving: Promise<void> = Promise.resolve();
   /** Since when the app's background time ran out (epoch ms); null while it may run. */
   private suspendedAt: number | null = null;
+  /** Network failures in a row (a saved page or a finished chapter resets it). */
+  private networkFailures = 0;
+  /** Set while the queue waits out a network failure before starting again. */
+  private networkHold: ReturnType<typeof setTimeout> | null = null;
   private userStarts = 0;
 
   constructor(
     private readonly files: MobileDownloadFiles,
     private readonly now: () => number = Date.now,
+    private readonly timings: MobileDownloadTimings = {},
   ) {}
 
   getState = (): MobileDownloadState => this.state;
@@ -134,7 +162,11 @@ export class MobileDownloadManager {
 
   setNetwork(network: MobileDownloadNetwork): void {
     const lost = network.connected === false && this.network.connected !== false;
+    const changed =
+      network.connected !== this.network.connected || network.unmetered !== this.network.unmetered;
     this.network = network;
+    // Another network (back online, Wi-Fi to cellular): worth trying at once.
+    if (changed && network.connected !== false) this.releaseNetworkHold(true);
     if (lost) {
       const now = this.now();
       this.update(requeueMobileDownloadJobsFailedSince(this.state, now - MOBILE_DOWNLOAD_NETWORK_LOSS_WINDOW_MS, now));
@@ -154,6 +186,7 @@ export class MobileDownloadManager {
       .catch(() => undefined)
       .then(async () => {
         this.stopAll("scope");
+        this.releaseNetworkHold(true);
         await Promise.allSettled([...this.settling]);
         await this.flush();
         this.scopeDirectory = directory;
@@ -172,6 +205,9 @@ export class MobileDownloadManager {
         this.state = restoreMobileDownloadState(parsed);
         this.emit();
         this.pump();
+        clearMobileDownloadedCovers();
+        await this.indexCovers(directory);
+        setMobileDownloadedCoversIndexed();
       });
     return this.loading;
   }
@@ -203,12 +239,17 @@ export class MobileDownloadManager {
     return this.flush();
   }
 
-  /** Back in the foreground. Chapters that failed while the app was held up go back in line. */
+  /**
+   * Back in the foreground. Chapters that failed while the app was held up go
+   * back in line, and a queue waiting out a network failure tries again now.
+   */
   wake(): void {
+    this.releaseNetworkHold(false);
     const since = this.suspendedAt;
-    if (since === null) return;
-    this.suspendedAt = null;
-    this.update(requeueMobileDownloadJobsFailedSince(this.state, since, this.now()));
+    if (since !== null) {
+      this.suspendedAt = null;
+      this.update(requeueMobileDownloadJobsFailedSince(this.state, since, this.now()));
+    }
     this.pump();
   }
 
@@ -243,6 +284,16 @@ export class MobileDownloadManager {
           .catch(() => undefined),
       ),
     );
+    // A title left with no chapters and nothing queued: its saved details,
+    // index and cover go too.
+    const titles = new Map(removed.map((chapter) => [mobileDownloadMangaKey(chapter!), chapter!]));
+    for (const [mangaKey, chapter] of titles) {
+      if (mobileDownloadedChapterKeysForManga(this.state, mangaKey).length) continue;
+      if (this.state.jobs.some((job) => mobileDownloadMangaKey(job) === mangaKey)) continue;
+      if ([...this.running.keys()].some((key) => mobileDownloadMangaKeyOfChapter(key) === mangaKey)) continue;
+      deleteMobileDownloadedCover(mangaKey);
+      await this.files.remove(`${directory}/${mobileDownloadMangaDirectory(chapter)}`).catch(() => undefined);
+    }
   }
 
   /** Every chapter of a title: downloaded ones, and any still queued. */
@@ -259,6 +310,7 @@ export class MobileDownloadManager {
       await Promise.allSettled([...this.settling]);
       await this.files.remove(`${directory}/${mobileDownloadMangaDirectory(chapter)}`).catch(() => undefined);
     }
+    deleteMobileDownloadedCover(mangaKey);
   }
 
   async deleteAll(): Promise<void> {
@@ -267,6 +319,7 @@ export class MobileDownloadManager {
     this.cancel(null);
     await Promise.allSettled([...this.settling]);
     this.update({ ...createMobileDownloadState(), wifiOnly: this.state.wifiOnly });
+    clearMobileDownloadedCovers();
     for (const name of this.files.list(directory)) {
       if (name.startsWith("m-")) await this.files.remove(`${directory}/${name}`).catch(() => undefined);
     }
@@ -280,6 +333,7 @@ export class MobileDownloadManager {
     this.cancel(null);
     await Promise.allSettled([...this.settling]);
     this.update(createMobileDownloadState());
+    clearMobileDownloadedCovers();
     for (const name of this.files.list("")) {
       await this.files.remove(name).catch(() => undefined);
     }
@@ -295,13 +349,21 @@ export class MobileDownloadManager {
 
   /** Chapters are downloading, or queued ones will start on their own. */
   isRunning(): boolean {
-    const startable = this.access !== null && this.scopeDirectory !== null && this.canRun() && this.suspendedAt === null;
+    const startable =
+      this.access !== null &&
+      this.scopeDirectory !== null &&
+      this.canRun() &&
+      this.suspendedAt === null &&
+      this.networkHold === null;
     return this.state.jobs.some((job) => job.status === "downloading" || (startable && job.status === "queued"));
   }
 
-  /** Whether the queue would start a chapter right now (for the Downloads page). */
+  /**
+   * The queue waits for the network: none, Wi-Fi only on cellular, or a
+   * network failure it is waiting out (for the Downloads page).
+   */
   isWaitingForNetwork(): boolean {
-    return this.access !== null && !this.canRun();
+    return this.access !== null && (!this.canRun() || this.networkHold !== null);
   }
 
   /**
@@ -363,6 +425,23 @@ export class MobileDownloadManager {
     return this.saving;
   }
 
+  /** The saved covers of the profile's downloaded titles, for the cover image cache. */
+  private async indexCovers(directory: string): Promise<void> {
+    const titles = new Map(Object.values(this.state.chapters).map((chapter) => [mobileDownloadMangaKey(chapter), chapter]));
+    for (const [mangaKey, ref] of titles) {
+      const cover = await readMobileDownloadCover(this.files, directory, ref).catch(() => null);
+      if (cover) this.registerCover(directory, ref, cover);
+      else deleteMobileDownloadedCover(mangaKey);
+    }
+  }
+
+  private registerCover(directory: string, ref: MobileDownloadMangaRef, cover: { uri: string; file: string }): void {
+    setMobileDownloadedCover(mobileDownloadMangaKey(ref), {
+      uri: cover.uri,
+      fileUri: this.files.uri(`${directory}/${mobileDownloadMangaDirectory(ref)}/${cover.file}`),
+    });
+  }
+
   private canRun(): boolean {
     if (this.network.connected === false) return false;
     if (this.state.wifiOnly && this.network.unmetered === false) return false;
@@ -372,6 +451,7 @@ export class MobileDownloadManager {
   private startedByUser(next: MobileDownloadState): void {
     if (next === this.state) return;
     this.userStarts += 1;
+    this.releaseNetworkHold(false);
     this.update(next);
   }
 
@@ -414,10 +494,32 @@ export class MobileDownloadManager {
     for (const run of this.running.values()) this.stop(run, reason);
   }
 
+  /**
+   * A chapter failed for the network's sake: nothing starts until the wait
+   * runs out (longer per failure in a row). Chapters already running go on.
+   */
+  private holdForNetwork(): void {
+    if (this.networkHold) return;
+    this.networkFailures += 1;
+    const delay = (this.timings.networkRetryMs ?? mobileDownloadNetworkRetryDelayMs)(this.networkFailures);
+    this.networkHold = setTimeout(() => {
+      this.networkHold = null;
+      this.pump();
+    }, delay);
+  }
+
+  /** `reset`: the next failure waits the shortest time again. */
+  private releaseNetworkHold(reset: boolean): void {
+    if (reset) this.networkFailures = 0;
+    if (!this.networkHold) return;
+    clearTimeout(this.networkHold);
+    this.networkHold = null;
+  }
+
   private pump(): void {
     const access = this.access;
     const directory = this.scopeDirectory;
-    if (!access || !directory || !this.canRun() || this.suspendedAt !== null) return;
+    if (!access || !directory || !this.canRun() || this.suspendedAt !== null || this.networkHold) return;
     for (const job of pickRunnableMobileDownloads(this.state, new Set(this.running.keys()))) {
       this.start(job, access, directory);
     }
@@ -436,9 +538,13 @@ export class MobileDownloadManager {
             scopeDirectory: directory,
             loadPages: access.loadPages,
             fetchImage: access.fetchImage,
+            fetchCover: access.fetchCover,
             now: this.now,
+            missingPageRetryMs: this.timings.missingPageRetryMs,
             onProgress: (progress) => {
               if (this.running.get(job.key) !== run || run.stop) return;
+              const saved = this.state.jobs.find((candidate) => candidate.key === job.key)?.pagesDone ?? 0;
+              if (progress.pagesDone > saved) this.networkFailures = 0;
               this.update(progressMobileDownloadJob(this.state, job.key, progress));
             },
           },
@@ -453,7 +559,9 @@ export class MobileDownloadManager {
           return;
         }
         if (this.scopeDirectory !== directory) return;
+        this.networkFailures = 0;
         this.update(completeMobileDownloadJob(this.state, job.key, result));
+        if (result.cover) this.registerCover(directory, job, result.cover);
       } catch (error) {
         if (run.stop === "cancel") {
           await this.files
@@ -472,8 +580,16 @@ export class MobileDownloadManager {
           this.update(requeueMobileDownloadJob(this.state, job.key, this.now()));
           return;
         }
+        // The network let the chapter down (Wi-Fi with no internet): back in
+        // line, and the queue waits before trying again.
+        if (isMobileDownloadNetworkError(error)) {
+          this.holdForNetwork();
+          this.update(requeueMobileDownloadJob(this.state, job.key, this.now()));
+          return;
+        }
         const message = error instanceof Error ? error.message : String(error);
-        this.update(failMobileDownloadJob(this.state, job.key, message, this.now()));
+        const missingPage = error instanceof MobileDownloadPageError ? error.missingPage : undefined;
+        this.update(failMobileDownloadJob(this.state, job.key, message, this.now(), missingPage));
       } finally {
         if (this.running.get(job.key) === run) this.running.delete(job.key);
         this.pump();

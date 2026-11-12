@@ -105,6 +105,7 @@ export function restoreMobileDownloadState(value: unknown): MobileDownloadState 
         pageCount: isCount(raw.pageCount) ? raw.pageCount : 0,
         bytes: isCount(raw.bytes) ? raw.bytes : 0,
         error: typeof raw.error === "string" ? raw.error : undefined,
+        missingPage: status === "failed" && isCount(raw.missingPage) && raw.missingPage > 0 ? raw.missingPage : undefined,
         createdAt: isCount(raw.createdAt) ? raw.createdAt : 0,
         updatedAt: isCount(raw.updatedAt) ? raw.updatedAt : 0,
       });
@@ -157,7 +158,7 @@ export function enqueueMobileDownloads(
     jobs: [
       ...state.jobs.map((job) =>
         requeued.has(job.key)
-          ? { ...job, status: "queued" as const, error: undefined, updatedAt: now }
+          ? { ...job, status: "queued" as const, error: undefined, missingPage: undefined, updatedAt: now }
           : job,
       ),
       ...added,
@@ -201,7 +202,7 @@ export function resumeMobileDownloads(
 ): MobileDownloadState {
   return updateJobs(state, keys, (job) =>
     job.status === "paused" || job.status === "failed"
-      ? { ...job, status: "queued", error: undefined, updatedAt: now }
+      ? { ...job, status: "queued", error: undefined, missingPage: undefined, updatedAt: now }
       : job,
   );
 }
@@ -265,14 +266,18 @@ export function completeMobileDownloadJob(
   };
 }
 
+/** `missingPage`: the page the source said is gone (1-based), when that is why. */
 export function failMobileDownloadJob(
   state: MobileDownloadState,
   key: string,
   error: string,
   now: number,
+  missingPage?: number,
 ): MobileDownloadState {
   return updateJobs(state, new Set([key]), (job) =>
-    job.status === "downloading" ? { ...job, status: "failed", error, updatedAt: now } : job,
+    job.status === "downloading"
+      ? { ...job, status: "failed", error, ...(missingPage ? { missingPage } : {}), updatedAt: now }
+      : job,
   );
 }
 
@@ -293,7 +298,8 @@ export function requeueMobileDownloadJob(
 /**
  * The network went away: chapters that failed since `since` failed because
  * of it (a page request can fail before the system reports the network
- * gone), so they wait for it like the rest of the queue.
+ * gone), so they wait for it like the rest of the queue. A chapter with a
+ * page the source said is gone stays failed.
  */
 export function requeueMobileDownloadJobsFailedSince(
   state: MobileDownloadState,
@@ -301,7 +307,7 @@ export function requeueMobileDownloadJobsFailedSince(
   now: number,
 ): MobileDownloadState {
   return updateJobs(state, null, (job) =>
-    job.status === "failed" && job.updatedAt >= since
+    job.status === "failed" && job.updatedAt >= since && !job.missingPage
       ? { ...job, status: "queued", error: undefined, updatedAt: now }
       : job,
   );

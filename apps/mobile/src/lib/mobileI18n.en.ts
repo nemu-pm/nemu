@@ -1480,6 +1480,7 @@ export const mobileStringsEn: MobileStrings = {
     jobDownloading: "Downloading",
     jobPaused: "Paused",
     jobFailed: "Failed",
+    jobPageMissing: "Page {{page}} is missing from the source",
     jobProgress: "{{done}} of {{total}} pages",
     downloadedSection: "Downloaded",
     chapterCountOne: "1 chapter",

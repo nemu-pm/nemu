@@ -10,6 +10,12 @@ import {
   mobileDownloadPartialDirectory,
   mobileDownloadScopeDirectory,
 } from "./mobileDownloadPaths";
+import {
+  clearMobileDownloadedCovers,
+  findMobileDownloadedCoverFileUri,
+  getMobileDownloadedCoverFileUri,
+} from "./mobileDownloadedCovers";
+import { MOBILE_DOWNLOAD_MISSING_PAGE_ATTEMPTS } from "./mobileDownloadRetry";
 import { runMobileChapterDownload } from "./mobileDownloadRunner";
 import type { MobileDownloadJob } from "./mobileDownloadTypes";
 
@@ -36,6 +42,10 @@ type FakeOptions = {
   body?: (uri: string) => Uint8Array;
   /** Holds every image fetch until released. */
   gate?: Promise<void>;
+  /** Fails an image fetch with this error instead. */
+  fail?: (uri: string) => Error | null;
+  /** The title's cover as the cover cache hands it over (absent: no cover access). */
+  cover?: (uri: string) => Uint8Array | Error;
   /** The work's chapter index the source returns (default: c2, c1). */
   chapters?: () => ChapterSummary[] | null;
   metadata?: () => MangaMetadata | null;
@@ -44,6 +54,7 @@ type FakeOptions = {
 function setup(options: FakeOptions = {}) {
   const files = createMemoryMobileDownloadFiles();
   const fetched: Array<{ uri: string; headers?: Record<string, string> }> = [];
+  const coversFetched: string[] = [];
   let tempId = 0;
   let disposed = 0;
   const access: MobileDownloadSourceAccess = {
@@ -65,12 +76,26 @@ function setup(options: FakeOptions = {}) {
       fetched.push(request);
       await options.gate;
       if (signal.aborted) throw signal.reason;
+      const failure = options.fail?.(request.uri);
+      if (failure) throw failure;
       const uri = `file:///tmp/nemu-http-${(tempId += 1)}.part`;
       files.putExternal(uri, options.body?.(request.uri) ?? JPEG);
       return { fileUri: uri };
     },
+    ...(options.cover
+      ? {
+          async fetchCover(uri: string) {
+            coversFetched.push(uri);
+            const body = options.cover!(uri);
+            if (body instanceof Error) throw body;
+            const fileUri = `file:///cache/nemu-image-cache/cover-${coversFetched.length}.jpg`;
+            files.putExternal(fileUri, body);
+            return { fileUri };
+          },
+        }
+      : {}),
   };
-  return { files, access, fetched, disposedCount: () => disposed };
+  return { files, access, fetched, coversFetched, disposedCount: () => disposed };
 }
 
 const flush = async (times = 20) => {
@@ -177,6 +202,52 @@ describe("chapter download runner", () => {
     const before = calls;
     await runMobileChapterDownload(job("c1"), deps, new AbortController().signal);
     expect(calls - before).toBe(2);
+  });
+
+  test("a page the source says is gone is asked for a few times, then fails the chapter naming it", async () => {
+    const missing = setup({
+      fail: (uri) => (uri.endsWith("/1.jpg") ? new Error("HTTP file download failed with status 404.") : null),
+    });
+    const run = runMobileChapterDownload(
+      job("c1"),
+      {
+        files: missing.files,
+        scopeDirectory: scope,
+        loadPages: missing.access.loadPages,
+        fetchImage: missing.access.fetchImage,
+        now: () => 1,
+        onProgress: () => undefined,
+        missingPageRetryMs: 0,
+      },
+      new AbortController().signal,
+    );
+    await expect(run).rejects.toMatchObject({ name: "MobileDownloadPageError", missingPage: 2 });
+    expect(missing.fetched.filter((request) => request.uri.endsWith("/1.jpg"))).toHaveLength(
+      MOBILE_DOWNLOAD_MISSING_PAGE_ATTEMPTS,
+    );
+  });
+
+  test("a page that fails once with a 404 and then arrives is saved", async () => {
+    let answered = 0;
+    const flaky = setup({
+      fail: (uri) =>
+        uri.endsWith("/0.jpg") && (answered += 1) === 1 ? new Error("HTTP file download failed with status 404.") : null,
+    });
+    await expect(
+      runMobileChapterDownload(
+        job("c1"),
+        {
+          files: flaky.files,
+          scopeDirectory: scope,
+          loadPages: flaky.access.loadPages,
+          fetchImage: flaky.access.fetchImage,
+          now: () => 1,
+          onProgress: () => undefined,
+          missingPageRetryMs: 0,
+        },
+        new AbortController().signal,
+      ),
+    ).resolves.toMatchObject({ pageCount: 3 });
   });
 });
 
@@ -392,6 +463,147 @@ describe("download manager", () => {
     manager.resume(new Set([key]));
     await flush();
     expect(manager.getState().chapters[key]).toBeDefined();
+  });
+
+  test("a chapter with a missing page fails, says which, and the queue moves on", async () => {
+    let clock = 100_000;
+    const fake = setup({
+      fail: (uri) => (uri.endsWith("/1.jpg") ? new Error("HTTP file download failed with status 410.") : null),
+      pages: (chapterId) => (chapterId === "c1" ? remotePages(3) : remotePages(1)),
+    });
+    const manager = new MobileDownloadManager(fake.files, () => clock, { missingPageRetryMs: 0 });
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.enqueue([request("c1"), request("c2")]);
+    await flush(60);
+    expect(manager.getState().jobs).toMatchObject([{ status: "failed", missingPage: 2 }]);
+    expect(Object.values(manager.getState().chapters).map((item) => item.chapter.id)).toEqual(["c2"]);
+    // Not the network's fault: it stays failed when the network goes away.
+    clock += 1_000;
+    manager.setNetwork({ connected: false, unmetered: null });
+    expect(manager.getState().jobs[0]).toMatchObject({ status: "failed", missingPage: 2 });
+    // A retry starts clean.
+    manager.resume(null);
+    expect(manager.getState().jobs[0]?.missingPage).toBeUndefined();
+  });
+
+  test("a chapter the network let down goes back in line, and the queue waits longer per failure", async () => {
+    let answer = false;
+    const waits: number[] = [];
+    const fake = setup({ fail: () => (answer ? null : new Error("The request timed out.")) });
+    const manager = new MobileDownloadManager(fake.files, () => 7, {
+      networkRetryMs: (failures) => {
+        waits.push(failures);
+        return failures === 1 ? 50 : 60_000;
+      },
+    });
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.setNetwork({ connected: true, unmetered: true });
+    manager.enqueue([request("c1")]);
+    await flush();
+    expect(manager.getState().jobs[0]?.status).toBe("queued");
+    expect(manager.isWaitingForNetwork()).toBe(true);
+    expect(manager.isRunning()).toBe(false);
+    // The wait runs out and the chapter fails again: the next wait is longer.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await flush();
+    expect(waits).toEqual([1, 2]);
+    answer = true;
+    manager.setNetwork({ connected: true, unmetered: false });
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
+    expect(manager.isWaitingForNetwork()).toBe(false);
+  });
+
+  test("a queue waiting out a network failure starts at once when the network changes or someone retries", async () => {
+    let answer = false;
+    const fake = setup({ fail: () => (answer ? null : new Error("The network connection was lost.")) });
+    const manager = new MobileDownloadManager(fake.files, () => 7, { networkRetryMs: () => 60_000 });
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.setNetwork({ connected: true, unmetered: true });
+    manager.enqueue([request("c1")]);
+    await flush();
+    expect(manager.getState().jobs[0]?.status).toBe("queued");
+    // The same network again (a repeated listener event) changes nothing.
+    const fetchedWhileWaiting = fake.fetched.length;
+    manager.setNetwork({ connected: true, unmetered: true });
+    await flush();
+    expect(manager.getState().jobs[0]?.status).toBe("queued");
+    expect(fake.fetched).toHaveLength(fetchedWhileWaiting);
+    answer = true;
+    manager.setNetwork({ connected: true, unmetered: false });
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
+
+    // Back to the app, or a download someone starts, ends the wait too.
+    answer = false;
+    manager.enqueue([request("c2")]);
+    await flush();
+    expect(manager.isWaitingForNetwork()).toBe(true);
+    answer = true;
+    manager.wake();
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(2);
+    answer = false;
+    manager.enqueue([request("c3")]);
+    await flush();
+    answer = true;
+    manager.enqueue([request("c4")]);
+    await flush(60);
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(4);
+  });
+
+  test("saves the cover with the title's first chapter and keeps it for the cover cache", async () => {
+    const cover = "https://img.example/cover.jpg";
+    const { manager, files, coversFetched } = await ready({
+      metadata: () => ({ title: "Demo", cover }),
+      cover: () => PNG,
+    });
+    manager.enqueue([request("c1"), request("c2")]);
+    await flush(60);
+    expect(coversFetched).toEqual([cover]);
+    const saved = getMobileDownloadedCoverFileUri(cover);
+    expect(saved).toMatch(/\/cover\.png$/);
+    expect(files.files.get(saved!.replace("memory://nemu-downloads/", ""))).toEqual(PNG);
+    expect(getMobileDownloadedCoverFileUri("https://img.example/other.jpg")).toBeNull();
+
+    // A relaunch finds it again.
+    await manager.flush();
+    clearMobileDownloadedCovers();
+    const relaunched = new MobileDownloadManager(files, () => 8);
+    await relaunched.switchProfileScope("local");
+    expect(await findMobileDownloadedCoverFileUri(cover)).toBe(saved);
+
+    // The title's last chapter deleted: the cover goes with it.
+    await relaunched.deleteChapters(new Set([mobileDownloadChapterKey({ ...manga, chapterId: "c1" })]));
+    expect(getMobileDownloadedCoverFileUri(cover)).toBe(saved);
+    await relaunched.deleteChapters(new Set([mobileDownloadChapterKey({ ...manga, chapterId: "c2" })]));
+    expect(getMobileDownloadedCoverFileUri(cover)).toBeNull();
+    expect([...files.files.keys()].filter((path) => !path.endsWith(MOBILE_DOWNLOADS_STATE_FILE))).toEqual([]);
+  });
+
+  test("a cover that cannot be saved leaves the chapter downloaded; deleting the title drops a saved one", async () => {
+    let body: Uint8Array | Error = new Error("The request timed out.");
+    const cover = "https://img.example/cover.jpg";
+    const { manager, coversFetched } = await ready({ metadata: () => ({ title: "Demo", cover }), cover: () => body });
+    manager.enqueue([request("c1")]);
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
+    expect(getMobileDownloadedCoverFileUri(cover)).toBeNull();
+    // The next chapter tries again; something that is not an image is never kept.
+    body = HTML;
+    manager.enqueue([request("c2")]);
+    await flush();
+    expect(getMobileDownloadedCoverFileUri(cover)).toBeNull();
+    body = JPEG;
+    manager.enqueue([request("c3")]);
+    await flush();
+    expect(coversFetched).toHaveLength(3);
+    expect(getMobileDownloadedCoverFileUri(cover)).toMatch(/\/cover\.jpg$/);
+    await manager.deleteManga(mobileDownloadMangaKey(manga));
+    expect(getMobileDownloadedCoverFileUri(cover)).toBeNull();
   });
 
   test("deletes a title's chapters and every download", async () => {
