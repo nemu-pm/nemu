@@ -960,6 +960,7 @@ export type MobileStrings = {
     updateSourcesUpToDate: string;
     sourceDirectoriesRefreshed: string;
     sourceLocalNetworkHint: string;
+    sourceLocalNetworkPermissionHint: string;
     importSourceCardTitle: string;
     importSourceCardDescription: string;
     importSourceChooseFile: string;
