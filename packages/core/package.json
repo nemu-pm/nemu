@@ -27,7 +27,8 @@
   },
   "scripts": {
     "test": "bun test src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "verify": "bun run typecheck && bun run test"
   },
   "dependencies": {
     "fft.js": "^4.0.4"
