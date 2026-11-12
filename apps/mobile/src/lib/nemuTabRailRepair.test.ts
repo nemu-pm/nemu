@@ -73,10 +73,26 @@ describe("tab bar rail repair (iPhone Duo, iOS 27.2)", () => {
     expect(body).toMatch(/UIView\.performWithoutAnimation \{\s*NemuVerticalBarOverride\.acquire\(path: path\)/);
     const release = section(repair, "func release(_ reason: String)", "func finish()");
     expect(release).toMatch(
-      /UIView\.performWithoutAnimation \{\s*NemuVerticalBarOverride\.release\(path: path, afterTransitions: false\)\s*controller\?\.view\.window\?\.layoutIfNeeded\(\)/,
+      /UIView\.performWithoutAnimation \{\s*NemuVerticalBarOverride\.release\(path: path, afterTransitions: false\)\s*window\?\.layoutIfNeeded\(\)/,
     );
     const override = section(moduleSwift, "static func release(path: [UIViewController], afterTransitions: Bool = true)", "private static func invalidate");
     expect(override).toContain("if afterTransitions { NemuTransitionSettle.wait(update) } else { update() }");
+  });
+
+  // Each bar change updates the window's safe area at once, and UIKit walks the
+  // root's child controllers; a React Native mount during that walk attached a
+  // controller to the root and aborted the launch (1.0.0).
+  test("changes the bar inside a React Native mount transaction, out of the appearance turn", () => {
+    const body = section(repair, "static func repairIfNeeded", "private final class Toggle");
+    const turn = section(body, "DispatchQueue.main.async {", "\n  }\n");
+    expect(turn.indexOf("NemuReactMountTransaction.next(in: window, cap: mountCap)")).toBeGreaterThanOrEqual(0);
+    expect(turn.indexOf("NemuReactMountTransaction.next(")).toBeLessThan(
+      turn.indexOf("NemuVerticalBarOverride.acquire(path: path)"),
+    );
+    const release = section(repair, "func release(_ reason: String)", "func finish()");
+    expect(release.indexOf("NemuReactMountTransaction.next(in: window, cap: NemuTabRailRepair.mountCap)")).toBeLessThan(
+      release.indexOf("NemuVerticalBarOverride.release(path: path"),
+    );
   });
 
   test("is finished once the bar is back (or after a cap), then wakes whoever waits on it", () => {
@@ -101,6 +117,57 @@ describe("tab bar rail repair (iPhone Duo, iOS 27.2)", () => {
     expect(pending).toContain("if !running.isEmpty { return true }");
     expect(pending).toContain("objc_getAssociatedObject(tabs, &appearedKey) == nil");
     expect(pending).toContain("tabs.traitCollection.verticalBarEdge != .unspecified");
+  });
+});
+
+describe("work inside a React Native mount transaction", () => {
+  const mount = section(moduleSwift, "enum NemuReactMountTransaction", "\n#if NEMU_SDK_27_1");
+
+  test("runs queued work from the surface presenter's did-mount callback, inside the transaction", () => {
+    expect(mount).toContain('found.perform(NSSelectorFromString("addObserver:"), with: observer)');
+    expect(mount).toContain("@objc(didMountComponentsWithRootTag:)");
+    const didMount = section(mount, "fileprivate static func didMount()", "private static func observe");
+    expect(didMount).toContain("queue = []");
+    expect(didMount).toContain("for work in ready { work.run() }");
+  });
+
+  test("finds the presenter only through checked steps, else runs the work at once", () => {
+    const find = section(mount, "private static func surfacePresenter(in window: UIWindow)", "private final class MountObserver");
+    expect(find).toContain('NSClassFromString("RCTSurfaceHostingView")');
+    expect(find).toContain('class_getInstanceVariable(type(of: surface), "_surfacePresenter")');
+    expect(find).toContain('presenter.responds(to: NSSelectorFromString("addObserver:"))');
+    const next = section(mount, "static func next(", "fileprivate static func didMount()");
+    expect(next).toContain("guard let window, observe(window) else { return work.run() }");
+    // A JS-idle app has no mount to wait for.
+    expect(next).toMatch(/asyncAfter\(deadline: \.now\(\) \+ cap\)[^\n]*work\.run\(\)/);
+    const work = section(mount, "private final class Work", "\n  }\n}");
+    expect(work).toContain("self.body = nil");
+  });
+});
+
+// UIKit forwards `viewWillTransition(to:with:)` to every child of the window's
+// root, and observers mounted with every page used to add and remove a probe
+// there from `didMoveToWindow` / `layoutSubviews`, which can run inside UIKit's
+// walk over those same children.
+describe("root transition probes", () => {
+  const roots = section(moduleSwift, "enum NemuRootTransitions", "\n}\n");
+
+  test("one probe per root, added and removed only on a main-queue turn of its own", () => {
+    expect(roots).toMatch(/private static func scheduleSync\(\) \{[\s\S]*DispatchQueue\.main\.async/);
+    const sync = section(roots, "private static func sync()", "\n  }\n");
+    expect(sync).toContain("!probes.contains(where: { $0.root.value === root })");
+    expect(sync).toContain("root.addChild(probe)");
+    expect(sync).toContain("entry.probe.removeFromParent()");
+    const listen = section(roots, "static func listen(", "fileprivate static func remove");
+    expect(listen).not.toContain("addChild");
+    expect(listen).toContain("scheduleSync()");
+  });
+
+  test("views listen instead of adding their own probes", () => {
+    expect(moduleSwift).not.toContain("NemuLeadingItemsTransitionProbe");
+    expect(moduleSwift).not.toContain("nemuRemoveTransitionProbe");
+    expect(moduleSwift.match(/NemuRootTransitions\.listen\(root: root\)/g)?.length).toBe(2);
+    expect(moduleSwift.match(/\.addChild\(probe\)/g)?.length).toBe(1);
   });
 });
 
