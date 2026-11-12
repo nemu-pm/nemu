@@ -745,6 +745,12 @@ struct NemuFormRowMenuPickerLayout: Layout {
 /// the system presents its bars vertically there. Earlier systems: no-op.
 /// Always in the chain (`automatic` when nothing is asked): a modifier
 /// joining mid-presentation rehosts the content.
+///
+/// Early iOS 27.0 betas pass `#available(iOS 27.0)` but ship no
+/// `presentationPlacement`: a body whose type names it failed to resolve that
+/// type and aborted on every sheet (Sentry NEMU-MOBILE-A, iOS 27.0 24A5380h).
+/// So the call lives behind `AnyView`, out of the body's type, and runs only
+/// when SwiftUI has the symbols.
 struct NemuPresentationPlacementModifier: ViewModifier {
   static let type = "nemuPresentationPlacement"
   let placement: String
@@ -753,13 +759,28 @@ struct NemuPresentationPlacementModifier: ViewModifier {
     placement = params["placement"] as? String ?? "automatic"
   }
 
-  @ViewBuilder
-  func body(content: Content) -> some View {
-    if #available(iOS 27.0, *) {
-      content.presentationPlacement(resolved)
-    } else {
-      content
+  /// Decided once per process; the branch never changes under a presentation.
+  static let available: Bool = {
+    guard #available(iOS 27.0, *) else { return false }
+    let handle = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+    let symbols: [String] = [
+      "$s7SwiftUI21PresentationPlacementVMn",
+      "$s7SwiftUI4ViewPAAE21presentationPlacementyQrAA012PresentationE0VF",
+    ]
+    return symbols.allSatisfy { symbol in dlsym(handle, symbol) != nil }
+  }()
+
+  func body(content: Content) -> AnyView {
+    if Self.available, #available(iOS 27.0, *) {
+      return placed(content)
     }
+    return AnyView(content)
+  }
+
+  @available(iOS 27.0, *)
+  @inline(never)
+  private func placed(_ content: Content) -> AnyView {
+    AnyView(content.presentationPlacement(resolved))
   }
 
   @available(iOS 27.0, *)
