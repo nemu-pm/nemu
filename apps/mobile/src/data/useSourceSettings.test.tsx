@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { Window } from "happy-dom";
 import { MobileDataContext } from "./mobileDataContext";
+import { emitMobileDataChanged } from "./mobileDataEvents";
 import type { LocalSourceSettings, SourcePackageSetting } from "./schema";
 import type { MobileDataStore } from "./storeTypes";
 import { useSourceSettings } from "./useSourceSettings";
@@ -79,5 +80,39 @@ describe("useSourceSettings", () => {
     await act(() => result.current.setSetting("dataSaver", true));
 
     expect(stored().values).toEqual({ login: TOKEN, dataSaver: true });
+  });
+
+  test("the sheet shows the login the source keeps as logged in", async () => {
+    // The login lives in the source's own settings: the sheet shows it, but
+    // sessions and writes get the user's settings only.
+    const { wrapper, stored } = makeStore({ dataSaver: true });
+    let sourceStore: Record<string, unknown> = { login: TOKEN, other: "x" };
+    const readSourceStore = async (key: string) => {
+      expect(key).toBe(SOURCE_KEY);
+      return sourceStore;
+    };
+    const { result } = renderHook(
+      () =>
+        useSourceSettings(SOURCE_KEY, SCHEMA, SOURCE_KEYS, {
+          sourceStoreKey: SOURCE_KEY,
+          readSourceStore,
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.displayData.login).toBe(TOKEN));
+    expect(result.current.displayData.other).toBeUndefined();
+    expect(result.current.data.login).toBeUndefined();
+
+    await act(() => result.current.setSetting("dataSaver", false));
+    expect(stored().values).toEqual({ dataSaver: false });
+    expect(result.current.displayData.login).toBe(TOKEN);
+
+    // Logged out: the source's settings are cleared and readers notified.
+    sourceStore = {};
+    act(() => emitMobileDataChanged("sourceSettings"));
+    await waitFor(() =>
+      expect(result.current.displayData.login).toBeUndefined(),
+    );
   });
 });

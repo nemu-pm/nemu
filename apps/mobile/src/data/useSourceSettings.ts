@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sanitizeMobileErrorDiagnostic } from "@/lib/mobileSourceErrors";
+import { sourceLoginStateKeys } from "@/lib/mobileSourceSettingActions";
 import {
   applyMobileSourceSettingsPatch,
   loadMobileSourceSettingsByKeys,
@@ -7,6 +8,7 @@ import {
   normalizeMobileSourceSettingsKeys,
 } from "@/lib/mobileSourceSettings";
 import { keepReferenceIfUnchanged } from "@/lib/mobileStableData";
+import { readMobileAidokuSandboxSettings } from "@/sources/mobileAidokuSandboxData";
 import { useMobileDataStore } from "./mobileDataContext";
 import { emitMobileDataChanged, useMobileDataRevision } from "./mobileDataEvents";
 import {
@@ -16,6 +18,16 @@ import {
 import type { SourcePackageSetting } from "./schema";
 
 const EMPTY_SOURCE_SETTINGS_KEYS: Array<string | null | undefined> = [];
+const EMPTY_LOGIN_VALUES: Record<string, unknown> = {};
+
+export type UseSourceSettingsOptions = {
+  /**
+   * The runtime source key (`registryId:sourceId`) whose own settings hold its
+   * login. Given, `displayData` shows that login state.
+   */
+  sourceStoreKey?: string | null;
+  readSourceStore?: (sourceKey: string) => Promise<Record<string, unknown>>;
+};
 
 type LoadState<T> = {
   data: T;
@@ -38,7 +50,16 @@ export function useSourceSettings(
   sourceKey: string | null | undefined,
   schema: SourcePackageSetting[],
   sourceKeys: Iterable<string | null | undefined> = EMPTY_SOURCE_SETTINGS_KEYS,
+  {
+    sourceStoreKey = null,
+    readSourceStore = readMobileAidokuSandboxSettings,
+  }: UseSourceSettingsOptions = {},
 ): LoadState<Record<string, unknown>> & {
+  /**
+   * What a settings sheet shows: the user's settings plus the source's own
+   * login state. Sessions and writes take `data`, the user's settings only.
+   */
+  displayData: Record<string, unknown>;
   setSetting: (key: string, value: unknown) => Promise<void>;
   setSettings: (
     patch: Record<string, unknown>,
@@ -56,6 +77,7 @@ export function useSourceSettings(
     mergeSourceSettingValues(schema, null),
   );
   const [data, setData] = useState(initialData);
+  const [loginValues, setLoginValues] = useState(EMPTY_LOGIN_VALUES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const mutationRun = useRef(0);
@@ -80,6 +102,7 @@ export function useSourceSettings(
     [schema, sourceKey, sourceSettingsKeys],
   );
   const loadedSourceSettingsSignature = useRef<string | null>(null);
+  const loginKeys = useMemo(() => sourceLoginStateKeys(schema), [schema]);
 
   const reload = useCallback(async () => {
     const currentSourceKey = sourceKey ?? null;
@@ -95,6 +118,7 @@ export function useSourceSettings(
       userDataRef.current = {};
       savedUserData.current = {};
       setData(defaults);
+      setLoginValues(EMPTY_LOGIN_VALUES);
     }
     // Only a new source (or schema) starts from a loading state. A revision
     // reload for the same source refreshes in the background, so consumers
@@ -167,6 +191,34 @@ export function useSourceSettings(
   useEffect(() => {
     ignoreReloadError(reload);
   }, [reload, revision]);
+
+  // The source's login state, read where the source keeps it. Apart from the
+  // load above: the native read waits behind a running source operation. A
+  // failed read shows logged out rather than failing the sheet.
+  useEffect(() => {
+    let active = true;
+    if (!sourceStoreKey || loginKeys.length === 0) {
+      setLoginValues(EMPTY_LOGIN_VALUES);
+      return;
+    }
+    void readSourceStore(sourceStoreKey)
+      .then((own) => {
+        const values: Record<string, unknown> = {};
+        for (const key of loginKeys) {
+          if (Object.prototype.hasOwnProperty.call(own, key)) values[key] = own[key];
+        }
+        return values;
+      })
+      .catch(() => EMPTY_LOGIN_VALUES)
+      .then((values) => {
+        if (active) {
+          setLoginValues((current) => keepReferenceIfUnchanged(current, values));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [loginKeys, readSourceStore, revision, sourceStoreKey]);
 
   const setSettings = useCallback(
     async (patch: Record<string, unknown>, deleteKeys: string[] = []) => {
@@ -268,8 +320,15 @@ export function useSourceSettings(
     }
   }, [schema, sourceKey, sourceSettingsKeys, store]);
 
+  const displayData = useMemo(
+    () =>
+      Object.keys(loginValues).length > 0 ? { ...data, ...loginValues } : data,
+    [data, loginValues],
+  );
+
   return {
     data,
+    displayData,
     loading: isMobileSourceSettingsLoadPending({
       loading,
       loadedSignature: loadedSourceSettingsSignature.current,

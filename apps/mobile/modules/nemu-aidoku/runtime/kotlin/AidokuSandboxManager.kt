@@ -250,15 +250,26 @@ private class AidokuSandboxSettingsStore(context: Context) {
 
   @Synchronized
   @SuppressLint("ApplySharedPref", "UseKtx")
-  fun commitPatch(sourceKey: String, patchJson: String): String {
+  fun commitPatch(
+    sourceKey: String,
+    patchJson: String,
+    deleteKeys: List<String> = emptyList()
+  ): String {
     require(sourceKey.isNotBlank() && sourceKey.length <= 512) {
       "Invalid Aidoku settings source key."
     }
     require(utf8Size(patchJson) <= SANDBOX_MAX_PERSISTED_SETTINGS_BYTES_PER_SOURCE) {
       "Aidoku settings patch exceeds the safety limit."
     }
+    require(deleteKeys.size <= 128) { "Aidoku settings patch exceeds the key limit." }
     val patch = JSONObject(patchJson)
     val current = JSONObject(load(sourceKey))
+    deleteKeys.forEach { key ->
+      require(key.isNotBlank() && key.length <= 256) {
+        "Aidoku persisted setting key is invalid."
+      }
+      current.remove(key)
+    }
     patch.keys().forEach { key ->
       require(key.isNotBlank() && key.length <= 256) {
         "Aidoku persisted setting key is invalid."
@@ -659,6 +670,32 @@ internal class AidokuSandboxManager(
         }
       }
     }
+  }
+
+  /** The source's own settings, as its operations persisted them (encoded). */
+  fun readPersistedSettings(sourceKey: String): Future<String> = submit {
+    require(sourceKey.isNotBlank() && sourceKey.length <= 512) {
+      "Invalid Aidoku settings source key."
+    }
+    settingsStore.load(sourceKey)
+  }
+
+  /**
+   * Writes into the source's own settings on its behalf (a login's result):
+   * the same store its operations write, so the source reads and replaces that
+   * value itself. Live sessions re-register from disk before their next
+   * operation.
+   */
+  fun commitPersistedSettings(
+    sourceKey: String,
+    patchJson: String,
+    deleteKeys: List<String>
+  ): Future<String> = submit {
+    settingsStore.commitPatch(sourceKey, patchJson, deleteKeys)
+    sessions.values
+      .filter { it.sourceKey == sourceKey }
+      .forEach { it.registeredGeneration = -1 }
+    JSONObject().put("status", "committed").toString()
   }
 
   fun clearPersistedSettings(key: String, matchPrefix: Boolean): Future<String> = submit {

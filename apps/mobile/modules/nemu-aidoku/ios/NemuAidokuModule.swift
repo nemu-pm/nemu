@@ -1686,6 +1686,24 @@ public class NemuAidokuModule: Module {
       }
     }
 
+    AsyncFunction("readAidokuSandboxSettings") {
+        (sourceKey: String, promise: Promise) in
+      self.iosSandboxManager.readPersistedSettings(sourceKey: sourceKey) { result in
+        Self.settleSandboxPromise(result, promise: promise)
+      }
+    }
+
+    AsyncFunction("commitAidokuSandboxSettings") {
+        (sourceKey: String, patchJson: String, deleteKeys: [String], promise: Promise) in
+      self.iosSandboxManager.commitPersistedSettings(
+        sourceKey: sourceKey,
+        patchJson: patchJson,
+        deleteKeys: deleteKeys
+      ) { result in
+        Self.settleSandboxPromise(result, promise: promise)
+      }
+    }
+
     AsyncFunction("clearAidokuSandboxSettings") {
         (key: String, matchPrefix: Bool, promise: Promise) in
       self.iosSandboxManager.clearPersistedSettings(

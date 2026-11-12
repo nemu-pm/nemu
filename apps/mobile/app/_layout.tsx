@@ -18,6 +18,7 @@ import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-c
 import { FloatingTabBar } from "@/components/FloatingTabBar";
 import { MobileErrorBoundaryScreen } from "@/components/MobileErrorBoundaryScreen";
 import { MobileDownloadsBridge } from "@/components/MobileDownloadsBridge";
+import { MobileSourceLoginMigrationBridge } from "@/components/MobileSourceLoginMigrationBridge";
 import { MobileFeedbackSettingsBridge } from "@/components/MobileFeedbackSettingsBridge";
 import { MobileLocalNetworkAllowanceBridge } from "@/components/MobileLocalNetworkAllowanceBridge";
 import { MobileJapaneseLearningQaDemoLauncher } from "@/components/MobileJapaneseLearningQaDemoLauncher";
@@ -288,6 +289,7 @@ function RootLayout() {
               <MobileFeedbackSettingsBridge />
               <MobileLocalNetworkAllowanceBridge />
               <MobileDownloadsBridge />
+              <MobileSourceLoginMigrationBridge />
               <MobileBackgroundSyncRegistrar />
               <NemuThemeProvider>
                 <MobileWindowLayoutProvider>
