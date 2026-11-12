@@ -437,6 +437,7 @@
     "oauthRelayDisclosure": "此次 PKCE 登录会通过 nemu 的安全强化中继，将授权码和一次性校验值发送给提供商。当前本地 Agent 尚无法强制执行这些 OAuth 安全措施，因此不会用于此流程。",
     "logoutConfirm": "要从此来源登出吗？",
     "notificationFailed": "应用来源设置操作失败。",
+    "loadFailed": "已保存的设置未能加载。",
     "moveUp": "上移",
     "moveDown": "下移"
   },

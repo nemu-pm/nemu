@@ -437,6 +437,7 @@
     "oauthRelayDisclosure": "For this PKCE login, nemu sends the authorization code and one-time verifier to the provider through nemu's security-hardened relay. The current local Agent is not used because it cannot yet enforce these OAuth safeguards.",
     "logoutConfirm": "Log out from this source?",
     "notificationFailed": "Failed to apply the source setting action.",
+    "loadFailed": "Saved settings didn't load.",
     "moveUp": "Move up",
     "moveDown": "Move down"
   },

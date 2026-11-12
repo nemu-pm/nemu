@@ -136,6 +136,8 @@ export function SourceSettings({
   const setSetting = store((s) => s.setSetting);
   const deleteSetting = store((s) => s.deleteSetting);
   const resetSettings = store((s) => s.resetSettings);
+  const settingsLoadFailed = store((s) => s.phase === "failed");
+  const retryLoadingSettings = store((s) => s.initialize);
 
   const values = useMemo(() => {
     const defaults = schema ? extractDefaults(schema) : {};
@@ -900,7 +902,9 @@ export function SourceSettings({
     [renderCustomSetting, resolvedPageStack, updateSetting, values],
   );
 
-  const isEmpty = !schema || schema.length === 0;
+  // A failed persisted read shows its notice even when no schema is cached,
+  // instead of the empty-state message.
+  const isEmpty = (!schema || schema.length === 0) && !settingsLoadFailed;
 
   return (
     <>
@@ -930,6 +934,19 @@ export function SourceSettings({
           </Button>
         }
       >
+        {settingsLoadFailed && (
+          <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
+            <span>{t("sourceSettings.loadFailed")}</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-8 shrink-0"
+              onClick={() => void retryLoadingSettings()}
+            >
+              {t("common.retry")}
+            </Button>
+          </div>
+        )}
         <SettingsRenderer
           schema={schema ?? []}
           values={values}
