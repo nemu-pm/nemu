@@ -65,7 +65,7 @@ import {
   findBestSecondaryMatch,
   requestAlignmentFromSamples,
 } from "@/lib/mobileDualReaderRuntime";
-import type { DualReadDebugSnapshot } from "@/lib/mobileDualReaderDebugStore";
+import type { DualReadDebugSnapshot } from "@nemu/core/dual-reader";
 import type { AlignThreadHandle } from "@/lib/mobileDualReaderAlignThread";
 import { createMobileDualReaderAlignThread } from "@/lib/mobileDualReaderAlignThread";
 import {
