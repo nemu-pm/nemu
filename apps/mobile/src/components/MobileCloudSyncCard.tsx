@@ -123,8 +123,7 @@ function MobileCloudSyncConfiguredCard({
   const [retryingSync, setRetryingSync] = useState(false);
   const retryingSyncRef = useRef(false);
   // Re-arming the Convex token fetch is fire-and-forget (it bumps an epoch the
-  // provider watches), so the button gets a bounded busy window of its own
-  // rather than borrowing the unrelated snapshot-retry state.
+  // provider watches), so the button gets a bounded busy window of its own.
   const [transportRetryPending, setTransportRetryPending] = useState(false);
   const [recoverySheetOpen, setRecoverySheetOpen] = useState(false);
   const [recoverySheetAccountId, setRecoverySheetAccountId] = useState<
