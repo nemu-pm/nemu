@@ -11,18 +11,21 @@ import { parseSourceKey } from "@/data/keys";
 import { useSourceSettingsStoreApi, useStores } from "@/data/context";
 import { SettingsDialogWithPages } from "@/components/ui/settings-dialog";
 import {
+  clearSourceOAuthPendingRequest,
   formatSourceSettingsError,
   hasRequiredSourceOAuthProxyPolicy,
   navigateSourceLoginPopup,
   normalizeSourceLoginHttpsUrl,
   openSourceLoginPopup,
-  parseSourceOAuthPendingRequest,
+  prepareSourceOAuthPendingRequest,
+  readSourceOAuthPendingRequest,
   resolveSourceOAuthLogin,
   resolveSafeSourceExternalUrl,
-  serializeSourceOAuthPendingRequest,
   SOURCE_OAUTH_CALLBACK_MAX_BYTES,
   submitSourceBasicLogin,
   submitSourceWebLogin,
+  type SourceLoginPhase,
+  type SourceLoginSettingWrites,
 } from "@/components/source-settings-auth";
 import { resolveSettingsPagePath } from "@/components/source-settings-navigation";
 import {
@@ -55,14 +58,9 @@ import { hasAuthenticationHandlers } from "@/lib/sources/types";
 import { oauthProxyV2Url, SERVICE_URL } from "@/config";
 import { safeErrorCategory } from "@/lib/error-diagnostic";
 import {
-  LOGIN_CODE_VERIFIER_SUFFIX,
-  LOGIN_OAUTH_REQUEST_SUFFIX,
-  LOGIN_OAUTH_STATE_SUFFIX,
   detectCompressionFormats,
   looksLikeTokenExchangeText,
   resolveLoginActionUrl,
-  withOAuthState,
-  withPkce,
   type SourceOauthCompressionFormat,
 } from "@nemu/core";
 
@@ -86,11 +84,13 @@ interface SourceSettingsProps {
   reloadSource?: () => Promise<void>;
 }
 
+// One phase per login sheet (`SourceLoginPhase`); a basic login never opens
+// a popup, so it only ever idles or submits.
 interface BasicLoginState {
   setting: LoginSetting;
   username: string;
   password: string;
-  submitting: boolean;
+  phase: SourceLoginPhase;
   error: string | null;
 }
 
@@ -98,16 +98,14 @@ interface WebLoginState {
   setting: LoginSetting;
   cookiesText: string;
   localStorageText: string;
-  opening: boolean;
-  submitting: boolean;
+  phase: SourceLoginPhase;
   error: string | null;
 }
 
 interface OAuthLoginState {
   setting: LoginSetting;
   callbackValue: string;
-  opening: boolean;
-  submitting: boolean;
+  phase: SourceLoginPhase;
   error: string | null;
 }
 
@@ -353,21 +351,29 @@ export function SourceSettings({
     [t],
   );
 
-  /**
-   * Drop the single-use PKCE verifier and OAuth state for a login setting.
-   * They are only meaningful between opening the authorization page and the
-   * token exchange, and both are persisted, so they must not linger after the
-   * flow ends (success or logout).
-   */
+  // The OAuth attempt's writes, scoped to this source (see source-settings-auth).
+  const loginWrites = useMemo<SourceLoginSettingWrites>(
+    () => ({
+      setSetting: (key, value) => setSetting(sourceKey, key, value),
+      deleteSetting: (key) => deleteSetting(sourceKey, key),
+    }),
+    [deleteSetting, setSetting, sourceKey],
+  );
+
   const clearPendingOAuthRequest = useCallback(
-    (setting: LoginSetting) => {
-      // The atomic envelope is the authorization-attempt commit marker. Retire
-      // it first so a crash during cleanup always fails closed.
-      deleteSetting(sourceKey, `${setting.key}${LOGIN_OAUTH_REQUEST_SUFFIX}`);
-      deleteSetting(sourceKey, `${setting.key}${LOGIN_CODE_VERIFIER_SUFFIX}`);
-      deleteSetting(sourceKey, `${setting.key}${LOGIN_OAUTH_STATE_SUFFIX}`);
-    },
-    [deleteSetting, sourceKey],
+    (setting: LoginSetting) =>
+      clearSourceOAuthPendingRequest(setting.key, loginWrites),
+    [loginWrites],
+  );
+
+  // Pending is the persisted envelope, so a reload mid-login lands here too.
+  const oauthLoginSettingKey = oauthLogin?.setting.key ?? null;
+  const oauthPendingRequest = useMemo(
+    () =>
+      oauthLoginSettingKey === null
+        ? null
+        : readSourceOAuthPendingRequest(userValues, oauthLoginSettingKey),
+    [oauthLoginSettingKey, userValues],
   );
 
   const handleLogout = useCallback(
@@ -419,7 +425,7 @@ export function SourceSettings({
         password: String(
           values[`${setting.key}${LOGIN_PASSWORD_SUFFIX}`] ?? "",
         ),
-        submitting: false,
+        phase: "idle",
         error: null,
       });
     },
@@ -432,8 +438,7 @@ export function SourceSettings({
         setting,
         cookiesText: serializeStoredCookies(values, setting.key),
         localStorageText: serializeStoredLocalStorage(values, setting),
-        opening: false,
-        submitting: false,
+        phase: "idle",
         error: null,
       });
     },
@@ -444,8 +449,7 @@ export function SourceSettings({
     setOAuthLogin({
       setting,
       callbackValue: "",
-      opening: false,
-      submitting: false,
+      phase: "idle",
       error: null,
     });
   }, []);
@@ -488,7 +492,7 @@ export function SourceSettings({
     }
 
     setBasicLogin((prev) =>
-      prev ? { ...prev, submitting: true, error: null } : prev,
+      prev ? { ...prev, phase: "submitting", error: null } : prev,
     );
 
     try {
@@ -526,7 +530,7 @@ export function SourceSettings({
           : prev,
       );
     } finally {
-      setBasicLogin((prev) => (prev ? { ...prev, submitting: false } : prev));
+      setBasicLogin((prev) => (prev ? { ...prev, phase: "idle" } : prev));
     }
   }, [
     basicLogin,
@@ -541,7 +545,7 @@ export function SourceSettings({
     if (!webLogin) return;
 
     setWebLogin((prev) =>
-      prev ? { ...prev, submitting: true, error: null } : prev,
+      prev ? { ...prev, phase: "submitting", error: null } : prev,
     );
 
     try {
@@ -604,7 +608,7 @@ export function SourceSettings({
           : prev,
       );
     } finally {
-      setWebLogin((prev) => (prev ? { ...prev, submitting: false } : prev));
+      setWebLogin((prev) => (prev ? { ...prev, phase: "idle" } : prev));
     }
   }, [
     deleteSetting,
@@ -637,69 +641,31 @@ export function SourceSettings({
 
       loginOpeningRef.current = true;
       const isOAuth = (setting.method ?? "basic") === "oauth";
-      const setOpening = (opening: boolean) => {
+      const setPhase = (phase: SourceLoginPhase) => {
         const update = <T extends WebLoginState | OAuthLoginState>(
           previous: T | null,
         ): T | null =>
           previous?.setting.key === setting.key
-            ? { ...previous, opening, error: null }
+            ? { ...previous, phase, error: null }
             : previous;
         if (isOAuth) setOAuthLogin(update);
         else setWebLogin(update);
       };
-      setOpening(true);
+      setPhase("opening");
 
       try {
         let nextUrl = nextLoginUrl;
         if (isOAuth) {
-          // Reopening starts a distinct attempt. Remove the prior commit marker
-          // before async work so an old callback cannot race the new flow.
-          clearPendingOAuthRequest(setting);
-
-          let state: string;
-          let codeVerifier: string | null;
-          if (setting.pkce) {
-            const prepared = await withPkce(nextLoginUrl);
-            nextUrl = prepared.url;
-            state = prepared.state;
-            codeVerifier = prepared.codeVerifier;
-          } else {
-            const prepared = withOAuthState(nextLoginUrl);
-            nextUrl = prepared.url;
-            state = prepared.state;
-            codeVerifier = null;
-          }
-
-          // Keep the documented compatibility keys for source runtimes, then
-          // write one atomic envelope last as the only UI-consumed commit
-          // marker. A partial persistence therefore cannot mix two attempts.
-          if (codeVerifier) {
-            setSetting(
-              sourceKey,
-              `${setting.key}${LOGIN_CODE_VERIFIER_SUFFIX}`,
-              codeVerifier,
-            );
-          } else {
-            deleteSetting(
-              sourceKey,
-              `${setting.key}${LOGIN_CODE_VERIFIER_SUFFIX}`,
-            );
-          }
-          setSetting(
-            sourceKey,
-            `${setting.key}${LOGIN_OAUTH_STATE_SUFFIX}`,
-            state,
-          );
-          setSetting(
-            sourceKey,
-            `${setting.key}${LOGIN_OAUTH_REQUEST_SUFFIX}`,
-            serializeSourceOAuthPendingRequest({
-              version: 1,
+          // Retires the prior attempt, binds state (and PKCE), persists the
+          // envelope last; the write order is tested in source-settings-auth.
+          nextUrl = (
+            await prepareSourceOAuthPendingRequest({
+              settingKey: setting.key,
+              pkce: setting.pkce === true,
               authUrl: nextLoginUrl,
-              state,
-              codeVerifier,
-            }),
-          );
+              writes: loginWrites,
+            })
+          ).url;
         }
 
         if (!navigateSourceLoginPopup(popup, nextUrl)) {
@@ -712,10 +678,10 @@ export function SourceSettings({
         throw error;
       } finally {
         loginOpeningRef.current = false;
-        setOpening(false);
+        setPhase("idle");
       }
     },
-    [clearPendingOAuthRequest, deleteSetting, setSetting, sourceKey, t, values],
+    [clearPendingOAuthRequest, loginWrites, t, values],
   );
 
   const submitOAuthLogin = useCallback(async () => {
@@ -730,18 +696,16 @@ export function SourceSettings({
     }
 
     setOAuthLogin((prev) =>
-      prev ? { ...prev, submitting: true, error: null } : prev,
+      prev ? { ...prev, phase: "submitting", error: null } : prev,
     );
 
     try {
-      const liveSettings = store.getState().values.get(sourceKey) ?? {};
       const result = await resolveSourceOAuthLogin({
         submittedValue,
         setting: oauthLogin.setting,
-        pendingRequest: parseSourceOAuthPendingRequest(
-          liveSettings[
-            `${oauthLogin.setting.key}${LOGIN_OAUTH_REQUEST_SUFFIX}`
-          ],
+        pendingRequest: readSourceOAuthPendingRequest(
+          store.getState().values.get(sourceKey),
+          oauthLogin.setting.key,
         ),
         messages: {
           invalidLoginUrl: t("sourceSettings.invalidLoginUrl"),
@@ -812,7 +776,7 @@ export function SourceSettings({
           : prev,
       );
     } finally {
-      setOAuthLogin((prev) => (prev ? { ...prev, submitting: false } : prev));
+      setOAuthLogin((prev) => (prev ? { ...prev, phase: "idle" } : prev));
     }
   }, [
     clearPendingOAuthRequest,
@@ -1017,9 +981,9 @@ export function SourceSettings({
             </Button>
             <Button
               onClick={() => void submitBasicLogin()}
-              disabled={basicLogin?.submitting}
+              disabled={basicLogin?.phase === "submitting"}
             >
-              {basicLogin?.submitting ? (
+              {basicLogin?.phase === "submitting" ? (
                 <Spinner className="size-4" />
               ) : (
                 t("sourceSettings.login")
@@ -1046,7 +1010,7 @@ export function SourceSettings({
           <div className="space-y-4">
             <Button
               variant="outline"
-              disabled={webLogin?.opening}
+              disabled={webLogin?.phase === "opening"}
               onClick={() =>
                 webLogin &&
                 void openLoginUrl(webLogin.setting).catch((error) => {
@@ -1064,7 +1028,7 @@ export function SourceSettings({
                 })
               }
             >
-              {webLogin?.opening ? (
+              {webLogin?.phase === "opening" ? (
                 <Spinner className="size-4" />
               ) : (
                 t("sourceSettings.openLoginPage")
@@ -1120,9 +1084,9 @@ export function SourceSettings({
             </Button>
             <Button
               onClick={() => void submitWebLogin()}
-              disabled={webLogin?.submitting || webLogin?.opening}
+              disabled={!!webLogin && webLogin.phase !== "idle"}
             >
-              {webLogin?.submitting ? (
+              {webLogin?.phase === "submitting" ? (
                 <Spinner className="size-4" />
               ) : (
                 t("sourceSettings.saveSession")
@@ -1149,7 +1113,7 @@ export function SourceSettings({
           <div className="space-y-4">
             <Button
               variant="outline"
-              disabled={oauthLogin?.opening}
+              disabled={oauthLogin?.phase === "opening"}
               onClick={() =>
                 oauthLogin &&
                 void openLoginUrl(oauthLogin.setting).catch((error) => {
@@ -1167,7 +1131,7 @@ export function SourceSettings({
                 })
               }
             >
-              {oauthLogin?.opening ? (
+              {oauthLogin?.phase === "opening" ? (
                 <Spinner className="size-4" />
               ) : (
                 t("sourceSettings.openLoginPage")
@@ -1177,6 +1141,12 @@ export function SourceSettings({
             {oauthLogin?.setting.pkce && (
               <p className="text-xs text-muted-foreground">
                 {t("sourceSettings.oauthRelayDisclosure")}
+              </p>
+            )}
+
+            {oauthPendingRequest && oauthLogin?.phase !== "opening" && (
+              <p className="text-xs text-muted-foreground">
+                {t("sourceSettings.callbackPending")}
               </p>
             )}
 
@@ -1211,9 +1181,9 @@ export function SourceSettings({
             </Button>
             <Button
               onClick={() => void submitOAuthLogin()}
-              disabled={oauthLogin?.submitting || oauthLogin?.opening}
+              disabled={!!oauthLogin && oauthLogin.phase !== "idle"}
             >
-              {oauthLogin?.submitting ? (
+              {oauthLogin?.phase === "submitting" ? (
                 <Spinner className="size-4" />
               ) : (
                 t("sourceSettings.saveSession")
