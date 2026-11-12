@@ -34,7 +34,6 @@ import {
   getMobileDataProfileSnapshot,
   loadMobileDataProfile,
   makeMobileProfileId,
-  resolveMobileDataProfileSelection,
   retainMobileDataProfile,
   subscribeMobileDataProfile,
 } from "./mobileDataProfile";
@@ -54,9 +53,8 @@ import { sanitizeMobileErrorDiagnostic } from "@/lib/mobileSourceErrors";
 import {
   clearMobileSecureStorageUnavailable,
   markMobileSecureStorageUnavailable,
-  mobileSecureStorageFailure,
-  resolveMobileLocalOnlySelection,
 } from "./mobileSecureStorageFallback";
+import { resolveMobileDataRenderState } from "./mobileDataRenderState";
 import { mobileDatabaseFileExists } from "./mobileDatabaseFiles";
 import { MOBILE_ANONYMOUS_DATABASE_NAME } from "./nativeDatabase";
 import {
@@ -475,36 +473,31 @@ function ProfiledMobileDataProvider({ children }: { children: ReactNode }) {
     };
   }, [pendingCleanupProfileId, sessionProfileId, storageAttempt]);
 
-  // Secure storage unavailable: run local-only (no account, no sync) rather
-  // than failing the whole app; Settings says why.
-  const storageFailure = mobileSecureStorageFailure({
-    loadError: profileLoadError,
-    persistError: profilePersistenceError?.error ?? null,
-    persistErrorCurrent:
-      profilePersistenceError?.profileId === sessionProfileId &&
-      profileRequestProfileId === sessionProfileId,
-    pendingCleanup: pendingCleanupProfileId != null,
-  });
-  const storageFailureError = storageFailure === "profile-load"
-    ? profileLoadError
-    : profilePersistenceError?.error ?? null;
-  storageFailedRef.current = storageFailure !== null;
-  useEffect(() => {
-    if (storageFailure) markMobileSecureStorageUnavailable(storageFailureError);
-    else if (profileState.loaded) clearMobileSecureStorageUnavailable();
-  }, [profileState.loaded, storageFailure, storageFailureError]);
-
-  const selection = resolveMobileDataProfileSelection(
-    profileState,
+  // Local-only when secure storage is out of reach (no account, no sync)
+  // rather than failing the whole app; Settings says why. The states and
+  // their order are in mobileDataRenderState.ts.
+  const renderState = resolveMobileDataRenderState({
+    state: profileState,
     sessionProfileId,
-  );
-  const selectedProfileId = selection?.profileId;
-  const hasSelection = selection != null;
+    loadError: profileLoadError,
+    persistError: profilePersistenceError,
+    requestProfileId: profileRequestProfileId,
+    anonymousDatabaseExists: () =>
+      mobileDatabaseFileExists(MOBILE_ANONYMOUS_DATABASE_NAME),
+  });
+  const storageFailureError =
+    renderState.kind === "local-only" ? renderState.error : null;
+  storageFailedRef.current = renderState.kind === "local-only";
+  useEffect(() => {
+    if (storageFailureError) markMobileSecureStorageUnavailable(storageFailureError);
+    else if (profileState.loaded) clearMobileSecureStorageUnavailable();
+  }, [profileState.loaded, storageFailureError]);
 
+  const selectedProfileId =
+    renderState.kind === "ready" ? renderState.profileId : undefined;
   useEffect(() => {
     if (
-      !profileState.loaded ||
-      !hasSelection ||
+      selectedProfileId === undefined ||
       lastMarkedProfileRef.current === selectedProfileId
     ) {
       return;
@@ -513,44 +506,39 @@ function ProfiledMobileDataProvider({ children }: { children: ReactNode }) {
     markMobilePerformance(MOBILE_PERFORMANCE_MARKS.bootProfileReady, {
       profile: selectedProfileId ? "authenticated" : "anonymous",
     });
-  }, [hasSelection, profileState.loaded, selectedProfileId]);
+  }, [selectedProfileId]);
 
-  if (storageFailure) {
-    const localOnly = resolveMobileLocalOnlySelection({
-      failure: storageFailure,
-      state: profileState,
-      anonymousDatabaseExists: mobileDatabaseFileExists(MOBILE_ANONYMOUS_DATABASE_NAME),
-    });
-    return (
-      <MobileSourceProfileBoundary profileId={null}>
-        <MobileSQLiteDataProvider
-          authSettled={true}
-          authenticatedProfileId={null}
-          databaseName={localOnly.databaseName}
-          profileId={null}
-        >
-          {children}
-        </MobileSQLiteDataProvider>
-      </MobileSourceProfileBoundary>
-    );
+  switch (renderState.kind) {
+    case "local-only":
+      return (
+        <MobileSourceProfileBoundary profileId={null}>
+          <MobileSQLiteDataProvider
+            authSettled={true}
+            authenticatedProfileId={null}
+            databaseName={renderState.databaseName}
+            profileId={null}
+          >
+            {children}
+          </MobileSQLiteDataProvider>
+        </MobileSourceProfileBoundary>
+      );
+    case "not-loaded":
+    case "no-selection":
+      return null;
+    case "ready":
+      return (
+        <MobileSourceProfileBoundary profileId={renderState.profileId}>
+          <MobileSQLiteDataProvider
+            authSettled={!sessionPending}
+            authenticatedProfileId={sessionProfileId}
+            databaseName={renderState.databaseName}
+            profileId={renderState.profileId}
+          >
+            {children}
+          </MobileSQLiteDataProvider>
+        </MobileSourceProfileBoundary>
+      );
   }
-  if (!profileState.loaded) return null;
-  // This opens durable local state without waiting for a network session, but
-  // still returns null when auth resolves to an account that has not yet been
-  // durably retained.
-  if (!selection) return null;
-  return (
-    <MobileSourceProfileBoundary profileId={selection.profileId}>
-      <MobileSQLiteDataProvider
-        authSettled={!sessionPending}
-        authenticatedProfileId={sessionProfileId}
-        databaseName={selection.databaseName}
-        profileId={selection.profileId}
-      >
-        {children}
-      </MobileSQLiteDataProvider>
-    </MobileSourceProfileBoundary>
-  );
 }
 
 export function MobileDataProvider({ children }: { children: ReactNode }) {
