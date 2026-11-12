@@ -131,18 +131,6 @@ export function canSelectMobileSourceSettingOption({
   return !selected && !disabled;
 }
 
-export function canRunMobileSourceTextSettingBlurFeedback({
-  initialValue,
-  currentValue,
-  disabled,
-}: {
-  initialValue: string | null;
-  currentValue: string;
-  disabled: boolean;
-}): boolean {
-  return !disabled && initialValue !== null && initialValue !== currentValue;
-}
-
 /**
  * A text setting is edited as a local draft and written once, when editing
  * ends. Writing on every keystroke put the settings sheet into its busy state,

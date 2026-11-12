@@ -4,7 +4,6 @@ import {
   applyMobileSourceSettingsPatch,
   snapSourceSettingSliderValue,
   canRetryMobileSourceSettingsLoadError,
-  canRunMobileSourceTextSettingBlurFeedback,
   resolveMobileSourceTextSettingCommit,
   canStartMobileSourceSettingsAction,
   countRenderableSourceSettings,
@@ -252,37 +251,6 @@ describe("mobile source settings helpers", () => {
     ).toBe(false);
     expect(
       canSelectMobileSourceSettingOption({ selected: false, disabled: true }),
-    ).toBe(false);
-  });
-
-  test("gates text setting blur feedback to real edits", () => {
-    expect(
-      canRunMobileSourceTextSettingBlurFeedback({
-        initialValue: "old",
-        currentValue: "new",
-        disabled: false,
-      }),
-    ).toBe(true);
-    expect(
-      canRunMobileSourceTextSettingBlurFeedback({
-        initialValue: "old",
-        currentValue: "old",
-        disabled: false,
-      }),
-    ).toBe(false);
-    expect(
-      canRunMobileSourceTextSettingBlurFeedback({
-        initialValue: null,
-        currentValue: "new",
-        disabled: false,
-      }),
-    ).toBe(false);
-    expect(
-      canRunMobileSourceTextSettingBlurFeedback({
-        initialValue: "old",
-        currentValue: "new",
-        disabled: true,
-      }),
     ).toBe(false);
   });
 

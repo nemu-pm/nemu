@@ -28,16 +28,6 @@ export const MOBILE_WELCOME_STACK_BODY_BREAKPOINT = 600;
  */
 export const MOBILE_WELCOME_IOS_SHEET_TOP_PADDING = 18;
 
-export function shouldScrollMobileWelcomeContent({
-  platform,
-  step,
-}: {
-  platform: "android" | "ios" | "web";
-  step: MobileWelcomeStep;
-}): boolean {
-  return platform !== "web" || step === "sources";
-}
-
 export function shouldStackMobileWelcomeActions(
   width: number,
   sheetBodyWidth: number | null = null,

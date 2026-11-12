@@ -8,7 +8,6 @@ import {
   createMobileDualReaderRenderer,
   createPureRgbaRenderer,
   fitMobileDualReaderMergeLayout,
-  scaleRgbaToHeight,
   type MobileDualReaderRenderer,
 } from "./mobileDualReaderSkiaAdapter";
 
@@ -112,21 +111,6 @@ describe("mobileDualReaderSkiaAdapter — pure compositing math", () => {
     // pixel at cropped (0,0) == source (3,2) → R=3,G=2.
     expect(pixel(cropped, 0, 0)).toEqual([3, 2, 0, 255]);
     expect(pixel(cropped, 3, 1)).toEqual([6, 3, 0, 255]);
-  });
-
-  test("scaleRgbaToHeight returns the image unchanged when already at target height", () => {
-    const image = gradientRgba(5, 4);
-    expect(scaleRgbaToHeight(image, 4)).toBe(image);
-  });
-
-  test("scaleRgbaToHeight upscales height and width proportionally", () => {
-    const image = gradientRgba(2, 2);
-    const scaled = scaleRgbaToHeight(image, 4);
-    expect(scaled.height).toBe(4);
-    // width scales 2→4 (scale 2, round(2*2)=4).
-    expect(scaled.width).toBe(4);
-    // Top-left source pixel (0,0) maps to scaled (0,0).
-    expect(pixel(scaled, 0, 0)).toEqual([0, 0, 0, 255]);
   });
 
   test("concatRgbaHorizontal places left then right", () => {

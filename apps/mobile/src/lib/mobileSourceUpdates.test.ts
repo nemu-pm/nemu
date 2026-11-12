@@ -3,7 +3,6 @@ import type { InstalledSource } from "@/data/schema";
 import type { MobileRegistrySource } from "@/sources/aidokuRegistry";
 import {
   findMobileSourceUpdates,
-  getInstalledSourceUpdateKey,
 } from "./mobileSourceUpdates";
 
 function installed(
@@ -34,26 +33,6 @@ function available(
 }
 
 describe("mobile source update helpers", () => {
-  test("normalizes installed source keys before comparing registry updates", () => {
-    expect(
-      getInstalledSourceUpdateKey(
-        installed("en.legacy", 1, {
-          registryId: "aidoku-community",
-          sourceId: "en.legacy",
-        }),
-      ),
-    ).toBe("aidoku-community:en.legacy");
-  });
-
-  test("uses the registry id from the installed key when manifest source ids differ", () => {
-    expect(
-      getInstalledSourceUpdateKey(
-        installed("aidoku-community:registry-id", 1, {
-          sourceId: "manifest.id",
-        }),
-      ),
-    ).toBe("aidoku-community:registry-id");
-  });
 
   test("finds registry sources newer than installed versions", () => {
     const updates = findMobileSourceUpdates(

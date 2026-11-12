@@ -89,12 +89,3 @@ export function canRetryMobileReaderPluginSettingsLoadError({
   return hasError && !loading && !busy;
 }
 
-export function canSelectMobileReaderSettingsOption({
-  selected,
-  disabled,
-}: {
-  selected: boolean;
-  disabled: boolean;
-}): boolean {
-  return !selected && !disabled;
-}

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   clampReaderPageIndex,
-  formatReaderPageActionAccessibilityLabel,
   formatReaderPageValue,
   formatReaderSpreadValue,
   readerDisplayIndexForRoutePage,
@@ -611,33 +610,4 @@ describe("mobile reader progress helpers", () => {
     expect(formatReaderSpreadValue(99, 3, strings)).toBe("Spread 3 of 3");
   });
 
-  test("formats reader page action labels with target page context", () => {
-    expect(
-      formatReaderPageActionAccessibilityLabel(
-        strings.reader.nextPage,
-        2,
-        5,
-        "ltr",
-        strings,
-      ),
-    ).toBe("Next page, Page 3 of 5");
-    expect(
-      formatReaderPageActionAccessibilityLabel(
-        strings.reader.previousPage,
-        2,
-        5,
-        "rtl",
-        strings,
-      ),
-    ).toBe("Previous page, Page 3 of 5");
-    expect(
-      formatReaderPageActionAccessibilityLabel(
-        strings.reader.nextSpread,
-        99,
-        5,
-        "ltr",
-        strings,
-      ),
-    ).toBe("Next spread, Page 5 of 5");
-  });
 });

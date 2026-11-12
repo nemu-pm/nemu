@@ -121,12 +121,3 @@ export function resolveMobileMangaDetailExitAction({
   return canDismiss ? "back" : "replace-library";
 }
 
-export function canSelectMobileMangaDetailSourceTab({
-  selected,
-  disabled,
-}: {
-  selected: boolean;
-  disabled: boolean;
-}): boolean {
-  return !selected && !disabled;
-}
