@@ -161,8 +161,18 @@ export function MobileDownloadsBridge() {
       .catch(() => undefined);
     const subscription = addNetworkStateListener((state) => mobileDownloads.setNetwork(networkFor(state)));
     const appState = AppState.addEventListener("change", (next) => {
-      if (next !== "active") void mobileDownloads.flush();
-      else mobileDownloads.wake();
+      if (next !== "active") {
+        void mobileDownloads.flush();
+        return;
+      }
+      mobileDownloads.wake();
+      // A change while the app was in the background may never have arrived
+      // (Android freezes cached apps), e.g. Wi-Fi back for a Wi-Fi-only queue.
+      void getNetworkStateAsync()
+        .then((state) => {
+          if (mounted) mobileDownloads.setNetwork(networkFor(state));
+        })
+        .catch(() => undefined);
     });
     return () => {
       mounted = false;
