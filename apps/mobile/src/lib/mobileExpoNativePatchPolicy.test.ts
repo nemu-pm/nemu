@@ -70,6 +70,35 @@ describe("mobile Expo native patch policy", () => {
       .toBe("patches/react-native-reanimated@4.7.1.patch");
   });
 
+  test("applies a one-frame Android entering animation after the view mounts", () => {
+    // Android mounts a view with an `entering` config at opacity 0 and starts
+    // the animation from the UI thread before React Native's mount items create
+    // the view. The proxy skipped frames for unmounted tags and dropped them, so
+    // a duration-0 entering (the app's closed-window pose and grid-glide
+    // animations) left the view invisible: Browse's source list and the
+    // Library's empty state were blank.
+    const proxy = readFileSync(path.join(repositoryRoot,
+      "node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp"), "utf8");
+    const ongoing = proxy.slice(proxy.indexOf("void LayoutAnimationsProxy::addOngoingAnimations("),
+      proxy.indexOf("void LayoutAnimationsProxy::endAnimationsRecursively("));
+    expect(ongoing).toContain("unmountedTags.insert(tag);");
+    expect(ongoing).toMatch(/#ifdef ANDROID\s*std::erase_if\(updateMap_, [^\n]*!unmountedTags\.contains\(entry\.first\)/);
+    const common = readFileSync(path.join(repositoryRoot,
+      "node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp"), "utf8");
+    const cleanup = common.slice(common.indexOf("void LayoutAnimationsProxyCommon::cleanupCompletedAnimations("),
+      common.indexOf("ShadowView LayoutAnimationsProxyCommon::cloneViewWithOpacity("));
+    // A completed animation whose last frame is still queued waits for a
+    // UI-thread pull instead of being torn down with the frame.
+    expect(cleanup).toMatch(
+      /if \(!completedAnimation\.shouldRemove && updateMap_\.contains\(tag\)\) \{\s*requestLayoutAnimationFlush_\(surfaceId_\);\s*\+\+it;\s*continue;/,
+    );
+    expect(cleanup.indexOf("updateMap_.contains(tag)")).toBeLessThan(cleanup.indexOf("updateMap_.erase(tag)"));
+    const patch = readFileSync(
+      path.join(repositoryRoot, "patches/react-native-reanimated@4.7.1.patch"), "utf8");
+    expect(patch).toContain("+      unmountedTags.insert(tag);");
+    expect(patch).toContain("diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp");
+  });
+
   test("bounds the direct Android RNHost child to Material's sheet width", () => {
     const bottomSheet = readFileSync(path.join(repositoryRoot,
       "node_modules/@expo/ui/src/community/bottom-sheet/BottomSheet.android.tsx"), "utf8");
