@@ -118,43 +118,6 @@ export function getJapaneseTitle(providers: ProviderTitleData): string | null {
   return null;
 }
 
-/**
- * Get Chinese title from provider data.
- * Priority: MU associated (detected) > AniList synonyms (detected) > null
- *
- * Returns null if no Chinese title found (triggers Gemini fallback).
- */
-export function getChineseTitle(providers: ProviderTitleData): string | null {
-  // MU associated
-  if (providers.mu?.associated) {
-    const titles = providers.mu.associated.map((a) => a.title);
-    const found = findByLanguage(titles, "zh");
-    if (found) return found;
-  }
-
-  // AniList synonyms
-  if (providers.al?.synonyms) {
-    const found = findByLanguage(providers.al.synonyms, "zh");
-    if (found) return found;
-  }
-
-  return null;
-}
-
-/**
- * Get English title from provider data.
- * Priority: AniList english > AniList romaji > MAL title_english > MU title
- */
-export function getEnglishTitle(providers: ProviderTitleData): string | null {
-  return (
-    providers.al?.title.english ||
-    providers.al?.title.romaji ||
-    providers.mal?.title_english ||
-    providers.mu?.title ||
-    null
-  );
-}
-
 // =============================================================================
 // Author Name Extraction Types
 // =============================================================================

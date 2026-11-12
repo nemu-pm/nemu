@@ -132,8 +132,6 @@ export const POS_STYLES: Record<PartOfSpeechCategoryType, POSStyleVariant> = {
   },
 } as const
 
-export const MULTI_SELECT_STYLE = 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-500/30'
-
 export function getPOSStyles(pos: string): POSStyleVariant {
   const category = getPOSCategory(pos)
   return POS_STYLES[category]

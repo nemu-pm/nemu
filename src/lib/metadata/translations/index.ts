@@ -34,8 +34,6 @@ export {
   anilistTagsZh,
 };
 
-// Type assertions
-export const anilistTags = anilistTagsEn as AniListTagsMap;
 export const genreTranslations = {
   en: genresEn as string[],
   ja: genresJa as TranslationMap,
@@ -46,24 +44,6 @@ export const anilistTagTranslations = {
   ja: anilistTagsJa as TranslationMap,
   zh: anilistTagsZh as TranslationMap,
 };
-
-/**
- * Translate a genre to the target language
- */
-export function translateGenre(genre: string, lang: SupportedLanguage): string {
-  if (lang === "en") return genre;
-  const map = genreTranslations[lang];
-  return map[genre] ?? genre;
-}
-
-/**
- * Translate an AniList tag to the target language
- */
-export function translateAniListTag(tag: string, lang: SupportedLanguage): string {
-  if (lang === "en") return tag;
-  const map = anilistTagTranslations[lang];
-  return map[tag] ?? tag;
-}
 
 /**
  * Translate a tag that could be either a genre or an AniList tag.
