@@ -246,6 +246,26 @@ describe("mobile Expo native patch policy", () => {
     expect(pods).toMatch(/hermes_enabled\s*=\s*!use_third_party_jsc\(\)/);
   });
 
+  test("lets `new` construct a JSC host function, as Hermes does", () => {
+    // Expo Modules v2 (expo-sqlite, expo-crypto, expo-haptics on Android)
+    // builds its shared-object classes as host functions and constructs them
+    // with `new`. JavaScriptCore only allows that for a class that registers
+    // a construct callback; without it the first database open throws
+    // "function is not a constructor".
+    const runtime = readFileSync(
+      path.join(
+        repositoryRoot,
+        "node_modules/@react-native-community/javascriptcore/common/JSCRuntime.cpp",
+      ),
+      "utf8",
+    );
+
+    expect(runtime).toContain(
+      "functionClass.callAsConstructor = HostFunctionMetadata::construct;",
+    );
+    expect(runtime).toContain("JSObjectSetPrototype(ctx, thisObject, prototype);");
+  });
+
   test("keeps Expo export and standalone native execution on JSC", () => {
     const exportHermes = readFileSync(
       path.join(
