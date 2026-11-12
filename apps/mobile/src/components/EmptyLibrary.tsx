@@ -253,7 +253,12 @@ export function EmptyLibrary({
     <View style={styles.details}>
       <View style={styles.copy}>
         <Text
-          style={[nemuText.pageEmptyTitle, styles.title, { color: tokens.foreground }]}
+          style={[
+            nemuText.pageEmptyTitle,
+            styles.title,
+            Platform.OS === "android" && styles.titleColumnWide,
+            { color: tokens.foreground },
+          ]}
         >
           {title}
         </Text>
@@ -402,6 +407,16 @@ const styles = StyleSheet.create({
     letterSpacing: NEMU_WEB_EMPTY_LIBRARY_VISUAL.titleLetterSpacing,
     lineHeight: NEMU_WEB_EMPTY_LIBRARY_VISUAL.titleLineHeight,
     textAlign: "center",
+  },
+  // Android: the title is as wide as the copy column (centred, so it reads
+  // the same), not shrink-wrapped to its measured width. React Native measures
+  // with a paint it keeps per thread, the TextView lays out with its own; after
+  // the process's first source request they can disagree by a fraction of a
+  // pixel, and a title that fit its measured width
+  // to 0.1pt broke its last word onto a second line outside the frame
+  // ("Your library is" right after onboarding).
+  titleColumnWide: {
+    alignSelf: "stretch",
   },
   description: {
     lineHeight: NEMU_WEB_EMPTY_LIBRARY_VISUAL.descriptionLineHeight,
