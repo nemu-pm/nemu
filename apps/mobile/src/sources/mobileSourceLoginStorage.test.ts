@@ -260,4 +260,47 @@ describe("a source's login is its own state", () => {
     expect(device.userValues()).toEqual({});
     expect(device.sourceStore().login).toBe(token("access-1", "refresh-1"));
   });
+
+  test("a move whose user-copy deletion failed finishes without undoing a refresh", async () => {
+    const device = makeDevice();
+    device.setUserValues({ dataSaver: true, login: token("access-1", "refresh-1") });
+    let failSave = true;
+    const store = {
+      ...device.store,
+      async saveSourceSettings(settings: LocalSourceSettings) {
+        if (failSave) {
+          failSave = false;
+          throw new Error("disk full");
+        }
+        return device.store.saveSourceSettings(settings);
+      },
+    };
+    const migrate = () =>
+      migrateMobileSourceLogins({
+        store,
+        commitSandboxSettings: device.commitSandboxSettings,
+        readSandboxSettings: async (sourceKey) => {
+          expect(sourceKey).toBe(SOURCE_KEY);
+          return device.sourceStore();
+        },
+      });
+
+    // The source got its copy; the user copy stayed and keeps shadowing it.
+    expect(await migrate()).toBe(0);
+    expect(device.userValues().login).toBe(token("access-1", "refresh-1"));
+    expect(device.sourceStore().login).toBe(token("access-1", "refresh-1"));
+    // Meanwhile the source refreshed: the sandbox holds the newest token.
+    await device.request();
+    expect(device.sourceStore().login).toBe(token("access-2", "refresh-2"));
+
+    device.relaunch();
+    expect(await migrate()).toBe(1);
+    expect(device.userValues()).toEqual({ dataSaver: true });
+    // The refreshed token survived; the next request needs no refresh.
+    expect(device.sourceStore().login).toBe(token("access-2", "refresh-2"));
+    await device.request();
+    expect(device.sent).toEqual(["access-1", "access-2", "access-2"]);
+    expect(device.refreshes()).toBe(1);
+    expect(await migrate()).toBe(0);
+  });
 });
