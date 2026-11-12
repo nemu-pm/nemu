@@ -14,17 +14,7 @@ import {
 const ENGLISH_ONLY_PREFIXES = ["privacy."];
 
 // Keys still waiting for a zh/ja translation. Translate one and delete its line; never add.
-const UNTRANSLATED_KEYS = new Set([
-  "library.mangaNotFound",
-  "library.noActiveSource",
-  "library.sources",
-  "library.active",
-  "library.setActive",
-  "import.title",
-  "import.description",
-  "import.confirm",
-  "import.skip",
-]);
+const UNTRANSLATED_KEYS = new Set<string>([]);
 
 const TRANSLATED_LOCALES: readonly LocaleCode[] = ["zh", "ja"];
 
@@ -77,12 +67,13 @@ describe("web locale parity", () => {
     }
   });
 
-  test("the untranslated list only names keys that are still untranslated", async () => {
+  test("the untranslated list only names English keys that are still untranslated", async () => {
     const catalogs = await loadWebCatalogs();
+    const english = flattenStrings(catalogs.en);
     const localized = TRANSLATED_LOCALES.map((locale) => flattenStrings(catalogs[locale]));
-    const stale = [...UNTRANSLATED_KEYS].filter((key) =>
-      localized.every((catalog) => catalog.has(key)),
+    const stale = [...UNTRANSLATED_KEYS].filter(
+      (key) => !english.has(key) || localized.every((catalog) => catalog.has(key)),
     );
-    expect(stale, "translated now; remove from UNTRANSLATED_KEYS").toEqual([]);
+    expect(stale, "translated or deleted now; remove from UNTRANSLATED_KEYS").toEqual([]);
   });
 });

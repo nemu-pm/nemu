@@ -396,6 +396,12 @@
     "signingOut": "登出中...",
     "failed": "无法登出，你的本地数据未被更改。"
   },
+  "import": {
+    "title": "导入本地书库",
+    "description": "此设备上有本地书库。要导入到你的账户吗？",
+    "confirm": "导入",
+    "skip": "以后再说"
+  },
   "sourceSettings": {
     "noSettings": "此来源没有可配置的设置。",
     "reloadingSource": "重新加载来源...",
