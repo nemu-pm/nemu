@@ -632,8 +632,8 @@ export const mobileStringsJa: MobileStrings = {
     disabled: "無効",
     dualReadOverlayUnavailableTitle: "この章では利用できません。",
     dualReadOverlayUnavailableHint:
-      "「2ソース同時読み…」を開いてチャプターを再調整してください。",
-    dualReadDialogTitle: "2ソース同時読み",
+      "「バイリンガルモード…」を開いてチャプターを再調整してください。",
+    dualReadDialogTitle: "バイリンガルモード",
     dualReadDialogDescription:
       "ペアリングするソースとチャプターを選択してください。",
     dualReadDialogNoLinkedSources:
@@ -647,9 +647,9 @@ export const mobileStringsJa: MobileStrings = {
     dualReadDialogChapterLoadFailed:
       "このソースから話を読み込めませんでした。後でもう一度お試しください。",
     dualReadDialogChooseChapter: "章を選択",
-    dualReadDialogEnable: "2ソース同時読みを有効化",
-    dualReadDialogDisable: "2ソース同時読みを無効化",
-    dualReadFabLabel: "2ソース同時読み",
+    dualReadDialogEnable: "バイリンガルモードを有効化",
+    dualReadDialogDisable: "バイリンガルモードを無効化",
+    dualReadFabLabel: "バイリンガルモード",
     enabled: "有効",
     hideControls: "リーダー操作を隠す",
     loadingPages: "ソースファイルからページを読み込んでいます。",
@@ -709,7 +709,7 @@ export const mobileStringsJa: MobileStrings = {
       "デバッグオーバーレイを表示します。",
     pluginDualReadDescription:
       "2つのソースを素早く切り替えて同じマンガを読めます。",
-    pluginDualReadName: "2ソース同時読み",
+    pluginDualReadName: "バイリンガルモード",
     pluginJapaneseLearningAllLanguages: "すべての言語で有効",
     pluginJapaneseLearningAllLanguagesDescription:
       "日本語以外のマンガでもテキスト検出を表示します",

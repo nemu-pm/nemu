@@ -237,13 +237,13 @@ describe("mobile i18n helpers", () => {
   test("uses one name per locale for the dual-source reader plugin", () => {
     const zh = getMobileStrings("zh");
     const ja = getMobileStrings("ja");
-    expect(zh.reader.pluginDualReadName).toBe("双源阅读");
-    expect(ja.reader.pluginDualReadName).toBe("2ソース同時読み");
-    // "Dual read" is two sources, not two languages.
+    // The web catalogs use the same names.
+    expect(zh.reader.pluginDualReadName).toBe("双语阅读");
+    expect(ja.reader.pluginDualReadName).toBe("バイリンガルモード");
     for (const catalog of [zh, ja]) {
       const rendered = JSON.stringify(catalog.reader);
-      expect(rendered).not.toContain("双语阅读");
-      expect(rendered).not.toContain("バイリンガル");
+      expect(rendered).not.toContain("双源阅读");
+      expect(rendered).not.toContain("2ソース同時読み");
       expect(rendered).not.toContain("デュアル読み");
     }
   });
@@ -440,7 +440,7 @@ describe("mobile i18n helpers", () => {
         name: "Dual Reader",
       }),
     ).toBe("启用 Dual Reader");
-    expect(getMobileStrings("zh").reader.pluginDualReadName).toBe("双源阅读");
+    expect(getMobileStrings("zh").reader.pluginDualReadName).toBe("双语阅读");
     expect(
       formatMobileString(
         getMobileStrings("en").settings.sourceSettingsSelectOption,
