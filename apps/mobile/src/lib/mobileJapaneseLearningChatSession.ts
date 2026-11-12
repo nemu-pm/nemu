@@ -123,6 +123,10 @@ function createSession(key: string): SessionInternals {
     if (changed) setState({ ...state, ...partial });
   };
 
+  // The two cancels without a replacing request (`reset`, dispose) put the
+  // state back to empty themselves: the controller's `onCancelled` leaves the
+  // shared streaming / typing flags alone (web rule), and the runner stops
+  // delivering events once the signal aborts.
   const cancelStreams = () => {
     const request = inFlight;
     inFlight = null;
