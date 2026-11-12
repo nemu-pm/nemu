@@ -85,7 +85,7 @@ import {
   usesNemuNativeHeader,
   type NemuNativeHeaderAction,
 } from "@/design-system";
-import { formatChapterTitle, formatContinueActionLabel } from "@/lib/formatChapter";
+import { formatContinueActionLabel } from "@/lib/formatChapter";
 import {
   formatMobileExploreChapterLabel,
   withoutMobileZeroVolume,
@@ -169,9 +169,10 @@ import {
   renderMobileDownloadSelectionToolbars,
 } from "@/components/MobileDownloadBarMenu";
 import { useMobileMangaDownloads } from "@/lib/downloads/useMobileMangaDownloads";
-import { useMobileChapterDownloadStatus } from "@/lib/downloads/mobileDownloads";
-import { MOBILE_DOWNLOAD_NEXT_COUNT } from "@/lib/downloads/mobileDownloadSelection";
-import { QuickActionSheet, type QuickAction } from "@/components/QuickActionSheet";
+import {
+  MobileMangaDownloadSheet,
+  type MobileMangaDownloadSheetTarget,
+} from "@/components/MobileMangaDownloadSheet";
 import { mobileDownloads } from "@/lib/downloads/mobileDownloads";
 import { mobileDownloadChapterKey } from "@/lib/downloads/mobileDownloadPaths";
 import { hasMobileUserCover, mobileExploreCoverOwnerUrl, withMobileExploreZoom } from "@/components/explore/mobileExploreCover";
@@ -2159,79 +2160,9 @@ export function MangaDetailScreen() {
   const { chapterAction: downloadChapterAction, selection: downloadSelection } = downloads;
   // Android: a long press on a chapter, or the bar's Download button, opens
   // the download actions as a sheet (iOS uses the row's and bar's menus).
-  const [downloadSheet, setDownloadSheet] = useState<{ chapter: ChapterSummary | null } | null>(null);
+  const [downloadSheet, setDownloadSheet] = useState<MobileMangaDownloadSheetTarget | null>(null);
   const openChapterDownloadSheet = useCallback((chapter: ChapterSummary) => setDownloadSheet({ chapter }), []);
-  const sheetChapterDownload = useMobileChapterDownloadStatus(downloads.manga, downloadSheet?.chapter?.id ?? "");
-  const downloadSheetActions = useMemo<QuickAction[]>(() => {
-    const run = (action: () => void) => () => {
-      setDownloadSheet(null);
-      action();
-    };
-    const chapter = downloadSheet?.chapter;
-    if (chapter) {
-      const status = sheetChapterDownload.kind;
-      return [
-        ...(status === "none" || status === "failed"
-          ? [{
-              id: "download",
-              label: status === "failed" ? strings.downloads.retryDownload : strings.downloads.downloadChapter,
-              icon: "download-outline" as const,
-              onPress: run(() => downloads.chapterAction(chapter, "download")),
-            }]
-          : []),
-        ...(status === "queued" || status === "downloading" || status === "paused" || status === "failed"
-          ? [{
-              id: "cancel",
-              label: strings.downloads.cancelDownload,
-              icon: "close-circle-outline" as const,
-              onPress: run(() => downloads.chapterAction(chapter, "cancelDownload")),
-            }]
-          : []),
-        ...(status === "downloaded"
-          ? [{
-              id: "remove",
-              label: strings.downloads.removeDownload,
-              icon: "trash-outline" as const,
-              destructive: true,
-              onPress: run(() => downloads.chapterAction(chapter, "removeDownload")),
-            }]
-          : []),
-      ];
-    }
-    return [
-      {
-        id: "next",
-        label: formatMobileString(strings.downloads.downloadNext, { count: MOBILE_DOWNLOAD_NEXT_COUNT }),
-        icon: "download-outline" as const,
-        onPress: run(() => downloads.downloadScope({ kind: "next", count: MOBILE_DOWNLOAD_NEXT_COUNT })),
-      },
-      {
-        id: "unread",
-        label: strings.downloads.downloadUnread,
-        icon: "download-outline" as const,
-        onPress: run(() => downloads.downloadScope({ kind: "unread" })),
-      },
-      {
-        id: "all",
-        label: strings.downloads.downloadAll,
-        icon: "download-outline" as const,
-        onPress: run(() => downloads.downloadScope({ kind: "all" })),
-      },
-      ...(downloads.hasQueued
-        ? [{ id: "cancel", label: strings.downloads.cancelDownloads, icon: "close-circle-outline" as const, onPress: run(downloads.cancelAll) }]
-        : []),
-      ...(downloads.hasDownloaded
-        ? [{
-            id: "remove",
-            label: strings.downloads.removeDownloads,
-            icon: "trash-outline" as const,
-            destructive: true,
-            onPress: run(downloads.confirmRemoveAll),
-          }]
-        : []),
-      { id: "manage", label: strings.downloads.manageDownloads, icon: "settings-outline" as const, onPress: run(downloads.openManager) },
-    ];
-  }, [downloadSheet, downloads, sheetChapterDownload.kind, strings]);
+  const closeDownloadSheet = useCallback(() => setDownloadSheet(null), []);
   // The row is memoized, so its props have to keep their identity across a
   // re-render of this screen; an inline `renderItem` re-rendered every mounted
   // chapter row on each state change.
@@ -3003,17 +2934,13 @@ export function MangaDetailScreen() {
         </>
       ) : null}
       {!booksHero ? (
-        <QuickActionSheet
-          visible={downloadSheet !== null}
-          variant="cover"
-          title={downloadSheet?.chapter ? formatChapterTitle(downloadSheet.chapter, strings) : strings.downloads.title}
-          subtitle={title}
-          image={coverImage.source?.uri ?? undefined}
-          imageHeaders={coverImage.source?.headers}
-          actions={downloadSheetActions}
-          testID="MangaDownloadSheet"
-          onClose={() => setDownloadSheet(null)}
-          onDismiss={() => setDownloadSheet(null)}
+        <MobileMangaDownloadSheet
+          target={downloadSheet}
+          downloads={downloads}
+          strings={strings}
+          title={title}
+          cover={coverImage.source}
+          onClose={closeDownloadSheet}
         />
       ) : null}
       {metadataEditorPresentation ? (

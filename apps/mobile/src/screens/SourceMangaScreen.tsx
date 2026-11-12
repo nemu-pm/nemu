@@ -32,6 +32,10 @@ import {
 } from "@/components/MobileDownloadBarMenu";
 import { getMobileDownloadedSourceDetail } from "@/lib/downloads/mobileDownloads";
 import { useMobileMangaDownloads } from "@/lib/downloads/useMobileMangaDownloads";
+import {
+  MobileMangaDownloadSheet,
+  type MobileMangaDownloadSheetTarget,
+} from "@/components/MobileMangaDownloadSheet";
 import { mobileDownloads } from "@/lib/downloads/mobileDownloads";
 import { mobileDownloadChapterKey } from "@/lib/downloads/mobileDownloadPaths";
 import { mobileExploreDetailRailHasButtons, splitMobileExploreDetailBarActions } from "@/lib/mobileExploreDetailRail";
@@ -1320,6 +1324,10 @@ export function SourceMangaScreen() {
   });
   const { chapterAction: downloadChapterAction, selection: downloadSelection } = downloads;
   const selectedChapterIds = downloadSelection.selected;
+  // Android: the bar's Download button opens the download actions as a
+  // sheet, as on the library title page (iOS uses the bar's menu).
+  const [downloadSheet, setDownloadSheet] = useState<MobileMangaDownloadSheetTarget | null>(null);
+  const closeDownloadSheet = useCallback(() => setDownloadSheet(null), []);
   const shareLink = useCallback(async (url: string | null) => {
     if (!url) return;
     try {
@@ -2032,7 +2040,20 @@ export function SourceMangaScreen() {
       ])}
     </Stack.Toolbar>
   );
-  const nativeMenuToolbar = !mobileDesignExploreFlag ? null : selectedChapterIds ? (
+  const nativeMenuToolbar = !mobileDesignExploreFlag ? (
+    downloads.manga ? (
+      <Stack.Toolbar placement="right">
+        {renderNemuNativeToolbarButtons([
+          {
+            icon: "square.and.arrow.down",
+            label: strings.downloads.menu,
+            disabled: readerActionBusy || chapters.length === 0,
+            onPress: () => setDownloadSheet({ chapter: null }),
+          },
+        ])}
+      </Stack.Toolbar>
+    ) : null
+  ) : selectedChapterIds ? (
     renderMobileDownloadSelectionToolbars(downloads, strings)
   ) : (
     <Stack.Toolbar placement="right">
@@ -2162,6 +2183,16 @@ export function SourceMangaScreen() {
           />
         ) : null}
       </MobileConfirmationSheet>
+      {!mobileDesignExploreFlag ? (
+        <MobileMangaDownloadSheet
+          target={downloadSheet}
+          downloads={downloads}
+          strings={strings}
+          title={title}
+          cover={coverImage.source}
+          onClose={closeDownloadSheet}
+        />
+      ) : null}
       <MobileLibraryOptionsSheet
         visible={libraryOptionsOpen}
         mode={libraryOptionsPresentationMode}
