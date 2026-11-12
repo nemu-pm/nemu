@@ -2778,6 +2778,8 @@ enum NemuReactMountTransaction {
   private static var queue: [Work] = []
   private static let observer = MountObserver()
   private static weak var presenter: NSObject?
+  /// True while queued work runs from a did-mount callback.
+  private(set) static var inTransaction = false
 
   static func next(in window: UIWindow?, cap: TimeInterval, _ body: @escaping @MainActor () -> Void) {
     let work = Work(body)
@@ -2790,6 +2792,8 @@ enum NemuReactMountTransaction {
     guard !queue.isEmpty else { return }
     let ready = queue
     queue = []
+    inTransaction = true
+    defer { inTransaction = false }
     for work in ready { work.run() }
   }
 
@@ -3043,6 +3047,7 @@ enum NemuTabRailRepair {
           // off. Finish the repair (dropping its trait registration) so it does
           // not hold `afterRepairs` callers to their cap.
           guard window.windowScene != nil else { return toggle.finish() }
+          verticalBarLog.debug("tab bar rail: bar off (in mount transaction: \(NemuReactMountTransaction.inTransaction, privacy: .public))")
           UIView.performWithoutAnimation {
             NemuVerticalBarOverride.acquire(path: path)
             window.layoutIfNeeded()
@@ -3139,6 +3144,7 @@ enum NemuTabRailRepair {
       // usually back before this returns, not half a second later.
       let window = controller?.view.window
       NemuReactMountTransaction.next(in: window, cap: NemuTabRailRepair.mountCap) {
+        verticalBarLog.debug("tab bar rail: bar on (in mount transaction: \(NemuReactMountTransaction.inTransaction, privacy: .public))")
         UIView.performWithoutAnimation {
           NemuVerticalBarOverride.release(path: path, afterTransitions: false)
           window?.layoutIfNeeded()
@@ -3147,11 +3153,40 @@ enum NemuTabRailRepair {
       }
     }
 
+    /// Done: relayout the navigation controllers (`relayoutNavigationControllers`),
+    /// then let the launch reveal go.
     func finish() {
       guard !finished else { return }
       finished = true
       if let registration { controller?.unregisterForTraitChanges(registration) }
-      NemuTabRailRepair.finished(self)
+      // Its own turn (this can be a trait callback), and a mount transaction
+      // like the bar changes: the relayout updates safe areas too.
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+          NemuReactMountTransaction.next(in: self.controller?.viewIfLoaded?.window, cap: NemuTabRailRepair.mountCap) {
+            self.relayoutNavigationControllers()
+            NemuTabRailRepair.finished(self)
+          }
+        }
+      }
+    }
+
+    /// The bar changes run inside a React Native mount transaction, and a
+    /// navigation controller laid out there can keep the safe area it gave
+    /// its screen before its bar was placed: the Library grid sat under its
+    /// title (top inset 24 instead of 82, iPhone Duo unfolded in landscape,
+    /// most cold launches). Nothing else lays it out again, since its bounds
+    /// do not change, so every navigation controller under the tab bar
+    /// controller is laid out once more now that the rail is rebuilt.
+    private func relayoutNavigationControllers() {
+      guard let controller, let window = controller.viewIfLoaded?.window else { return }
+      var queue: [UIViewController] = [controller]
+      while let next = queue.popLast() {
+        if next is UINavigationController { next.viewIfLoaded?.setNeedsLayout() }
+        queue.append(contentsOf: next.children)
+      }
+      verticalBarLog.debug("tab bar rail: navigation relayout (in mount transaction: \(NemuReactMountTransaction.inTransaction, privacy: .public))")
+      UIView.performWithoutAnimation { window.layoutIfNeeded() }
     }
   }
 }
