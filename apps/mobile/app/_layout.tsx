@@ -65,6 +65,7 @@ import {
 } from "@/lib/mobileSplashScreen";
 import { isMobileLibraryRoute } from "@/lib/mobileRootTabs";
 import { hideMobileLaunchScreenWithReveal } from "@/lib/mobileLaunchReveal";
+import { forceHideMobileLaunchScreen } from "@/lib/mobileLaunchSequence";
 import {
   markMobileLaunchSourceWorkRevealed,
   waitForMobileLaunchSourceWork,
@@ -85,13 +86,11 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 markMobilePerformance(MOBILE_PERFORMANCE_MARKS.bootRootModule);
 // The entry already started the cap (a no-op here unless it did not). When it
 // expires before the root stack has taken over the hide (the providers above
-// it are still loading), the launch screen lifts without the reveal.
+// it are still loading), the launch screen lifts without the reveal
+// (mobileLaunchSequence.ts has the order).
 startMobileSplashSafetyCap();
 registerMobileSplashForceHide(() => {
-  markMobilePerformance(MOBILE_PERFORMANCE_MARKS.bootSplashHidden, { forced: true });
-  void SplashScreen.hideAsync()
-    .catch(() => undefined)
-    .then(markMobileLaunchSourceWorkRevealed);
+  void forceHideMobileLaunchScreen(() => SplashScreen.hideAsync());
 });
 // The cover cache's first directory index waits until the launch has settled
 // (nativeCache.native.ts), then runs at the next idle period.

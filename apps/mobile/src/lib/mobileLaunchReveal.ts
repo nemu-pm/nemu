@@ -15,21 +15,33 @@ import {
 } from "../../modules/nemu-window-layout";
 import { MOBILE_PERFORMANCE_MARKS, markMobilePerformance } from "@/lib/mobilePerformance";
 import {
+  getMobileLaunchRevealDurationMs,
   getMobileLaunchRevealGroupDelay,
   MOBILE_LAUNCH_REVEAL,
   resolveMobileLaunchRevealMode,
   type MobileLaunchRevealGroup,
 } from "@/lib/mobileLaunchRevealPlan";
 
-/** "pending" under the launch screen; "running" once the reveal starts; "done" otherwise. */
+/**
+ * "pending" under the launch screen; "running" while the groups stagger in;
+ * "done" once they are in place (or there was nothing to stagger).
+ */
 type MobileLaunchRevealPhase = "pending" | "running" | "done";
 
 let phase: MobileLaunchRevealPhase = isLaunchRevealPending() ? "pending" : "done";
 const listeners = new Set<() => void>();
+let runningTimer: ReturnType<typeof setTimeout> | undefined;
 
 function setPhase(next: MobileLaunchRevealPhase) {
   if (phase === next) return;
   phase = next;
+  clearTimeout(runningTimer);
+  runningTimer = undefined;
+  // The groups animate on the UI thread; JS learns they are in place by the
+  // clock. A group that already took its animation ignores this `done`.
+  if (next === "running") {
+    runningTimer = setTimeout(() => setPhase("done"), getMobileLaunchRevealDurationMs());
+  }
   for (const listener of [...listeners]) listener();
 }
 
@@ -41,6 +53,15 @@ export function setMobileLaunchRevealPhaseForTests(next: MobileLaunchRevealPhase
 /** Test hook: the current phase. */
 export function getMobileLaunchRevealPhaseForTests(): MobileLaunchRevealPhase {
   return phase;
+}
+
+/**
+ * The launch screen lifts without a reveal (the safety cap before the root
+ * laid out; `mobileLaunchSequence.ts`): the groups are in place, those
+ * mounted under the launch screen and those mounted later alike.
+ */
+export function skipMobileLaunchReveal(): void {
+  if (phase === "pending") setPhase("done");
 }
 
 /**
@@ -135,7 +156,12 @@ export function useMobileLaunchRevealGroup(group: MobileLaunchRevealGroup) {
   const progress = useSharedValue(initial === "pending" ? 0 : 1);
   useEffect(() => {
     if (initial !== "pending") return;
+    // The group takes the first phase after `pending` and stops listening:
+    // `running` hands it its animation and the later `done` must not snap it
+    // to 1 mid-stagger; `done` (a fade after all) puts it in place.
     const run = () => {
+      if (phase === "pending") return;
+      listeners.delete(run);
       if (phase === "running") {
         progress.value = withDelay(
           getMobileLaunchRevealGroupDelay(group),
@@ -144,12 +170,12 @@ export function useMobileLaunchRevealGroup(group: MobileLaunchRevealGroup) {
             easing: Easing.bezier(...MOBILE_LAUNCH_REVEAL.groupEasing),
           }),
         );
-      } else if (phase === "done") {
+      } else {
         progress.value = 1;
       }
     };
-    run();
     listeners.add(run);
+    run();
     return () => {
       listeners.delete(run);
     };

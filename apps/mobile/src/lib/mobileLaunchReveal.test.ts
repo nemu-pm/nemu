@@ -2,7 +2,23 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "b
 import { useRef } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { Window } from "happy-dom";
-import { MOBILE_LAUNCH_REVEAL } from "./mobileLaunchRevealPlan";
+import type { MobileIdleTaskEnvironment } from "./mobileIdleTask";
+import {
+  getMobileLaunchRevealDurationMs,
+  MOBILE_LAUNCH_REVEAL,
+} from "./mobileLaunchRevealPlan";
+import {
+  isMobileLaunchSourceWorkAllowed,
+  resetMobileLaunchSourceWorkForTests,
+  waitForMobileLaunchSourceWork,
+} from "./mobileLaunchSourceWork";
+import {
+  claimMobileSplashHide,
+  MOBILE_SPLASH_CONTENT_TIMEOUT_MS,
+  registerMobileSplashForceHide,
+  resetMobileLaunchContentReadyForTests,
+  startMobileSplashSafetyCap,
+} from "./mobileSplashScreen";
 
 // renderHook needs a DOM. Bun runs every test file in one process, so the
 // globals go back afterwards for the tests that expect no `window`.
@@ -58,8 +74,10 @@ const {
   getMobileLaunchRevealPhaseForTests: phase,
   hideMobileLaunchScreenWithReveal,
   setMobileLaunchRevealPhaseForTests: setPhase,
+  skipMobileLaunchReveal,
   useMobileLaunchRevealGroup,
 } = await import("./mobileLaunchReveal");
+const { forceHideMobileLaunchScreen } = await import("./mobileLaunchSequence");
 
 afterEach(() => cleanup());
 afterAll(() => {
@@ -166,6 +184,24 @@ describe("hideMobileLaunchScreenWithReveal", () => {
     expect(phase()).toBe("running");
   });
 
+  test("full: done once the last group has had time to finish its stagger", async () => {
+    // Audit launch-splash-reveal.md B / B13: `running` used to be the phase
+    // for the rest of the process. Nothing listens for `done` after
+    // `running` today, but the phase must tell the truth.
+    const splash = hideSplash();
+    await hideMobileLaunchScreenWithReveal({
+      libraryRoute: true,
+      reduceMotion: false,
+      background: "#fff",
+      hideSplash: splash.resolving,
+    });
+    expect(phase()).toBe("running");
+    await new Promise((resolve) =>
+      setTimeout(resolve, getMobileLaunchRevealDurationMs() + 60),
+    );
+    expect(phase()).toBe("done");
+  });
+
   test("full: the splash hide throws, the native reveal still starts and the error reaches the caller", async () => {
     const splash = hideSplash();
     await expect(
@@ -229,10 +265,32 @@ describe("useMobileLaunchRevealGroup", () => {
     });
   });
 
+  test("a group that animated keeps its animation when the reveal completes", () => {
+    // Audit launch-splash-reveal.md B / B13: `done` after `running` must not
+    // snap a group that is mid-stagger (or has finished it) to 1 again.
+    renderHook(() => useMobileLaunchRevealGroup("titles"));
+    act(() => setPhase("running"));
+    const animated = sharedValues[0]!.value;
+    expect(animated).toMatchObject({ delay: MOBILE_LAUNCH_REVEAL.groupFirstDelayMs });
+    act(() => setPhase("done"));
+    expect(sharedValues[0]!.value).toBe(animated);
+  });
+
   test("mounted under the launch screen, the reveal turns out to be a fade: snaps into place", () => {
     renderHook(() => useMobileLaunchRevealGroup("titles"));
     act(() => setPhase("done"));
     expect(sharedValues[0]!.value).toBe(1);
+  });
+
+  test("the reveal is skipped: a mounted group snaps into place, a later one is in place", () => {
+    renderHook(() => useMobileLaunchRevealGroup("titles"));
+    expect(sharedValues[0]!.value).toBe(0);
+    act(() => skipMobileLaunchReveal());
+    expect(phase()).toBe("done");
+    expect(sharedValues[0]!.value).toBe(1);
+    const later = renderHook(() => useMobileLaunchRevealGroup("titles"));
+    expect(later.result.current.initiallyHidden).toBe(false);
+    expect(sharedValues[1]!.value).toBe(1);
   });
 
   test("mounted after the reveal started, or on a warm start: in place, never animated", () => {
@@ -244,5 +302,69 @@ describe("useMobileLaunchRevealGroup", () => {
     const warm = renderHook(() => useMobileLaunchRevealGroup("titles"));
     expect(warm.result.current.initiallyHidden).toBe(false);
     expect(sharedValues[1]!.value).toBe(1);
+  });
+});
+
+/**
+ * The three launch modules through the safety cap (`mobileLaunchSequence.ts`,
+ * audit launch-splash-reveal.md composite).
+ */
+describe("launch sequence: the safety cap expires before the root laid out", () => {
+  function manualIdle() {
+    const tasks: Array<() => void> = [];
+    const environment: MobileIdleTaskEnvironment = {
+      requestIdleCallback: (callback) => {
+        tasks.push(callback);
+        return tasks.length;
+      },
+      cancelIdleCallback: () => undefined,
+      setTimeout: (callback, delay) => setTimeout(callback, delay),
+      clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    };
+    return { environment, flush: () => tasks.splice(0).forEach((task) => task()) };
+  }
+
+  afterEach(() => {
+    resetMobileLaunchContentReadyForTests();
+    resetMobileLaunchSourceWorkForTests();
+  });
+
+  test("the launch screen lifts without a reveal, the groups are in place, the gate opens at idle", async () => {
+    resetMobileLaunchContentReadyForTests();
+    const idle = manualIdle();
+    resetMobileLaunchSourceWorkForTests(idle.environment);
+    const hides: string[] = [];
+    registerMobileSplashForceHide(() => {
+      void forceHideMobileLaunchScreen(async () => {
+        hides.push(phase());
+      });
+    });
+    let allowed = false;
+    void waitForMobileLaunchSourceWork().then(() => {
+      allowed = true;
+    });
+    // The Library mounted under the launch screen, its groups waiting.
+    renderHook(() => useMobileLaunchRevealGroup("titles"));
+    expect(sharedValues[0]!.value).toBe(0);
+
+    startMobileSplashSafetyCap(Date.now() - MOBILE_SPLASH_CONTENT_TIMEOUT_MS);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    // Hidden with the reveal already skipped: no native reveal, the mounted
+    // group in place, a group mounted later in place too.
+    expect(hides).toEqual(["done"]);
+    expect(native.prepareCalls).toEqual([]);
+    expect(native.startCalls).toBe(0);
+    expect(sharedValues[0]!.value).toBe(1);
+    const later = renderHook(() => useMobileLaunchRevealGroup("titles"));
+    expect(later.result.current.initiallyHidden).toBe(false);
+    // The root, laying out afterwards, has nothing left to hide.
+    expect(claimMobileSplashHide()).toBe(false);
+    // Source work waits for the first idle period after the hide.
+    expect(allowed).toBe(false);
+    expect(isMobileLaunchSourceWorkAllowed()).toBe(false);
+    idle.flush();
+    await Promise.resolve();
+    expect(allowed).toBe(true);
   });
 });
