@@ -27,6 +27,7 @@
     "verify": "bun run typecheck && bun run lint && bun run test",
     "mobile:verify": "bun run --cwd apps/mobile verify",
     "verify:all": "bun run verify && bun run mobile:verify",
+    "check:platform-parity": "bun scripts/check-platform-parity.ts",
     "service": "bun services/proxy/dev.ts",
     "generate:apple-secret": "tsx scripts/generate-apple-secret.ts",
     "predeploy": "bun run generate:apple-secret",
