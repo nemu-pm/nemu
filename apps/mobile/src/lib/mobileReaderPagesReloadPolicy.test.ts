@@ -105,8 +105,15 @@ describe("incidental-churn guards across screens", () => {
     const schedulerIndex = screen.indexOf(
       "const refreshLatestChapters = () => refreshLatestChaptersRef.current();",
     );
-    const schedulerEnd = screen.indexOf("subscription.remove();\n    };\n  }, []);", schedulerIndex);
+    // Its one dependency is the run controller, created once per screen.
+    const schedulerEnd = screen.indexOf(
+      "subscription.remove();\n    };\n  }, [libraryRefreshRuns]);",
+      schedulerIndex,
+    );
     expect(schedulerEnd).toBeGreaterThan(schedulerIndex);
+    expect(screen).toContain(
+      "const [libraryRefreshRuns] = useState(() =>\n    createMobileLibraryRefreshRuns(setRefreshingLibrary),\n  );",
+    );
   });
 
   test("cover requests keep the last resolved request while refreshing", () => {

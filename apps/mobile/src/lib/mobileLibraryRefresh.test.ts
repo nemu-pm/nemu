@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { resolveMobilePullToRefreshIndicatorVisible } from "./mobilePullToRefresh";
 import {
   makeSourceLinkId,
   type InstalledSource,
@@ -9,6 +10,7 @@ import {
   applyMobileLatestChapterRefreshAttempt,
   applyMobileLatestChapterRefresh,
   canRefreshInstalledSource,
+  createMobileLibraryRefreshRuns,
   findInstalledSourceForLink,
   hasMobileLibraryStaleSourceLinks,
   refreshMobileLibraryLatestChapters,
@@ -105,6 +107,64 @@ describe("mobile library refresh", () => {
       refreshNow: false,
       refreshAfterInFlight: true,
     });
+  });
+
+  test("one run at a time; the spinner follows each run", () => {
+    const spinner: boolean[] = [];
+    const runs = createMobileLibraryRefreshRuns((refreshing) => spinner.push(refreshing));
+    expect(runs.inFlight).toBe(false);
+    const first = runs.start();
+    expect(first).toEqual({ aborted: false });
+    expect(runs.inFlight).toBe(true);
+    expect(runs.start()).toBeNull();
+    runs.finish(first!);
+    expect(runs.inFlight).toBe(false);
+    expect(spinner).toEqual([true, false]);
+    const second = runs.start();
+    expect(second).not.toBe(first);
+    expect(spinner).toEqual([true, false, true]);
+  });
+
+  test("leaving the Library ends the spinner at once, not when the slow request returns", () => {
+    // A pulled refresh, then a tap on a title while a rate-limited source
+    // still holds the run: iOS froze the spinner off-window and the Library
+    // came back to it, still, over the grid, until the request settled.
+    let refreshing = false;
+    const runs = createMobileLibraryRefreshRuns((next) => {
+      refreshing = next;
+    });
+    const indicator = () =>
+      resolveMobilePullToRefreshIndicatorVisible({ platform: "ios", refreshing, pulledByUser: true });
+    const run = runs.start()!;
+    expect(indicator()).toBe(true);
+
+    runs.abort(); // blur, or the app leaving the foreground
+    expect(run.aborted).toBe(true);
+    expect(indicator()).toBe(false);
+    // The run has not returned: no second one starts on top of it.
+    expect(runs.inFlight).toBe(true);
+    expect(runs.start()).toBeNull();
+
+    runs.finish(run);
+    expect(refreshing).toBe(false);
+    expect(runs.inFlight).toBe(false);
+    expect(runs.start()).not.toBeNull();
+  });
+
+  test("an abort with no run, a second abort or a stale finish changes nothing", () => {
+    const spinner: boolean[] = [];
+    const runs = createMobileLibraryRefreshRuns((refreshing) => spinner.push(refreshing));
+    runs.abort();
+    expect(spinner).toEqual([]);
+    const old = runs.start()!;
+    runs.abort();
+    runs.abort();
+    runs.finish(old);
+    const current = runs.start()!;
+    runs.finish(old);
+    expect(runs.inFlight).toBe(true);
+    expect(current.aborted).toBe(false);
+    expect(spinner).toEqual([true, false, true]);
   });
 
   test("detects stale source links from latest fetched time", () => {

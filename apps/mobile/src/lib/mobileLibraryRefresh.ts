@@ -57,6 +57,57 @@ export function getMobileLibraryRefreshLifecycleDecision(options: {
   };
 }
 
+export type MobileLibraryRefreshSignal = { aborted: boolean };
+
+export type MobileLibraryRefreshRuns = {
+  /** A run has started and not returned yet (aborted or not). */
+  readonly inFlight: boolean;
+  /** Starts a run, or returns null while another one has not returned. */
+  start(): MobileLibraryRefreshSignal | null;
+  /** Leaving the Library or the app: the run stops and its spinner ends now. */
+  abort(): void;
+  /** The run returned. */
+  finish(signal: MobileLibraryRefreshSignal): void;
+};
+
+/**
+ * The Library's one refresh run at a time, and its spinner.
+ *
+ * An aborted run only returns once the source request it is waiting on
+ * does; a rate-limited source (Chikari) held one for half a minute. The
+ * spinner used to follow the run to that return, and iOS freezes a refresh
+ * control whose list left the window, so the Library came back with a still
+ * spinner over the grid until the request settled. The spinner now ends with
+ * the abort; the run still keeps a second one from starting until it returns.
+ */
+export function createMobileLibraryRefreshRuns(
+  setRefreshing: (refreshing: boolean) => void,
+): MobileLibraryRefreshRuns {
+  let current: MobileLibraryRefreshSignal | null = null;
+  return {
+    get inFlight() {
+      return current !== null;
+    },
+    start() {
+      if (current) return null;
+      const signal = { aborted: false };
+      current = signal;
+      setRefreshing(true);
+      return signal;
+    },
+    abort() {
+      if (!current || current.aborted) return;
+      current.aborted = true;
+      setRefreshing(false);
+    },
+    finish(signal) {
+      if (current !== signal) return;
+      current = null;
+      if (!signal.aborted) setRefreshing(false);
+    },
+  };
+}
+
 export type MobileLibraryRefreshResult = {
   checked: number;
   refreshed: number;
