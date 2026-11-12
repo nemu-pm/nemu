@@ -16,7 +16,6 @@ const KNOWN_DIVERGENCES = new Set([
   "web:manga.installSourceNamed|mobile:browse.installSourceNamed",
   "web:collections.notFoundDescription|mobile:library.collectionNotFoundDescription",
   "web:titles.manga|mobile:mangaDetail.manga",
-  "web:library.sources|mobile:mangaDetail.sources",
   "web:plugin.dualRead.name|mobile:reader.dualReadDialogTitle",
   "web:plugin.dualRead.dialog.description|mobile:reader.dualReadDialogDescription",
   "web:plugin.dualRead.dialog.noLinkedSources|mobile:reader.dualReadDialogNoLinkedSources",
@@ -27,7 +26,6 @@ const KNOWN_DIVERGENCES = new Set([
   "web:manga.chapters|mobile:reader.chapterList",
   "web:plugin.dualRead.dialog.primaryChapter|mobile:reader.chapterListCurrent",
   "web:plugin.dualRead.name|mobile:reader.pluginDualReadName",
-  "web:library.sources|mobile:search.sidebarSources",
   "web:signOut.keepDataDescription|mobile:settings.cloudSyncKeepDataDescription",
   "web:signOut.removeDataDescription|mobile:settings.cloudSyncRemoveDataDescription",
   "web:settings.signInDescription|mobile:settings.cloudSyncSignInPrompt",
@@ -36,7 +34,6 @@ const KNOWN_DIVERGENCES = new Set([
   "web:settings.toggleSourceLabel|mobile:settings.readerPluginSwitch",
   "web:settings.uninstallSourceLabel|mobile:settings.uninstallSourceNamed",
   "web:settings.toggleSourceLabel|mobile:settings.toggleSourceEnabled",
-  "web:library.active|mobile:sourceManager.active",
   "web:plugin.japaneseLearning.chat.read|mobile:designExplore.chapterRead",
 ]);
 
