@@ -87,6 +87,17 @@ export function useMobileDownloadsPage() {
     );
   }, [strings, totalBytes]);
 
+  // As the title page's Remove Downloads.
+  const confirmDeleteManga = useCallback(
+    (item: MobileDownloadedManga) => {
+      Alert.alert(strings.downloads.removeDownloads, item.title, [
+        { text: strings.common.cancel, style: "cancel" },
+        { text: strings.downloads.delete, style: "destructive", onPress: () => void mobileDownloads.deleteManga(item.key) },
+      ]);
+    },
+    [strings],
+  );
+
   return {
     strings,
     wifiOnly: state.wifiOnly,
@@ -108,7 +119,7 @@ export function useMobileDownloadsPage() {
       else mobileDownloads.resume(keys);
     }, []),
     cancelJob: useCallback((key: string) => mobileDownloads.cancel(new Set([key])), []),
-    deleteManga: useCallback((item: MobileDownloadedManga) => void mobileDownloads.deleteManga(item.key), []),
+    confirmDeleteManga,
     openManga: useCallback((item: MobileDownloadedManga) => {
       router.push(
         getMobileSourceMangaHref({

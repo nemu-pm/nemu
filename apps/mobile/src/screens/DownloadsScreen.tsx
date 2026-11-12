@@ -117,7 +117,7 @@ export function DownloadsScreen() {
                   </NemuPressable>
                   <NemuButton
                     label={strings.downloads.delete}
-                    onPress={() => page.deleteManga(item)}
+                    onPress={() => page.confirmDeleteManga(item)}
                     variant="ghost"
                   />
                 </View>
