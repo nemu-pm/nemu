@@ -1170,12 +1170,18 @@ function FeedbackSettingRow({
   value,
   onToggle,
   first = false,
+  last = false,
   underHeading = false,
 }: {
   title: string;
   subtitle: string;
   first?: boolean;
-  /** The row sits under a card heading with a glyph: it bleeds to the card's trailing edge (`exploreSwitchRows`). */
+  last?: boolean;
+  /**
+   * The row sits under a card heading with a glyph: it bleeds to the card's
+   * trailing edge (`exploreSwitchRows`), and at the card's top and bottom the
+   * card's own gap and padding space it, as the Agent card's status row.
+   */
   underHeading?: boolean;
   value: boolean;
   onToggle: (nextValue: boolean) => void;
@@ -1190,7 +1196,13 @@ function FeedbackSettingRow({
         styles.dataAction,
         { borderColor: tokens.border },
         // Design-explore: rows of the card, not cards inside it.
-        mobileDesignExploreFlag ? [styles.exploreInnerRow, underHeading ? styles.exploreSwitchRow : null, first ? styles.exploreInnerRowFirst : null] : null,
+        mobileDesignExploreFlag ? [
+          styles.exploreInnerRow,
+          underHeading ? styles.exploreSwitchRow : null,
+          first ? styles.exploreInnerRowFirst : null,
+          underHeading && first ? styles.exploreSwitchRowFirst : null,
+          underHeading && last ? styles.exploreSwitchRowLast : null,
+        ] : null,
       ]}
     >
       <View style={styles.dataActionText}>
@@ -1668,6 +1680,7 @@ function MobileFeedbackSettingsCard() {
       >
         <FeedbackSettingRow
           first
+          last
           underHeading
           title={strings.feedback.hapticsFeedback}
           subtitle={strings.feedback.hapticsFeedbackHint}
@@ -1705,6 +1718,7 @@ function MobilePrivacySettingsCard() {
       >
         <FeedbackSettingRow
           first
+          last
           underHeading
           title={strings.settings.shareCrashReports}
           subtitle={strings.settings.shareCrashReportsHint}
@@ -4726,8 +4740,17 @@ const styles = StyleSheet.create({
     marginRight: -MOBILE_SETTINGS_GROUP_INSET,
   },
   exploreSwitchRow: {
+    minHeight: 0,
     paddingLeft: 0,
     paddingRight: MOBILE_SETTINGS_GROUP_INSET,
+  },
+  // The heading's gap above and the card's padding below already space the
+  // row; its own padding there doubled them.
+  exploreSwitchRowFirst: {
+    paddingTop: 0,
+  },
+  exploreSwitchRowLast: {
+    paddingBottom: 0,
   },
   // The plugin list bleeds to the card edge: its icons start on the group's
   // inset and its chevron ends on it, as the switches of the cards around it.
