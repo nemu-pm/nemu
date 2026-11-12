@@ -989,7 +989,7 @@ export const mobileStringsJa: MobileStrings = {
       "このアカウントはnemuの安全なスナップショット上限を超えています。不完全なスナップショットは適用されず、ローカルとクラウドのデータも削除されていません。",
     cloudSyncTransportStalled: "同期サービスに接続できません",
     cloudSyncTransportStalledDetail:
-      "サインイン済みですが、nemuが同期サービスに接続できません。ネットワークを確認して再試行してください。アカウントのデータは失われません。",
+      "サインイン済みですが、nemuが同期サービスに接続できません。ネットワークを確認して再試行してください。アカウントのデータはそのまま残ります。",
     syncProgressTitle: "アカウントデータを同期中…",
     syncProgressLibraryCountOne: "{{count}}冊のマンガ",
     syncProgressLibraryCountOther: "{{count}}冊のマンガ",

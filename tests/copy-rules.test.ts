@@ -38,7 +38,7 @@ const RULES: Record<LocaleCode, Rule[]> = {
 
 // Only explanatory copy is audited: a key whose last segment reads like a note.
 const NOTE_KEY =
-  /(hint|description|footer|footnote|note|subtitle|caption|body|helper|explainer|summary)/i;
+  /(hint|description|detail|footer|footnote|note|subtitle|caption|body|helper|explainer|summary)/i;
 
 // Existing copy that still breaks a rule. Rewrite one and delete its line; never add.
 const KNOWN_VIOLATIONS = new Set<string>([]);

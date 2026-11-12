@@ -932,7 +932,7 @@ export const mobileStringsZh: MobileStrings = {
       "该账号已超过 nemu 的安全快照上限。未完整的快照没有被应用；本机和云端数据均未删除。",
     cloudSyncTransportStalled: "同步服务未连接",
     cloudSyncTransportStalledDetail:
-      "账号已登录，但 nemu 无法连接到同步服务。请检查网络后重试；你的账号数据不会丢失。",
+      "账号已登录，但 nemu 无法连接到同步服务。请检查网络后重试；你的账号数据保持完好。",
     syncProgressTitle: "正在同步账号数据…",
     syncProgressLibraryCountOne: "{{count}} 本漫画",
     syncProgressLibraryCountOther: "{{count}} 本漫画",
