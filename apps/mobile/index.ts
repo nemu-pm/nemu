@@ -6,6 +6,9 @@ import "./src/polyfills/bigInt";
 // does not provide them, so install the missing built-ins before router state
 // can process an OS-delivered deep link.
 import "./src/polyfills/arrayFindLast";
+// The same JSC predates ES2022's `at` (the toast region's `.at(-1)` threw at
+// launch on Android: NEMU-MOBILE-9).
+import "./src/polyfills/arrayAt";
 // The pinned non-Intl Android JSC exposes String#normalize but crashes inside
 // its missing ICU data. Replace it before Expo/router or any URL code loads.
 import "./src/polyfills/stringNormalize";
