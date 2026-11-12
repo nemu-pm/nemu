@@ -182,6 +182,7 @@ import {
 } from "@/lib/mobileLibrarySheetLayout";
 import {
   MOBILE_LIBRARY_REFRESH_INTERVAL_MS,
+  createMobileLibraryRefreshRuns,
   getMobileLibraryRefreshLifecycleDecision,
   hasMobileLibraryStaleSourceLinks,
   isMobileLibraryRefreshAppActive,
@@ -926,15 +927,16 @@ export function LibraryScreen({
   const [membershipSheetEntry, setMembershipSheetEntry] = useState<LibraryEntry | null>(null);
   const toast = useMobileToast();
   const pendingSheetTransitionRef = useRef<PendingLibrarySheetTransition | null>(null);
-  const refreshInFlightRef = useRef(false);
   const retryDataGuardRef = useRef(false);
   const appStateRef = useRef((AppState.currentState ?? "unknown"));
   const foregroundCatchupPendingRef = useRef(false);
-  // Abort flag for the background latest-chapter refresh. Its operations run
-  // at `background` priority, so a tap's requests already go first on the
-  // shared source runtime; flipping `aborted` (on blur) also stops the sweep
-  // from queueing more work while the user is elsewhere.
-  const libraryRefreshAbortRef = useRef<{ aborted: boolean }>({ aborted: false });
+  // The latest-chapter refresh run and its spinner. Its operations run at
+  // `background` priority, so a tap's requests already go first on the
+  // shared source runtime; aborting it (on blur) also stops the sweep from
+  // queueing more work while the user is elsewhere.
+  const [libraryRefreshRuns] = useState(() =>
+    createMobileLibraryRefreshRuns(setRefreshingLibrary),
+  );
   const libraryFocusedRef = useRef(true);
   const gridScrollRef = useRef<FlatList<LibraryEntry[]> | null>(null);
   // The library grid adapts exactly like browse and search: columns come from
@@ -1412,7 +1414,7 @@ export function LibraryScreen({
     }
     if (
       !isMobileLibraryRefreshAppActive((AppState.currentState ?? "unknown")) ||
-      refreshInFlightRef.current ||
+      libraryRefreshRuns.inFlight ||
       libraryEntries.length === 0 ||
       !libraryFocusedRef.current ||
       (!force &&
@@ -1426,16 +1428,11 @@ export function LibraryScreen({
       return;
     }
 
-    // Give each run its own signal. Reusing and clearing the prior object on
+    // Each run gets its own signal. Reusing and clearing the prior object on
     // foreground could revive a native request that was already cancelled
     // while the app was backgrounding.
-    const refreshSignal = {
-      aborted: !isMobileLibraryRefreshAppActive((AppState.currentState ?? "unknown")),
-    };
-    if (refreshSignal.aborted) return;
-    libraryRefreshAbortRef.current = refreshSignal;
-    refreshInFlightRef.current = true;
-    setRefreshingLibrary(true);
+    const refreshSignal = libraryRefreshRuns.start();
+    if (!refreshSignal) return;
     try {
       const result = await refreshMobileLibraryLatestChapters({
         entries: libraryEntries,
@@ -1479,8 +1476,7 @@ export function LibraryScreen({
       // old tree); the remounted library sweeps its own profile.
       if (!isMobileDatabaseRetiredError(error)) throw error;
     } finally {
-      refreshInFlightRef.current = false;
-      setRefreshingLibrary(false);
+      libraryRefreshRuns.finish(refreshSignal);
       if (
         foregroundCatchupPendingRef.current &&
         AppState.currentState === "active" &&
@@ -1497,6 +1493,7 @@ export function LibraryScreen({
     installedSources.loading,
     libraryEntries,
     libraryLoading,
+    libraryRefreshRuns,
     getSourceSettings,
     reloadLibrary,
     store,
@@ -1506,17 +1503,17 @@ export function LibraryScreen({
   ]);
 
   // Blur-abort: when the user taps a manga (which navigates away and blurs
-  // this screen) or otherwise leaves the library, flip the abort flag so the
-  // in-flight sweep yields the shared runtime queue to the foreground screen.
-  // On re-focus, clear the flag so the next sweep can proceed.
+  // this screen) or otherwise leaves the library, abort the in-flight sweep so
+  // it yields the shared runtime queue to the foreground screen, and end its
+  // spinner (see createMobileLibraryRefreshRuns).
   useFocusEffect(
     useCallback(() => {
       libraryFocusedRef.current = true;
       return () => {
-        libraryRefreshAbortRef.current.aborted = true;
+        libraryRefreshRuns.abort();
         libraryFocusedRef.current = false;
       };
-    }, []),
+    }, [libraryRefreshRuns]),
   );
 
   // The scheduler must outlive callback identity: `refreshLatestChapters`
@@ -1587,10 +1584,10 @@ export function LibraryScreen({
       const decision = getMobileLibraryRefreshLifecycleDecision({
         previous: appStateRef.current,
         next: nextAppState,
-        inFlight: refreshInFlightRef.current,
+        inFlight: libraryRefreshRuns.inFlight,
       });
       if (decision.abortCurrent) {
-        libraryRefreshAbortRef.current.aborted = true;
+        libraryRefreshRuns.abort();
         stopRefreshSchedule();
       }
       if (decision.refreshAfterInFlight) {
@@ -1608,7 +1605,7 @@ export function LibraryScreen({
       stopRefreshSchedule();
       subscription.remove();
     };
-  }, []);
+  }, [libraryRefreshRuns]);
 
   // iOS names collections in an alert, which has already closed by the time
   // the save settles: a create that does not go through ends the prompt
