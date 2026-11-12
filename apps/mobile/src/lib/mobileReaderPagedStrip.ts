@@ -254,10 +254,6 @@ export function mobileReaderPagedStripPlaceholderKey(chapterId: string): string 
   return `strip:${chapterId}:loading`;
 }
 
-export function isMobileReaderPagedStripPlaceholderKey(key: string): boolean {
-  return key.startsWith("strip:") && key.endsWith(":loading");
-}
-
 /**
  * In the open chapter's first pages (and nothing joined before it yet): warm
  * the previous chapter (its page list and last images), so a turn back from
