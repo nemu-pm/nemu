@@ -865,7 +865,7 @@ export const mobileStringsZh: MobileStrings = {
     feedbackSectionDescription: "振动反馈和读完提示",
     privacySection: "隐私",
     shareCrashReports: "共享崩溃报告",
-    shareCrashReportsHint: "nemu 崩溃时发送匿名报告，帮助我们修复问题",
+    shareCrashReportsHint: "nemu 崩溃时发送匿名报告",
     readerDescriptionWithFeedback: "阅读方向、滚动、页面布局与触感",
     agent: "Nemu Agent",
     agentBuiltInEnabled: "网站验证已就绪",

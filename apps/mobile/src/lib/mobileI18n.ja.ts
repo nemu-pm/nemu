@@ -919,7 +919,7 @@ export const mobileStringsJa: MobileStrings = {
     feedbackSectionDescription: "振動と読了時のヒント",
     privacySection: "プライバシー",
     shareCrashReports: "クラッシュレポートを共有",
-    shareCrashReportsHint: "nemu がクラッシュしたときに匿名のレポートを送信し、修正に役立てます",
+    shareCrashReportsHint: "nemu がクラッシュしたときに匿名のレポートを送信します",
     readerDescriptionWithFeedback:
       "読み方向、スクロール、ページレイアウトと触覚",
     agent: "Nemu Agent",

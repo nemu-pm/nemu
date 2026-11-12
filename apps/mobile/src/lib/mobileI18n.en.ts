@@ -910,7 +910,7 @@ export const mobileStringsEn: MobileStrings = {
     feedbackSectionDescription: "Vibration and completion cues",
     privacySection: "Privacy",
     shareCrashReports: "Share crash reports",
-    shareCrashReportsHint: "Sends anonymous reports when nemu crashes, so we can fix it.",
+    shareCrashReportsHint: "Sends an anonymous report when nemu crashes.",
     readerDescriptionWithFeedback:
       "Reading direction, scrolling, page layout, and haptics",
     agent: "Nemu Agent",
