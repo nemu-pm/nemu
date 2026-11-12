@@ -34,6 +34,7 @@ import {
   readMobileDownloadTitle,
 } from "./mobileDownloadStore";
 import {
+  MobileDownloadPageError,
   runMobileChapterDownload,
   type MobileDownloadPageSource,
 } from "./mobileDownloadRunner";
@@ -85,6 +86,12 @@ export type MobileDownloadedTitle = {
 
 type StopReason = "pause" | "cancel" | "scope" | "network" | "suspend";
 
+/** Waits the queue keeps (tests shorten them). */
+export type MobileDownloadTimings = {
+  /** Before asking again for a page the source says is gone. */
+  missingPageRetryMs?: number;
+};
+
 const SAVE_DELAY_MS = 400;
 /** A chapter that failed this shortly before the network went away failed because of it. */
 export const MOBILE_DOWNLOAD_NETWORK_LOSS_WINDOW_MS = 15_000;
@@ -107,6 +114,7 @@ export class MobileDownloadManager {
   constructor(
     private readonly files: MobileDownloadFiles,
     private readonly now: () => number = Date.now,
+    private readonly timings: MobileDownloadTimings = {},
   ) {}
 
   getState = (): MobileDownloadState => this.state;
@@ -437,6 +445,7 @@ export class MobileDownloadManager {
             loadPages: access.loadPages,
             fetchImage: access.fetchImage,
             now: this.now,
+            missingPageRetryMs: this.timings.missingPageRetryMs,
             onProgress: (progress) => {
               if (this.running.get(job.key) !== run || run.stop) return;
               this.update(progressMobileDownloadJob(this.state, job.key, progress));
@@ -473,7 +482,8 @@ export class MobileDownloadManager {
           return;
         }
         const message = error instanceof Error ? error.message : String(error);
-        this.update(failMobileDownloadJob(this.state, job.key, message, this.now()));
+        const missingPage = error instanceof MobileDownloadPageError ? error.missingPage : undefined;
+        this.update(failMobileDownloadJob(this.state, job.key, message, this.now(), missingPage));
       } finally {
         if (this.running.get(job.key) === run) this.running.delete(job.key);
         this.pump();

@@ -1492,6 +1492,7 @@ export const mobileStringsJa: MobileStrings = {
     jobDownloading: "ダウンロード中",
     jobPaused: "一時停止中",
     jobFailed: "失敗",
+    jobPageMissing: "ソースの{{page}}ページ目が欠けています",
     jobProgress: "{{done}}/{{total}}ページ",
     downloadedSection: "ダウンロード済み",
     chapterCountOne: "1話",

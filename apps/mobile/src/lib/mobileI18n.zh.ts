@@ -1406,6 +1406,7 @@ export const mobileStringsZh: MobileStrings = {
     jobDownloading: "正在下载",
     jobPaused: "已暂停",
     jobFailed: "失败",
+    jobPageMissing: "来源缺少第 {{page}} 页",
     jobProgress: "{{done}}/{{total}} 页",
     downloadedSection: "已下载",
     chapterCountOne: "1 章",

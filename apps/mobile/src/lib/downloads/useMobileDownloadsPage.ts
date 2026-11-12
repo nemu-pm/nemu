@@ -52,7 +52,9 @@ export function useMobileDownloadsPage() {
             : job.status === "paused"
               ? strings.downloads.jobPaused
               : job.status === "failed"
-                ? strings.downloads.jobFailed
+                ? job.missingPage
+                  ? formatMobileString(strings.downloads.jobPageMissing, { page: job.missingPage })
+                  : strings.downloads.jobFailed
                 : strings.downloads.jobQueued;
         return {
           key: job.key,

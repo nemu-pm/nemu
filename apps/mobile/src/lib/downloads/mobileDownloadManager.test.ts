@@ -10,6 +10,7 @@ import {
   mobileDownloadPartialDirectory,
   mobileDownloadScopeDirectory,
 } from "./mobileDownloadPaths";
+import { MOBILE_DOWNLOAD_MISSING_PAGE_ATTEMPTS } from "./mobileDownloadRetry";
 import { runMobileChapterDownload } from "./mobileDownloadRunner";
 import type { MobileDownloadJob } from "./mobileDownloadTypes";
 
@@ -36,6 +37,8 @@ type FakeOptions = {
   body?: (uri: string) => Uint8Array;
   /** Holds every image fetch until released. */
   gate?: Promise<void>;
+  /** Fails an image fetch with this error instead. */
+  fail?: (uri: string) => Error | null;
   /** The work's chapter index the source returns (default: c2, c1). */
   chapters?: () => ChapterSummary[] | null;
   metadata?: () => MangaMetadata | null;
@@ -65,6 +68,8 @@ function setup(options: FakeOptions = {}) {
       fetched.push(request);
       await options.gate;
       if (signal.aborted) throw signal.reason;
+      const failure = options.fail?.(request.uri);
+      if (failure) throw failure;
       const uri = `file:///tmp/nemu-http-${(tempId += 1)}.part`;
       files.putExternal(uri, options.body?.(request.uri) ?? JPEG);
       return { fileUri: uri };
@@ -177,6 +182,52 @@ describe("chapter download runner", () => {
     const before = calls;
     await runMobileChapterDownload(job("c1"), deps, new AbortController().signal);
     expect(calls - before).toBe(2);
+  });
+
+  test("a page the source says is gone is asked for a few times, then fails the chapter naming it", async () => {
+    const missing = setup({
+      fail: (uri) => (uri.endsWith("/1.jpg") ? new Error("HTTP file download failed with status 404.") : null),
+    });
+    const run = runMobileChapterDownload(
+      job("c1"),
+      {
+        files: missing.files,
+        scopeDirectory: scope,
+        loadPages: missing.access.loadPages,
+        fetchImage: missing.access.fetchImage,
+        now: () => 1,
+        onProgress: () => undefined,
+        missingPageRetryMs: 0,
+      },
+      new AbortController().signal,
+    );
+    await expect(run).rejects.toMatchObject({ name: "MobileDownloadPageError", missingPage: 2 });
+    expect(missing.fetched.filter((request) => request.uri.endsWith("/1.jpg"))).toHaveLength(
+      MOBILE_DOWNLOAD_MISSING_PAGE_ATTEMPTS,
+    );
+  });
+
+  test("a page that fails once with a 404 and then arrives is saved", async () => {
+    let answered = 0;
+    const flaky = setup({
+      fail: (uri) =>
+        uri.endsWith("/0.jpg") && (answered += 1) === 1 ? new Error("HTTP file download failed with status 404.") : null,
+    });
+    await expect(
+      runMobileChapterDownload(
+        job("c1"),
+        {
+          files: flaky.files,
+          scopeDirectory: scope,
+          loadPages: flaky.access.loadPages,
+          fetchImage: flaky.access.fetchImage,
+          now: () => 1,
+          onProgress: () => undefined,
+          missingPageRetryMs: 0,
+        },
+        new AbortController().signal,
+      ),
+    ).resolves.toMatchObject({ pageCount: 3 });
   });
 });
 
@@ -392,6 +443,28 @@ describe("download manager", () => {
     manager.resume(new Set([key]));
     await flush();
     expect(manager.getState().chapters[key]).toBeDefined();
+  });
+
+  test("a chapter with a missing page fails, says which, and the queue moves on", async () => {
+    let clock = 100_000;
+    const fake = setup({
+      fail: (uri) => (uri.endsWith("/1.jpg") ? new Error("HTTP file download failed with status 410.") : null),
+      pages: (chapterId) => (chapterId === "c1" ? remotePages(3) : remotePages(1)),
+    });
+    const manager = new MobileDownloadManager(fake.files, () => clock, { missingPageRetryMs: 0 });
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.enqueue([request("c1"), request("c2")]);
+    await flush(60);
+    expect(manager.getState().jobs).toMatchObject([{ status: "failed", missingPage: 2 }]);
+    expect(Object.values(manager.getState().chapters).map((item) => item.chapter.id)).toEqual(["c2"]);
+    // Not the network's fault: it stays failed when the network goes away.
+    clock += 1_000;
+    manager.setNetwork({ connected: false, unmetered: null });
+    expect(manager.getState().jobs[0]).toMatchObject({ status: "failed", missingPage: 2 });
+    // A retry starts clean.
+    manager.resume(null);
+    expect(manager.getState().jobs[0]?.missingPage).toBeUndefined();
   });
 
   test("deletes a title's chapters and every download", async () => {

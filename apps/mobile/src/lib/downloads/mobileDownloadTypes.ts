@@ -35,6 +35,8 @@ export type MobileDownloadJob = MobileDownloadMangaRef & {
   bytes: number;
   /** Why the last attempt failed (English, for diagnostics). */
   error?: string;
+  /** Failed: the page (1-based) the source answered with 404 or 410. */
+  missingPage?: number;
   createdAt: number;
   updatedAt: number;
 };

@@ -9,6 +9,11 @@ import {
   mobileDownloadPartialDirectory,
   sniffMobileDownloadImageFormat,
 } from "./mobileDownloadPaths";
+import {
+  MOBILE_DOWNLOAD_MISSING_PAGE_ATTEMPTS,
+  MOBILE_DOWNLOAD_MISSING_PAGE_RETRY_MS,
+  isMobileDownloadMissingPageError,
+} from "./mobileDownloadRetry";
 import { writeMobileDownloadTitle } from "./mobileDownloadStore";
 import type {
   MobileDownloadJob,
@@ -51,6 +56,8 @@ export type MobileDownloadRunnerDeps = {
   onProgress(progress: { pagesDone: number; pageCount: number; bytes: number }): void;
   /** Pages fetched at once within the chapter. */
   pageConcurrency?: number;
+  /** Wait before asking again for a page the source says is gone. */
+  missingPageRetryMs?: number;
 };
 
 export type MobileDownloadRunResult = {
@@ -60,7 +67,11 @@ export type MobileDownloadRunResult = {
 };
 
 export class MobileDownloadPageError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** The page (1-based) the source answered with 404 or 410, every try. */
+    readonly missingPage?: number,
+  ) {
     super(message);
     this.name = "MobileDownloadPageError";
   }
@@ -74,6 +85,19 @@ function throwIfAborted(signal: AbortSignal): void {
   throw signal.reason instanceof Error
     ? signal.reason
     : new DOMException("The operation was aborted.", "AbortError");
+}
+
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      if (signal.aborted) reject(signal.reason);
+      else resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done);
+  });
 }
 
 function isRemoteUri(uri: string): boolean {
@@ -169,23 +193,44 @@ export async function runMobileChapterDownload(
     const run = new AbortController();
     const forward = () => run.abort(signal.reason);
     signal.addEventListener("abort", forward);
+    const savePage = async (index: number) => {
+      const page = (await source.resolvePage(index, run.signal)) ?? source.pages[index]!;
+      throwIfAborted(run.signal);
+      if (page.imageProcessing === "failed") {
+        throw new MobileDownloadPageError("The source could not process a page image.");
+      }
+      if (page.imageUri) {
+        record(index, page, await savePageImage(deps, partial, index, page, run.signal));
+      } else if (page.text) {
+        record(index, page, undefined);
+      } else {
+        throw new MobileDownloadPageError("A page has neither an image nor text.");
+      }
+    };
+    // A page the source says is gone (404, 410) is asked for a few times,
+    // then fails the chapter naming it.
+    const savePageOrMissing = async (index: number) => {
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await savePage(index);
+          return;
+        } catch (error) {
+          throwIfAborted(run.signal);
+          if (!isMobileDownloadMissingPageError(error)) throw error;
+          if (attempt >= MOBILE_DOWNLOAD_MISSING_PAGE_ATTEMPTS) {
+            const detail = error instanceof Error ? error.message : String(error);
+            throw new MobileDownloadPageError(`Page ${index + 1} is missing on the source: ${detail}`, index + 1);
+          }
+          await wait(deps.missingPageRetryMs ?? MOBILE_DOWNLOAD_MISSING_PAGE_RETRY_MS, run.signal);
+        }
+      }
+    };
     let cursor = 0;
     const worker = async () => {
       while (cursor < pending.length) {
         const index = pending[cursor++]!;
         throwIfAborted(run.signal);
-        const page = (await source.resolvePage(index, run.signal)) ?? source.pages[index]!;
-        throwIfAborted(run.signal);
-        if (page.imageProcessing === "failed") {
-          throw new MobileDownloadPageError("The source could not process a page image.");
-        }
-        if (page.imageUri) {
-          record(index, page, await savePageImage(deps, partial, index, page, run.signal));
-        } else if (page.text) {
-          record(index, page, undefined);
-        } else {
-          throw new MobileDownloadPageError("A page has neither an image nor text.");
-        }
+        await savePageOrMissing(index);
         report();
       }
     };

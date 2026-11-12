@@ -76,6 +76,15 @@ describe("download queue", () => {
     expect(requeueMobileDownloadJobsFailedSince(state, 10, 23)).toBe(state);
   });
 
+  test("a chapter with a missing page stays failed, keeps the page across a relaunch and retries clean", () => {
+    let state = enqueueMobileDownloads(createMobileDownloadState(), [request("c1")], 1);
+    state = failMobileDownloadJob(startMobileDownloadJob(state, key("c1"), 20), key("c1"), "status 404", 21, 5);
+    expect(requeueMobileDownloadJobsFailedSince(state, 10, 22)).toBe(state);
+    const restored = restoreMobileDownloadState(JSON.parse(JSON.stringify(state)));
+    expect(restored.jobs[0]).toMatchObject({ status: "failed", missingPage: 5 });
+    expect(resumeMobileDownloads(restored, null, 23).jobs[0]).toMatchObject({ status: "queued", missingPage: undefined });
+  });
+
   test("pause, resume and cancel", () => {
     let state = enqueueMobileDownloads(createMobileDownloadState(), [request("c1"), request("c2")], 1);
     state = startMobileDownloadJob(state, key("c1"), 2);
