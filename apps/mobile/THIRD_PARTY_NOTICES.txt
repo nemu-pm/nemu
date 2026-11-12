@@ -1,4 +1,4 @@
-THIRD-PARTY SOFTWARE NOTICES - nemu 1.0.1
+THIRD-PARTY SOFTWARE NOTICES - nemu 1.0.2
 
 ================================================================================
 @babel/runtime 7.28.4
