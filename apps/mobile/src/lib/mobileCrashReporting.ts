@@ -8,12 +8,14 @@ import {
 } from "./mobileCrashReportingOptions";
 import {
   readMobileCrashReportsChoiceText,
+  removeSentryInstallationFile,
   writeMobileCrashReportsChoiceText,
 } from "./mobileCrashReportsStorage";
 
 /**
- * Crash and error reporting (Sentry): JS errors, native crashes and a small
- * sample of performance traces, scrubbed by `@nemu/core/crash-reporting`.
+ * Crash and error reporting (Sentry): JS errors, native crashes, sessions
+ * (release health) and a small sample of performance traces, scrubbed by
+ * `@nemu/core/crash-reporting`.
  *
  * Off unless the bundle has a DSN (`EXPO_PUBLIC_SENTRY_DSN`, set for
  * production bundles in the root `.env.production`; dev servers, tests and
@@ -53,13 +55,17 @@ function start(): void {
       }),
     ],
   });
-  // An empty user: without one the native SDK fills in its per-install ID
-  // as the user of native crash reports. (JS events drop the user entirely.)
+  // An empty user: without one the native SDK fills in its installation ID
+  // (new each launch, see removeSentryInstallationFile) as the user of native
+  // crash reports. (JS events drop the user entirely.)
   Sentry.setUser({});
 }
 
 /** Starts reporting when available and allowed. Called once by the entry file. */
 export function startMobileCrashReporting(): boolean {
+  // Every launch, opted out or not, so no installation ID outlives a launch
+  // (including one left by an earlier version).
+  removeSentryInstallationFile();
   if (!DSN || !getMobileCrashReportsEnabled()) return false;
   sending = true;
   start();
@@ -69,7 +75,10 @@ export function startMobileCrashReporting(): boolean {
 
 /**
  * The Settings switch. Off stops delivery at once and closes the SDK (the
- * native crash handler included); on starts it again in this session.
+ * native crash handler and session tracking included); on starts it again in
+ * this session. Sessions are sent by the native SDK and never pass through
+ * `beforeSend`, so closing is what stops them; on iOS closing ends the open
+ * session, which sends that one last update.
  */
 export function setMobileCrashReportsEnabled(next: boolean): void {
   enabled = next;
@@ -80,7 +89,7 @@ export function setMobileCrashReportsEnabled(next: boolean): void {
     start();
   } else if (started) {
     started = false;
-    void Sentry.close();
+    void Sentry.close().finally(removeSentryInstallationFile);
   }
 }
 
