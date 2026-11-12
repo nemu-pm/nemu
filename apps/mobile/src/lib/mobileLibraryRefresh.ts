@@ -58,6 +58,136 @@ export function getMobileLibraryRefreshLifecycleDecision(options: {
   };
 }
 
+/**
+ * The Library screen's refresh lifecycle (audit library-refresh.md A/B): one
+ * run at a time, the launch check that waited for the rows, the foreground
+ * catch-up, focus and app state. The screen keeps one of these in a ref,
+ * dispatches, and runs the effects the reducer hands back; the timers, the
+ * abort flag and the spinner stay in the screen.
+ */
+export type MobileLibraryRefreshState = {
+  phase: "idle" | "running";
+  /** A launch check asked before the library rows had loaded. */
+  launchPending: boolean;
+  /** The app came to the foreground while a run was in flight. */
+  catchupPending: boolean;
+  focused: boolean;
+  /** Kept by the AppState listener; RN updates `currentState` and emits `change` together. */
+  appState: string;
+};
+
+export type MobileLibraryRefreshEvent =
+  | {
+      type: "refresh-requested";
+      interactive: boolean;
+      force: boolean;
+      /** The library rows or the installed sources are still loading. */
+      loading: boolean;
+      hasEntries: boolean;
+      /** Read only when the other guards pass. */
+      stale: () => boolean;
+    }
+  /** The idle task after the rows loaded, for the launch check that waited. */
+  | { type: "launch-refresh" }
+  | { type: "finished" }
+  | { type: "focused" }
+  | { type: "blurred" }
+  | { type: "app-state"; next: string };
+
+export type MobileLibraryRefreshEffect =
+  /** Run the sweep now (the request passed every guard). */
+  | "start"
+  /** Flip the current run's abort flag. */
+  | "abort"
+  /** Ask for a refresh (goes through `refresh-requested` and its guards). */
+  | "refresh"
+  /** Ask for a refresh once the finishing run has unwound. */
+  | "catch-up"
+  | "stop-schedule"
+  | "start-schedule";
+
+export function initialMobileLibraryRefreshState(appState: string): MobileLibraryRefreshState {
+  return { phase: "idle", launchPending: false, catchupPending: false, focused: true, appState };
+}
+
+export function reduceMobileLibraryRefresh(
+  state: MobileLibraryRefreshState,
+  event: MobileLibraryRefreshEvent,
+): { state: MobileLibraryRefreshState; effects: MobileLibraryRefreshEffect[] } {
+  switch (event.type) {
+    case "refresh-requested": {
+      if (event.loading) {
+        // The launch sweep fires on the first idle frame, usually before the
+        // rows have loaded; it runs once they have instead of being skipped.
+        if (event.interactive || state.launchPending) return { state, effects: [] };
+        return { state: { ...state, launchPending: true }, effects: [] };
+      }
+      if (
+        !isMobileLibraryRefreshAppActive(state.appState) ||
+        state.phase === "running" ||
+        !event.hasEntries ||
+        !state.focused ||
+        (!event.force && !event.stale())
+      ) {
+        return { state, effects: [] };
+      }
+      return { state: { ...state, phase: "running" }, effects: ["start"] };
+    }
+    case "launch-refresh":
+      if (!state.launchPending) return { state, effects: [] };
+      return { state: { ...state, launchPending: false }, effects: ["refresh"] };
+    case "finished": {
+      if (state.phase !== "running") return { state, effects: [] };
+      const catchUp =
+        state.catchupPending && isMobileLibraryRefreshAppActive(state.appState) && state.focused;
+      return {
+        state: { ...state, phase: "idle", catchupPending: catchUp ? false : state.catchupPending },
+        effects: catchUp ? ["catch-up"] : [],
+      };
+    }
+    case "focused":
+      return { state: { ...state, focused: true }, effects: [] };
+    case "blurred":
+      // Leaving the library yields the shared source runtime to the screen
+      // the user went to; the flag on a finished run is inert.
+      return { state: { ...state, focused: false }, effects: ["abort"] };
+    case "app-state": {
+      const decision = getMobileLibraryRefreshLifecycleDecision({
+        previous: state.appState,
+        next: event.next,
+        inFlight: state.phase === "running",
+      });
+      const effects: MobileLibraryRefreshEffect[] = [];
+      if (decision.abortCurrent) effects.push("abort", "stop-schedule");
+      if (decision.refreshNow) effects.push("refresh");
+      if (isMobileLibraryRefreshAppActive(event.next)) effects.push("start-schedule");
+      return {
+        state: {
+          ...state,
+          appState: event.next,
+          catchupPending: decision.refreshAfterInFlight || state.catchupPending,
+        },
+        effects,
+      };
+    }
+  }
+}
+
+/**
+ * Reduces in place on the screen's ref and hands back the effects. A module
+ * function rather than a `useCallback` so the effects that dispatch keep their
+ * empty dependency lists (the AppState scheduler must not resubscribe on
+ * callback identity).
+ */
+export function dispatchMobileLibraryRefresh(
+  holder: { current: MobileLibraryRefreshState },
+  event: MobileLibraryRefreshEvent,
+): MobileLibraryRefreshEffect[] {
+  const next = reduceMobileLibraryRefresh(holder.current, event);
+  holder.current = next.state;
+  return next.effects;
+}
+
 export type MobileLibraryRefreshResult = {
   checked: number;
   refreshed: number;

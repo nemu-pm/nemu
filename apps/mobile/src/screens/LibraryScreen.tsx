@@ -182,10 +182,11 @@ import {
 } from "@/lib/mobileLibrarySheetLayout";
 import {
   MOBILE_LIBRARY_REFRESH_INTERVAL_MS,
-  getMobileLibraryRefreshLifecycleDecision,
   hasMobileLibraryStaleSourceLinks,
+  initialMobileLibraryRefreshState,
   isMobileLibraryRefreshAppActive,
   findInstalledSourceForLink,
+  dispatchMobileLibraryRefresh,
   refreshMobileLibraryLatestChapters,
 } from "@/lib/mobileLibraryRefresh";
 import { resolveMobileSheetHeaderMetrics } from "@/lib/mobileNativeSheet";
@@ -926,16 +927,19 @@ export function LibraryScreen({
   const [membershipSheetEntry, setMembershipSheetEntry] = useState<LibraryEntry | null>(null);
   const toast = useMobileToast();
   const pendingSheetTransitionRef = useRef<PendingLibrarySheetTransition | null>(null);
-  const refreshInFlightRef = useRef(false);
   const retryDataGuardRef = useRef(false);
-  const appStateRef = useRef((AppState.currentState ?? "unknown"));
-  const foregroundCatchupPendingRef = useRef(false);
+  // The latest-chapter refresh's lifecycle: one run at a time, the launch
+  // check that waited for the rows, the foreground catch-up, focus and app
+  // state. The reducer (mobileLibraryRefresh.ts) decides; `dispatchMobileLibraryRefresh`
+  // on this ref hands back what to do here.
+  const libraryRefreshRef = useRef(
+    initialMobileLibraryRefreshState(AppState.currentState ?? "unknown"),
+  );
   // Abort flag for the background latest-chapter refresh. Its operations run
   // at `background` priority, so a tap's requests already go first on the
   // shared source runtime; flipping `aborted` (on blur) also stops the sweep
   // from queueing more work while the user is elsewhere.
   const libraryRefreshAbortRef = useRef<{ aborted: boolean }>({ aborted: false });
-  const libraryFocusedRef = useRef(true);
   const gridScrollRef = useRef<FlatList<LibraryEntry[]> | null>(null);
   // The library grid adapts exactly like browse and search: columns come from
   // the list's measured width minus the scaffold's safe-area gutters (an even
@@ -1123,7 +1127,7 @@ export function LibraryScreen({
     drawnGrid.entries === visibleEntries || drawnGrid.scope !== gridScope || isMobileGridGlideWindowOpen()
       ? null
       : getMobileListOrderChange(gridIds(drawnGrid.entries), gridIds(visibleEntries));
-  const holdDrawnGrid = gridOrderChange !== null && libraryFocusedRef.current;
+  const holdDrawnGrid = gridOrderChange !== null && libraryRefreshRef.current.focused;
   if (!holdDrawnGrid && drawnGrid.entries !== visibleEntries) {
     setDrawnGrid({ entries: visibleEntries, scope: gridScope });
   }
@@ -1403,38 +1407,29 @@ export function LibraryScreen({
     options: { force?: boolean; interactive?: boolean } = {}
   ) => {
     const force = options.force ?? false;
-    if (libraryLoading || installedSources.loading) {
-      // The launch sweep fires on the first idle frame, usually before the
-      // library rows have loaded; run it once they have (see below) instead
-      // of skipping the launch check entirely.
-      if (!options.interactive) launchRefreshPendingRef.current = true;
-      return;
-    }
-    if (
-      !isMobileLibraryRefreshAppActive((AppState.currentState ?? "unknown")) ||
-      refreshInFlightRef.current ||
-      libraryEntries.length === 0 ||
-      !libraryFocusedRef.current ||
-      (!force &&
-        !hasMobileLibraryStaleSourceLinks(
+    const effects = dispatchMobileLibraryRefresh(libraryRefreshRef, {
+      type: "refresh-requested",
+      interactive: options.interactive ?? false,
+      force,
+      // A launch check that finds the rows still loading waits for them (the
+      // idle task below) instead of being skipped.
+      loading: libraryLoading || installedSources.loading,
+      hasEntries: libraryEntries.length > 0,
+      stale: () =>
+        hasMobileLibraryStaleSourceLinks(
           libraryEntries,
           Date.now(),
           MOBILE_LIBRARY_REFRESH_INTERVAL_MS,
           installedSources.data,
-        ))
-    ) {
-      return;
-    }
+        ),
+    });
+    if (!effects.includes("start")) return;
 
     // Give each run its own signal. Reusing and clearing the prior object on
     // foreground could revive a native request that was already cancelled
     // while the app was backgrounding.
-    const refreshSignal = {
-      aborted: !isMobileLibraryRefreshAppActive((AppState.currentState ?? "unknown")),
-    };
-    if (refreshSignal.aborted) return;
+    const refreshSignal = { aborted: false };
     libraryRefreshAbortRef.current = refreshSignal;
-    refreshInFlightRef.current = true;
     setRefreshingLibrary(true);
     try {
       const result = await refreshMobileLibraryLatestChapters({
@@ -1479,14 +1474,10 @@ export function LibraryScreen({
       // old tree); the remounted library sweeps its own profile.
       if (!isMobileDatabaseRetiredError(error)) throw error;
     } finally {
-      refreshInFlightRef.current = false;
       setRefreshingLibrary(false);
       if (
-        foregroundCatchupPendingRef.current &&
-        AppState.currentState === "active" &&
-        libraryFocusedRef.current
+        dispatchMobileLibraryRefresh(libraryRefreshRef, { type: "finished" }).includes("catch-up")
       ) {
-        foregroundCatchupPendingRef.current = false;
         setTimeout(() => {
           void refreshLatestChapters();
         }, 0);
@@ -1511,10 +1502,13 @@ export function LibraryScreen({
   // On re-focus, clear the flag so the next sweep can proceed.
   useFocusEffect(
     useCallback(() => {
-      libraryFocusedRef.current = true;
+      dispatchMobileLibraryRefresh(libraryRefreshRef, { type: "focused" });
       return () => {
-        libraryRefreshAbortRef.current.aborted = true;
-        libraryFocusedRef.current = false;
+        if (
+          dispatchMobileLibraryRefresh(libraryRefreshRef, { type: "blurred" }).includes("abort")
+        ) {
+          libraryRefreshAbortRef.current.aborted = true;
+        }
       };
     }, []),
   );
@@ -1523,11 +1517,11 @@ export function LibraryScreen({
   // re-creates on every library/source write (including the reload its own
   // sweep triggers), and re-arming the schedule on each one restarted the
   // interval and queued redundant initial sweeps.
-  // Set when the launch update check found the library still loading.
-  const launchRefreshPendingRef = useRef(false);
+  // The launch update check that found the library still loading runs once
+  // the rows are there.
   useEffect(() => {
     if (
-      !launchRefreshPendingRef.current ||
+      !libraryRefreshRef.current.launchPending ||
       libraryLoading ||
       installedSources.loading
     ) {
@@ -1537,8 +1531,13 @@ export function LibraryScreen({
     // keep every title's chapter list cached, so opening a title from the
     // library paints at once instead of waiting on its source.
     const task = scheduleMobileIdleTask(() => {
-      launchRefreshPendingRef.current = false;
-      void refreshLatestChapters();
+      if (
+        dispatchMobileLibraryRefresh(libraryRefreshRef, { type: "launch-refresh" }).includes(
+          "refresh",
+        )
+      ) {
+        void refreshLatestChapters();
+      }
     });
     return () => task.cancel();
   }, [installedSources.loading, libraryLoading, refreshLatestChapters]);
@@ -1562,10 +1561,7 @@ export function LibraryScreen({
     };
 
     const startRefreshSchedule = (scheduleInitial: boolean) => {
-      if (
-        interval ||
-        !isMobileLibraryRefreshAppActive((AppState.currentState ?? "unknown"))
-      ) {
+      if (interval || !isMobileLibraryRefreshAppActive(libraryRefreshRef.current.appState)) {
         return;
       }
       // Defer only the first mounted sweep until render and any in-flight
@@ -1584,24 +1580,14 @@ export function LibraryScreen({
 
     startRefreshSchedule(true);
     const subscription = AppState.addEventListener("change", (nextAppState) => {
-      const decision = getMobileLibraryRefreshLifecycleDecision({
-        previous: appStateRef.current,
+      const effects = dispatchMobileLibraryRefresh(libraryRefreshRef, {
+        type: "app-state",
         next: nextAppState,
-        inFlight: refreshInFlightRef.current,
       });
-      if (decision.abortCurrent) {
-        libraryRefreshAbortRef.current.aborted = true;
-        stopRefreshSchedule();
-      }
-      if (decision.refreshAfterInFlight) {
-        foregroundCatchupPendingRef.current = true;
-      } else if (decision.refreshNow) {
-        void refreshLatestChapters();
-      }
-      appStateRef.current = nextAppState;
-      if (isMobileLibraryRefreshAppActive(nextAppState)) {
-        startRefreshSchedule(false);
-      }
+      if (effects.includes("abort")) libraryRefreshAbortRef.current.aborted = true;
+      if (effects.includes("stop-schedule")) stopRefreshSchedule();
+      if (effects.includes("refresh")) void refreshLatestChapters();
+      if (effects.includes("start-schedule")) startRefreshSchedule(false);
     });
 
     return () => {

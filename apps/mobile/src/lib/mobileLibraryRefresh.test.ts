@@ -13,8 +13,13 @@ import {
   hasMobileLibraryStaleSourceLinks,
   refreshMobileLibraryLatestChapters,
   getMobileLibraryRefreshLifecycleDecision,
+  dispatchMobileLibraryRefresh,
+  initialMobileLibraryRefreshState,
   isMobileLibraryRefreshAppActive,
+  reduceMobileLibraryRefresh,
   sourceLinkNeedsLatestRefresh,
+  type MobileLibraryRefreshEvent,
+  type MobileLibraryRefreshState,
 } from "./mobileLibraryRefresh";
 
 function installedSource(overrides: Partial<InstalledSource> = {}): InstalledSource {
@@ -104,6 +109,125 @@ describe("mobile library refresh", () => {
       abortCurrent: false,
       refreshNow: false,
       refreshAfterInFlight: true,
+    });
+  });
+
+  describe("reduceMobileLibraryRefresh (LibraryScreen's lifecycle)", () => {
+    const request = (
+      overrides: Partial<Extract<MobileLibraryRefreshEvent, { type: "refresh-requested" }>> = {},
+    ): MobileLibraryRefreshEvent => ({
+      type: "refresh-requested",
+      interactive: false,
+      force: false,
+      loading: false,
+      hasEntries: true,
+      stale: () => true,
+      ...overrides,
+    });
+    const idle = (overrides: Partial<MobileLibraryRefreshState> = {}): MobileLibraryRefreshState => ({
+      ...initialMobileLibraryRefreshState("active"),
+      ...overrides,
+    });
+    const running = (overrides: Partial<MobileLibraryRefreshState> = {}) =>
+      idle({ phase: "running", ...overrides });
+
+    test("a launch check before the rows loaded waits; an interactive one does not", () => {
+      const waiting = reduceMobileLibraryRefresh(idle(), request({ loading: true }));
+      expect(waiting).toEqual({ state: idle({ launchPending: true }), effects: [] });
+      expect(reduceMobileLibraryRefresh(idle(), request({ loading: true, interactive: true }))).toEqual({
+        state: idle(),
+        effects: [],
+      });
+      // Once the rows are there the idle task asks for the refresh.
+      expect(reduceMobileLibraryRefresh(waiting.state, { type: "launch-refresh" })).toEqual({
+        state: idle(),
+        effects: ["refresh"],
+      });
+      expect(reduceMobileLibraryRefresh(idle(), { type: "launch-refresh" }).effects).toEqual([]);
+    });
+
+    test("starts only when active, idle, focused, with entries, and stale or forced", () => {
+      expect(reduceMobileLibraryRefresh(idle(), request())).toEqual({
+        state: running(),
+        effects: ["start"],
+      });
+      let staleRead = false;
+      expect(reduceMobileLibraryRefresh(idle({ appState: "background" }), request()).effects).toEqual([]);
+      expect(reduceMobileLibraryRefresh(running(), request()).effects).toEqual([]);
+      expect(reduceMobileLibraryRefresh(idle(), request({ hasEntries: false })).effects).toEqual([]);
+      expect(reduceMobileLibraryRefresh(idle({ focused: false }), request()).effects).toEqual([]);
+      expect(
+        reduceMobileLibraryRefresh(
+          idle(),
+          request({
+            stale: () => {
+              staleRead = true;
+              return false;
+            },
+          }),
+        ).effects,
+      ).toEqual([]);
+      expect(staleRead).toBe(true);
+      expect(reduceMobileLibraryRefresh(idle(), request({ force: true, stale: () => false })).effects).toEqual([
+        "start",
+      ]);
+    });
+
+    test("a run finishes into idle; a foreground that arrived meanwhile is caught up once", () => {
+      expect(reduceMobileLibraryRefresh(running(), { type: "finished" })).toEqual({
+        state: idle(),
+        effects: [],
+      });
+      expect(reduceMobileLibraryRefresh(running({ catchupPending: true }), { type: "finished" })).toEqual({
+        state: idle(),
+        effects: ["catch-up"],
+      });
+      // Not focused any more: the catch-up waits for the next chance.
+      expect(
+        reduceMobileLibraryRefresh(running({ catchupPending: true, focused: false }), { type: "finished" }),
+      ).toEqual({ state: idle({ catchupPending: true, focused: false }), effects: [] });
+      expect(reduceMobileLibraryRefresh(idle(), { type: "finished" }).effects).toEqual([]);
+    });
+
+    test("blur aborts the run and focus lets the next one start", () => {
+      expect(reduceMobileLibraryRefresh(running(), { type: "blurred" })).toEqual({
+        state: running({ focused: false }),
+        effects: ["abort"],
+      });
+      expect(reduceMobileLibraryRefresh(idle({ focused: false }), { type: "focused" })).toEqual({
+        state: idle(),
+        effects: [],
+      });
+    });
+
+    test("app state: background aborts and stops the schedule; foreground refreshes or flags a catch-up", () => {
+      expect(reduceMobileLibraryRefresh(running(), { type: "app-state", next: "background" })).toEqual({
+        state: running({ appState: "background" }),
+        effects: ["abort", "stop-schedule"],
+      });
+      expect(reduceMobileLibraryRefresh(idle(), { type: "app-state", next: "inactive" })).toEqual({
+        state: idle({ appState: "inactive" }),
+        effects: ["abort", "stop-schedule"],
+      });
+      expect(
+        reduceMobileLibraryRefresh(idle({ appState: "background" }), { type: "app-state", next: "active" }),
+      ).toEqual({ state: idle(), effects: ["refresh", "start-schedule"] });
+      expect(
+        reduceMobileLibraryRefresh(running({ appState: "inactive" }), { type: "app-state", next: "active" }),
+      ).toEqual({ state: running({ catchupPending: true }), effects: ["start-schedule"] });
+      // Active to active (a repeated event): the schedule is re-armed only if it stopped.
+      expect(reduceMobileLibraryRefresh(idle(), { type: "app-state", next: "active" })).toEqual({
+        state: idle(),
+        effects: ["start-schedule"],
+      });
+    });
+
+    test("the screen's dispatch advances its ref and hands back the effects", () => {
+      const holder = { current: idle() };
+      expect(dispatchMobileLibraryRefresh(holder, request())).toEqual(["start"]);
+      expect(holder.current).toEqual(running());
+      expect(dispatchMobileLibraryRefresh(holder, { type: "finished" })).toEqual([]);
+      expect(holder.current).toEqual(idle());
     });
   });
 
