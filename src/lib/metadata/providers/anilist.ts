@@ -124,46 +124,6 @@ export async function searchAniListRaw(query: string): Promise<ALMedia[]> {
 }
 
 /**
- * Fetch AniList manga by ID
- */
-export async function fetchAniListById(id: number): Promise<ALMedia | null> {
-  const query = `
-    query ($id: Int) {
-      Media(id: $id, type: MANGA) {
-        id
-        title { romaji english native }
-        description
-        coverImage { large extraLarge }
-        genres
-        tags { name rank }
-        status
-        chapters
-        volumes
-        synonyms
-        siteUrl
-        staff(sort: RELEVANCE, perPage: 10) {
-          edges {
-            role
-            node { name { full native } }
-          }
-        }
-      }
-    }
-  `;
-
-  const res = await fetch(API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, variables: { id } }),
-  });
-
-  if (!res.ok) return null;
-
-  const data = await res.json();
-  return data.data?.Media || null;
-}
-
-/**
  * Map AniList data to our metadata schema
  */
 function mapToMetadata(m: ALMedia): MangaMetadata {
@@ -220,5 +180,3 @@ function mapToMetadata(m: ALMedia): MangaMetadata {
 
 export { mapToMetadata as mapAniListToMetadata };
 export type { ALMedia };
-
-

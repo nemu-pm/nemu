@@ -81,20 +81,6 @@ export function resolveCollectionSelection(
   };
 }
 
-export function collectionManagementTarget(
-  collections: LocalCollection[],
-  selectedCollectionId: string | null
-): LocalCollection | null {
-  if (selectedCollectionId) {
-    const selected = collections.find(
-      (collection) => collection.collectionId === selectedCollectionId
-    );
-    if (selected) return selected;
-  }
-
-  return collections[0] ?? null;
-}
-
 export type MobileCollectionActionState = {
   creating: boolean;
   loadingCollections?: boolean;
@@ -129,14 +115,6 @@ export function canStartMobileCollectionAction(
   return !isMobileCollectionActionBusy(state);
 }
 
-export function getMobileCollectionMembershipSaveResultAction({
-  saved,
-}: {
-  saved: boolean;
-}): MobileCollectionMembershipSaveResultAction {
-  return saved ? "close-sheet" : "keep-sheet-open";
-}
-
 export function canSelectMobileCollectionScope({
   currentCollectionId,
   nextCollectionId,
@@ -157,21 +135,6 @@ export function canCreateMobileCollection(
   name: string
 ): boolean {
   return canStartMobileCollectionAction(state) && name.trim().length > 0;
-}
-
-export function resolveMobileCollectionCreatePressAction({
-  state,
-  isCollectionRoute,
-}: {
-  state: MobileCollectionActionState;
-  isCollectionRoute: boolean;
-}): MobileCollectionCreatePressAction {
-  if (!canStartMobileCollectionAction(state)) return { action: "ignore" };
-
-  return {
-    action: "open-panel",
-    preserveCurrentRoute: isCollectionRoute,
-  };
 }
 
 export function canRenameMobileCollection(

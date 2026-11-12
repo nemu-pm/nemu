@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   resolveMobileMangaDetailExitAction,
-  canSelectMobileMangaDetailSourceTab,
   getMobileMangaDetailRouteSourceParam,
   normalizeMobileMangaDetailSourceParam,
   resolveMobileMangaDetailSelectedSourceId,
@@ -110,26 +109,6 @@ describe("mobile manga detail route helpers", () => {
     ).toBe(false);
   });
 
-  test("gates selected source tabs as no-op selections", () => {
-    expect(
-      canSelectMobileMangaDetailSourceTab({
-        selected: false,
-        disabled: false,
-      }),
-    ).toBe(true);
-    expect(
-      canSelectMobileMangaDetailSourceTab({
-        selected: true,
-        disabled: false,
-      }),
-    ).toBe(false);
-    expect(
-      canSelectMobileMangaDetailSourceTab({
-        selected: false,
-        disabled: true,
-      }),
-    ).toBe(false);
-  });
 });
 
 describe("resolveMobileMangaDetailExitAction", () => {

@@ -9,19 +9,7 @@ export function useSortedSources(
   sources: LocalSourceLink[],
   sourceOrder: string[] | undefined
 ): LocalSourceLink[] {
-  return useMemo(() => {
-    if (!sourceOrder || sourceOrder.length === 0) return sources;
-    
-    const orderMap = new Map(sourceOrder.map((id, idx) => [id, idx]));
-    return [...sources].sort((a, b) => {
-      const aIdx = orderMap.get(a.id);
-      const bIdx = orderMap.get(b.id);
-      if (aIdx !== undefined && bIdx !== undefined) return aIdx - bIdx;
-      if (aIdx !== undefined) return -1;
-      if (bIdx !== undefined) return 1;
-      return a.createdAt - b.createdAt;
-    });
-  }, [sources, sourceOrder]);
+  return useMemo(() => sortSourcesByOrder(sources, sourceOrder), [sources, sourceOrder]);
 }
 
 /**

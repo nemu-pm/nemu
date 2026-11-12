@@ -167,14 +167,3 @@ export function japaneseLearningResponseModeLabel(value: unknown, strings: Mobil
   return strings.reader.pluginJapaneseLearningResponseModeApp;
 }
 
-export function pluginValueText(value: unknown, strings: MobileStrings): string {
-  if (typeof value === "boolean") {
-    return value ? strings.reader.pluginValueOn : strings.reader.pluginValueOff;
-  }
-  if (typeof value === "number") return `${value}%`;
-  if (value === "jlpt") return strings.reader.pluginValueSimpleJapanese;
-  if (value === "app") return strings.reader.pluginValueAppLanguage;
-  return typeof value === "string" && value.trim()
-    ? value
-    : strings.reader.pluginValueDefault;
-}

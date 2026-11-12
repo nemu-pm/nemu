@@ -24,14 +24,6 @@ export function getMobileSourceHomeFeaturedCarouselIndex(
   return Math.min(Math.max(Math.round(index), 0), entries.length - 1);
 }
 
-export function getMobileSourceHomeFeaturedCarouselEntry<T>(
-  entries: readonly T[],
-  index: number,
-): T | null {
-  if (!entries.length) return null;
-  return entries[getMobileSourceHomeFeaturedCarouselIndex(entries, index)];
-}
-
 export function canSelectMobileSourceHomeFeaturedDot({
   selected,
 }: {

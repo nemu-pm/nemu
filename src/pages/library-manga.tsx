@@ -7,8 +7,8 @@ import { takeAuthResume, type AuthResumeAction } from "@/lib/auth-resume";
 import { useStores, useAllMangaProgress, useChapterProgress } from "@/data/context";
 import type { Chapter } from "@/lib/sources";
 import { hasSWR } from "@/lib/sources";
-import type { LocalMangaProgress, LocalChapterProgress, MangaMetadata, ExternalIds } from "@/data/schema";
-import { makeMangaProgressId } from "@/data/schema";
+import type { MangaMetadata, ExternalIds } from "@/data/schema";
+import { buildProgressMap, chapterProgressToGridFormat, findLatestChapter } from "@/lib/library-progress";
 import { Keys } from "@/data/keys";
 import i18n from "@/lib/i18n";
 import { sanitizeSourceErrorDiagnostic } from "@nemu/core/sources";
@@ -55,63 +55,6 @@ import { usePageTitle } from "@/components/page-title";
 import { ManageCollectionMembershipSheet } from "@/components/collections/manage-collection-membership-sheet";
 import { resolveContinueChapter } from "@nemu/core/library";
 import { getLibrarySourceAvailability } from "@/lib/library-source-availability";
-
-/** Find the chapter with the highest chapter number */
-function findLatestChapter(chapters: Chapter[]): { id: string; title?: string; chapterNumber?: number; volumeNumber?: number; lang?: string } | null {
-  if (chapters.length === 0) return null;
-  const latest = chapters.reduce((best, ch) => {
-    const bestNum = best.chapterNumber ?? -Infinity;
-    const chNum = ch.chapterNumber ?? -Infinity;
-    return chNum > bestNum ? ch : best;
-  }, chapters[0]);
-  return {
-    id: latest.id,
-    title: latest.title,
-    chapterNumber: latest.chapterNumber,
-    volumeNumber: latest.volumeNumber,
-    lang: latest.lang,
-  };
-}
-
-/** Build progress map from manga progress index */
-function buildProgressMap(
-  entry: LibraryEntry,
-  progressIndex: Map<string, LocalMangaProgress>
-): Map<string, LocalMangaProgress> {
-  const progress = new Map<string, LocalMangaProgress>();
-  for (const source of entry.sources) {
-    const key = makeMangaProgressId(source.registryId, source.sourceId, source.sourceMangaId);
-    const p = progressIndex.get(key);
-    if (p) {
-      progress.set(source.id, p);
-    }
-  }
-  return progress;
-}
-
-/** Convert LocalChapterProgress map to ChapterGrid-compatible format */
-function chapterProgressToGridFormat(
-  chapterProgress: Record<string, LocalChapterProgress>,
-  registryId: string,
-  sourceId: string,
-  mangaId: string
-): Record<string, { progress: number; total: number; completed: boolean; dateRead: number; id: string; registryId: string; sourceId: string; mangaId: string; chapterId: string }> {
-  const result: Record<string, { progress: number; total: number; completed: boolean; dateRead: number; id: string; registryId: string; sourceId: string; mangaId: string; chapterId: string }> = {};
-  for (const [chapterId, cp] of Object.entries(chapterProgress)) {
-    result[chapterId] = {
-      progress: cp.progress,
-      total: cp.total,
-      completed: cp.completed,
-      dateRead: cp.lastReadAt,
-      id: cp.id,
-      registryId,
-      sourceId,
-      mangaId,
-      chapterId,
-    };
-  }
-  return result;
-}
 
 export function LibraryMangaPage() {
   const { t } = useTranslation();

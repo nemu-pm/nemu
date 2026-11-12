@@ -11,7 +11,6 @@ import type { MobileStrings } from "./mobileI18n";
 export const mobileStringsZh: MobileStrings = {
   about: {
     appIconLabel: "nemu 应用图标",
-    close: "关闭关于 nemu",
     description:
       "nemu 是一款跨平台漫画阅读器，可阅读你自行添加的来源和服务器中的漫画。",
     openSourceCode: "在 GitHub 打开 nemu 源代码",
@@ -26,12 +25,10 @@ export const mobileStringsZh: MobileStrings = {
     cancel: "取消",
     clear: "清除",
     close: "关闭",
-    collapse: "收起",
     create: "创建",
     done: "完成",
     externalLinkFailed: "无法打开链接",
     externalLinkFailedDetail: "无法在此设备上打开此链接。",
-    expand: "展开",
     goHome: "前往书库",
     install: "安装",
     listSeparator: "、",
@@ -191,7 +188,6 @@ export const mobileStringsZh: MobileStrings = {
   },
   library: {
     addBooksAction: "添加书籍",
-    addBooksDescription: "选择哪些书库作品属于 {{name}}。",
     addBooksEmpty: "书库还是空的。先添加漫画，再填充这个收藏夹。",
     addBooksHint: "打开此收藏夹的书籍选择。",
     addBooksTitle: "添加书籍",
@@ -820,10 +816,8 @@ export const mobileStringsZh: MobileStrings = {
     all: "全部",
     allSources: "所有来源",
     allSourcesSelectionHint: "切换所有来源的选择。",
-    browseSources: "浏览来源",
     enterSearchTerm: "输入搜索词以在所选来源中查找漫画",
     liveSourceResults: "实时来源结果",
-    noLiveMatches: "此来源没有找到最新匹配结果。",
     noSavedMatchesForQuery: "没有已保存漫画匹配“{{query}}”。",
     noSourcesDescription: "添加来源以开始搜索漫画",
     noSourcesInstalled: "未安装来源",
@@ -1146,7 +1140,6 @@ export const mobileStringsZh: MobileStrings = {
     addSourceResult: "从 {{source}} 添加 {{title}}",
     allInstalledLinked: "所有已安装来源都已链接到此标题。",
     backToSourceList: "返回来源列表",
-    close: "关闭来源管理",
     everyTitleNeedsSource: "至少需要保留一个来源，才能继续阅读此标题。",
     librarySearchPlaceholder: "搜索书库标题",
     likelyMatch: "可能匹配",
@@ -1267,8 +1260,6 @@ export const mobileStringsZh: MobileStrings = {
     catalogUnavailableDetail: "正在显示之前缓存的目录",
     hapticsFeedback: "触感反馈",
     hapticsFeedbackHint: "翻页、切换、操作确认时轻微振动",
-    chapterCompleteFeedback: "章节完成提示",
-    chapterCompleteFeedbackHint: "读完一话时显示完成动画并轻震",
     loadingPageN: "正在加载第 {{page}} 页…",
     noMoreResults: "没有更多了",
     noMoreResultsTotal: "没有更多了 · 共 {{count}} 部",
@@ -1290,7 +1281,6 @@ export const mobileStringsZh: MobileStrings = {
     bilingualSecondaryPageAccessibility: "对照页 {{page}}",
     bilingualLoadingSecondary: "正在加载对照页",
     bilingualNoMatchingPage: "没有对应的页面",
-    coverPage: "封面配对",
   },
   japaneseLearningDictionary: {
     title: "设备端词典",
@@ -1310,8 +1300,6 @@ export const mobileStringsZh: MobileStrings = {
   },
   designExplore: {
     moreActions: "更多",
-    chapterFinished: "{{chapter}} 读完了",
-    newChapterCount: "{{count}} 话更新",
     addToLibrary: "添加到书库",
     inLibrary: "已在书库",
     descriptionMore: "更多",

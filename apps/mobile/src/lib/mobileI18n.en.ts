@@ -11,7 +11,6 @@ import type { MobileStrings } from "./mobileI18n";
 export const mobileStringsEn: MobileStrings = {
   about: {
     appIconLabel: "nemu app icon",
-    close: "Close about nemu",
     description:
       "nemu is a cross-platform manga reader. Read manga from the sources and servers you add.",
     openSourceCode: "Open nemu source code on GitHub",
@@ -26,12 +25,10 @@ export const mobileStringsEn: MobileStrings = {
     cancel: "Cancel",
     clear: "Clear",
     close: "Close",
-    collapse: "Collapse",
     create: "Create",
     done: "Done",
     externalLinkFailed: "Could not open link",
     externalLinkFailedDetail: "This link could not be opened on this device.",
-    expand: "Expand",
     goHome: "Go to Library",
     install: "Install",
     listSeparator: ", ",
@@ -200,7 +197,6 @@ export const mobileStringsEn: MobileStrings = {
   },
   library: {
     addBooksAction: "Add books",
-    addBooksDescription: "Choose which library books belong in {{name}}.",
     addBooksEmpty:
       "Your library is empty. Add manga before filling this collection.",
     addBooksHint: "Opens book selection for this collection.",
@@ -862,10 +858,8 @@ export const mobileStringsEn: MobileStrings = {
     all: "All",
     allSources: "All sources",
     allSourcesSelectionHint: "Toggles selection for all sources.",
-    browseSources: "Browse sources",
     enterSearchTerm: "Enter a search term to find manga in selected sources",
     liveSourceResults: "Live Source Results",
-    noLiveMatches: "No live matches from this source.",
     noSavedMatchesForQuery: 'No saved manga matched "{{query}}".',
     noSourcesDescription: "Add a source to start searching for manga",
     noSourcesInstalled: "No sources installed",
@@ -1208,7 +1202,6 @@ export const mobileStringsEn: MobileStrings = {
     allInstalledLinked:
       "Every installed source is already linked to this title.",
     backToSourceList: "Back to source list",
-    close: "Close source manager",
     everyTitleNeedsSource:
       "At least one source must stay linked to keep this title readable.",
     librarySearchPlaceholder: "Search library title",
@@ -1340,9 +1333,6 @@ export const mobileStringsEn: MobileStrings = {
     catalogUnavailableDetail: "Showing a cached directory from earlier",
     hapticsFeedback: "Haptic feedback",
     hapticsFeedbackHint: "Light taps for page turns, toggles, and confirmations",
-    chapterCompleteFeedback: "Chapter complete animation",
-    chapterCompleteFeedbackHint:
-      "Play a completion animation with a light tap when you finish a chapter",
     loadingPageN: "Loading page {{page}}…",
     noMoreResults: "No more results",
     noMoreResultsTotal: "No more results · {{count}} total",
@@ -1364,7 +1354,6 @@ export const mobileStringsEn: MobileStrings = {
     bilingualSecondaryPageAccessibility: "Paired page {{page}}",
     bilingualLoadingSecondary: "Loading paired page",
     bilingualNoMatchingPage: "No matching page",
-    coverPage: "Cover page",
   },
   japaneseLearningDictionary: {
     title: "On-device dictionary",
@@ -1384,8 +1373,6 @@ export const mobileStringsEn: MobileStrings = {
   },
   designExplore: {
     moreActions: "More",
-    chapterFinished: "{{chapter}} finished",
-    newChapterCount: "{{count}} new",
     addToLibrary: "Add to Library",
     inLibrary: "In Library",
     descriptionMore: "more",

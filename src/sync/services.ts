@@ -1739,31 +1739,6 @@ export function makeProfileId(
   return userId ? `user:${userId}` : undefined;
 }
 
-export function loadChapterProgress(
-  localStore: IndexedDBUserDataStore,
-  registryId: string,
-  sourceId: string,
-  sourceMangaId: string,
-) {
-  return localStore.getChapterProgressForManga(
-    registryId,
-    sourceId,
-    sourceMangaId,
-  );
-}
-
-export function getDebugInfo() {
-  return {
-    sessionProfileId: sessionUserIdRef.current
-      ? `user:${sessionUserIdRef.current}`
-      : undefined,
-    effectiveProfileId: effectiveProfileIdRef.current,
-    userDbName: effectiveProfileIdRef.current
-      ? `nemu-user::${effectiveProfileIdRef.current}`
-      : "nemu-user",
-  };
-}
-
 // ============================================================================
 // Convex actions (quarantined here - UI components should not import Convex)
 // ============================================================================

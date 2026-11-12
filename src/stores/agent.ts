@@ -46,19 +46,3 @@ if (typeof window !== "undefined") {
     useAgentStore.getState().checkStatus();
   }, 30000);
 }
-
-/**
- * Hook to get current agent availability
- * Re-renders when status changes
- */
-export function useAgentAvailable(): boolean {
-  return useAgentStore((s) => s.status.available);
-}
-
-/**
- * Hook to get full agent status
- */
-export function useAgentStatus(): AgentStatus {
-  return useAgentStore((s) => s.status);
-}
-

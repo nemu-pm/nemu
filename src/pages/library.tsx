@@ -6,8 +6,8 @@ import { LibraryPageSkeleton } from "@/components/page-skeletons";
 import { PageHeader } from "@/components/page-header";
 import { LibraryEmpty } from "@/components/library-empty";
 import { SourceImageProvider } from "@/hooks/use-source-image";
-import type { ChapterSummary, LocalMangaProgress } from "@/data/schema";
-import { makeMangaProgressId } from "@/data/schema";
+import type { LocalMangaProgress } from "@/data/schema";
+import { buildProgressMap, findLatestChapter } from "@/lib/library-progress";
 import type { LibraryEntry } from "@/data/view";
 import {
   getEntryEffectiveMetadata,
@@ -18,46 +18,12 @@ import {
 } from "@/data/view";
 import { Keys } from "@/data/keys";
 import { formatChapterShort } from "@/lib/format-chapter";
-import type { Chapter } from "@/lib/sources";
 import { CollectionsManagerDialog } from "@/components/collections/collections-manager-dialog";
 import { useLibraryTitleMenu } from "@/components/collections/library-title-menu";
 
 const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 const REFRESH_STORAGE_KEY = "library_last_refresh";
 const MAX_CONCURRENT_REQUESTS = 5;
-
-/** Find the chapter with the highest chapter number */
-function findLatestChapter(chapters: Chapter[]): ChapterSummary | null {
-  if (chapters.length === 0) return null;
-  const latest = chapters.reduce((best, ch) => {
-    const bestNum = best.chapterNumber ?? -Infinity;
-    const chNum = ch.chapterNumber ?? -Infinity;
-    return chNum > bestNum ? ch : best;
-  }, chapters[0]);
-  return {
-    id: latest.id,
-    title: latest.title,
-    chapterNumber: latest.chapterNumber,
-    volumeNumber: latest.volumeNumber,
-    lang: latest.lang,
-  };
-}
-
-/** Build progress map from manga progress index */
-function buildProgressMap(
-  entry: LibraryEntry,
-  progressIndex: Map<string, LocalMangaProgress>
-): Map<string, LocalMangaProgress> {
-  const progress = new Map<string, LocalMangaProgress>();
-  for (const source of entry.sources) {
-    const key = makeMangaProgressId(source.registryId, source.sourceId, source.sourceMangaId);
-    const p = progressIndex.get(key);
-    if (p) {
-      progress.set(source.id, p);
-    }
-  }
-  return progress;
-}
 
 /** Compute progress display info for a library entry */
 function useProgressInfo(

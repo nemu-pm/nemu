@@ -4,10 +4,7 @@ import type {
   UserSettings,
 } from "@/data/schema";
 import { getMobileStrings, type MobileStrings } from "./mobileI18n";
-import {
-  countRenderableSourceSettings,
-  mergeSourceSettingValues,
-} from "./mobileSourceSettings";
+import { mergeSourceSettingValues } from "./mobileSourceSettings";
 
 export type MobileReaderPluginId = "japanese-learning" | "dual-reader";
 
@@ -288,23 +285,6 @@ export function applyMobileReaderPluginSignInState<
     if (setting.type === "switch" && setting.key) values[setting.key] = false;
   }
   return { ...plugin, settings, values };
-}
-
-export function getMobileReaderSettingsSelectedPlugin(
-  plugins: MobileReaderPluginState[],
-  selectedPluginId: string | null | undefined
-): MobileReaderPluginState | null {
-  if (plugins.length === 0) return null;
-  const selected = selectedPluginId
-    ? plugins.find((plugin) => plugin.id === selectedPluginId)
-    : undefined;
-  if (selected) return selected;
-  return (
-    plugins.find(
-      (plugin) => plugin.enabled && countRenderableSourceSettings(plugin.settings) > 0,
-    ) ??
-    plugins[0]
-  );
 }
 
 export function canSelectMobileReaderPluginOption({

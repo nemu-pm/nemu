@@ -14,7 +14,6 @@ import {
   getMobileWelcomeInstallErrorCopy,
   getMobileWelcomePendingSourceInstallCount,
   getMobileWelcomeUnderlyingContentState,
-  shouldScrollMobileWelcomeContent,
   shouldBlockMobileWelcomeUnderlyingContent,
   shouldStackMobileWelcomeActions,
   resolveMobileWelcomeNativeSheetPresentation,
@@ -134,23 +133,6 @@ describe("mobile welcome helpers", () => {
     expect(copy.detail).toBe(
       `${strings.welcome.sourceInstallFailedDetail}\npackage identity mismatch`,
     );
-  });
-
-  test("keeps every native onboarding step reachable at large text sizes", () => {
-    for (const step of ["welcome", "language", "sources", "done"] as const) {
-      expect(
-        shouldScrollMobileWelcomeContent({ platform: "android", step }),
-      ).toBe(true);
-      expect(shouldScrollMobileWelcomeContent({ platform: "ios", step })).toBe(
-        true,
-      );
-    }
-    expect(
-      shouldScrollMobileWelcomeContent({ platform: "web", step: "welcome" }),
-    ).toBe(false);
-    expect(
-      shouldScrollMobileWelcomeContent({ platform: "web", step: "sources" }),
-    ).toBe(true);
   });
 
   test("presents every iOS step with one stable content-sized sheet", () => {
