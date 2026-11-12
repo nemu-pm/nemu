@@ -267,6 +267,7 @@
         }
       ],
       "./plugins/with-sentry-upload-gate",
+      "./plugins/with-android-release",
       "./plugins/with-app-transport-security"
     ],
     "experiments": {

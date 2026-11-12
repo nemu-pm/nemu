@@ -16,3 +16,8 @@ expo-env.d.ts
 !modules/nemu-aidoku/ios/**
 !modules/nemu-aidoku/runtime/ios/
 !modules/nemu-aidoku/runtime/ios/**
+
+# Play upload key (plugins/with-android-release.cjs): never committed.
+*.jks
+*.keystore
+keystore.properties

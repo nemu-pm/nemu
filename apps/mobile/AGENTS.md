@@ -75,5 +75,23 @@ background and wait for that file; do not end the turn while a build runs.
 ## Release
 
 Version bump touches `app.json`, `package.json` and the first line of `THIRD_PARTY_NOTICES.txt`.
+
+Android (Play), from `plugins/with-android-release.cjs`:
+
+- versionCode: prebuild with `NEMU_BUILD_NUMBER=<yyyyMMddHHmm>` (the iOS build number). The
+  versionCode is that time counted in minutes since 2026-01-01 00:00 (`202611121530` →
+  454530): it rises with every build number, fits Play's int range until 6018, and one build
+  number names the same build on both stores. Without the variable it stays app.json's `1`.
+- Signing: release builds use the upload key from `NEMU_UPLOAD_STORE_FILE`,
+  `NEMU_UPLOAD_STORE_PASSWORD`, `NEMU_UPLOAD_KEY_ALIAS`, `NEMU_UPLOAD_KEY_PASSWORD`, or a
+  properties file (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) at
+  `android/keystore.properties` or `$NEMU_UPLOAD_KEY_PROPERTIES` (`prebuild --clean` deletes
+  `android/`, so keep the real one outside). Without a key `assembleRelease` signs with the
+  debug key and `bundleRelease` fails. Keystores and key files are never committed.
+
+```bash
+NEMU_BUILD_NUMBER=$(date +%Y%m%d%H%M) npx expo prebuild -p android --clean
+NODE_ENV=production ./gradlew -p android :app:bundleRelease   # needs the upload key
+```
 Convex changes a build needs go to production first. Upload and review submission are
 owner-approved steps outside the scripts.
