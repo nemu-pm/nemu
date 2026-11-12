@@ -206,6 +206,17 @@ describe("unloaded pages (source)", () => {
     expect(far).not.toContain("scrollPresentation");
   });
 
+  test("a page list painted from the cache gets a processor when the source cannot refresh it", () => {
+    const reader = read("../screens/ReaderScreen.tsx");
+    // A failed refresh used to leave the painted list's pages pending for good.
+    expect(reader).not.toContain("if (restoredPersistedPageList) return;");
+    const failure = reader.slice(reader.indexOf("} catch (nextError) {"));
+    expect(failure.slice(0, failure.indexOf("cloudflareSheetRef"))).toContain("await processRestoredPageList?.();");
+    // Offline at open: no refresh to wait out.
+    expect(reader).toContain("if (processRestoredPageList && readerOfflineRef.current) {");
+    expect(reader).toContain("createMobileReaderRestoredPageProcessor(");
+  });
+
   test("the spinner is the native small ActivityIndicator", () => {
     const spinner = read("../components/reader/MobileReaderPageSpinner.tsx");
     expect(spinner).toContain('<ActivityIndicator color={color} size="small" />');
