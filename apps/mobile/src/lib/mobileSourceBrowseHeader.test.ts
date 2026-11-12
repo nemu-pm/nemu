@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   getCompactSourceBrowseHeaderBarHeight,
   shouldUseCompactSourceBrowseHeader as compact,
@@ -15,5 +17,12 @@ describe("source browse compact header", () => {
   });
   test("does not change the existing web layout", () => {
     expect(compact("web")).toBe(false);
+  });
+  test("raises the keyboard only after the user taps search, as the iOS header field does", () => {
+    const header = readFileSync(join(import.meta.dir, "../components/SourceBrowseCompactHeader.tsx"), "utf8");
+    const screen = readFileSync(join(import.meta.dir, "../screens/SourceBrowseScreen.tsx"), "utf8");
+    expect(header).toContain("autoFocus={focusOnMount}");
+    expect(header).not.toMatch(/<TextInput\s+autoFocus\s/);
+    expect(screen).toContain("focusOnMount={sourceSearchFieldFocusOnMount}");
   });
 });

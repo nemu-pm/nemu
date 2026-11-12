@@ -15,12 +15,16 @@ import {
  * spacing matches the other screens.
  */
 export function SourceBrowseCompactHeader({ title, strings, searching, query, onQueryChange,
-  onSubmit, onBack, onSearch, onCancel, onFilters, canSearch,
+  onSubmit, onBack, onSearch, onCancel, onFilters, canSearch, focusOnMount = false,
 }: {
   title: string; strings: MobileStrings; searching: boolean; query: string;
   onQueryChange: (query: string) => void; onSubmit: () => void;
   onBack: () => void; onSearch: () => void; onCancel: () => void;
   onFilters?: () => void; canSearch: boolean;
+  // The keyboard rises only after the user taps search, as with the iOS
+  // header field; a search-only source opens with the field shown and the
+  // keyboard down.
+  focusOnMount?: boolean;
 }) {
   const { tokens } = useNemuTheme();
   const insets = useSafeAreaInsets();
@@ -46,7 +50,7 @@ export function SourceBrowseCompactHeader({ title, strings, searching, query, on
       </NemuPressable> : null}
     </View>
     {searching ? <View style={styles.searchRow}>
-      <TextInput autoFocus autoCapitalize="none" autoCorrect={false} returnKeyType="search"
+      <TextInput autoFocus={focusOnMount} autoCapitalize="none" autoCorrect={false} returnKeyType="search"
         accessibilityLabel={strings.sourceBrowse.searchSource} value={query} onChangeText={onQueryChange}
         onSubmitEditing={onSubmit} onBlur={onSubmit} placeholder={strings.sourceBrowse.searchSourcePlaceholder}
         placeholderTextColor={tokens.mutedForeground} selectionColor={tokens.primary}
