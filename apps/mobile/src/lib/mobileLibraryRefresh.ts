@@ -22,8 +22,9 @@ import {
 } from "@/sources/mobileSourceRuntime";
 import { mobileInstalledSourceMatchesLink } from "./mobileInstalledSourceKeys";
 import { markMobilePerformance } from "./mobilePerformance";
+import { isLibraryRefreshStale, LIBRARY_REFRESH_INTERVAL_MS } from "@nemu/core/library";
 
-export const MOBILE_LIBRARY_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+export const MOBILE_LIBRARY_REFRESH_INTERVAL_MS = LIBRARY_REFRESH_INTERVAL_MS;
 export const MOBILE_LIBRARY_REFRESH_MAX_CONCURRENT_REQUESTS = 1;
 
 export type MobileLibraryRefreshLifecycleDecision = {
@@ -136,7 +137,8 @@ export function sourceLinkNeedsLatestRefresh(
   now: number,
   intervalMs = MOBILE_LIBRARY_REFRESH_INTERVAL_MS
 ): boolean {
-  return sourceLink.latestFetchedAt == null || now - sourceLink.latestFetchedAt > intervalMs;
+  // Same rule as the web library's single timestamp.
+  return isLibraryRefreshStale(sourceLink.latestFetchedAt, now, intervalMs);
 }
 
 export function hasMobileLibraryStaleSourceLinks(
