@@ -538,6 +538,10 @@ export const remove = mutation({
             : { mergedIntoLibraryItemId: mergeTargetLibraryItemId }),
         });
       }
+      // The live operation's worker and watchdog are already scheduled; a
+      // second chain with the same operationId would page the same children
+      // again and arm a second recovery timer.
+      if (cascadeLock === existingLock) return;
     } else if (!libraryItem) {
       cascadeLock = newRemovalCascadeLock({
         scope: "library-item",

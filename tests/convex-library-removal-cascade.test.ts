@@ -169,11 +169,11 @@ describe("Convex library removal cascade lock", () => {
     expect(scheduled.every(({ args }) => args.operationId === lock().operationId)).toBe(true);
   });
 
-  test("the same removal again inside the lease keeps the lock and schedules a second worker chain", async () => {
+  test("the same removal again inside the lease keeps the lock and its one worker chain", async () => {
     // Another device syncing the same removal (same clock). The lock is kept
-    // as is, no patch. The worker and watchdog are scheduled again with the
-    // same operationId (audit B15: wasteful, not wrong; both chains pass the
-    // owner check and page idempotent child patches).
+    // as is, no patch, and the live chain (worker plus watchdog) is left to
+    // finish: a second chain with the same operationId would page the same
+    // children again.
     const { ctx, lock, patches, scheduled } = createCtx({
       sync_generations: [generationRow()],
       library_items: [libraryRow("a")],
@@ -186,8 +186,7 @@ describe("Convex library removal cascade lock", () => {
     await removeLibrary(ctx, removeArgs(20));
     expect(lock()).toBe(first);
     expect(patches).toHaveLength(patchesAfterFirst);
-    expect(scheduled.map(({ name }) => name)).toEqual([CASCADE, RECOVER, CASCADE, RECOVER]);
-    expect(new Set(scheduled.map(({ args }) => args.operationId)).size).toBe(1);
+    expect(scheduled.map(({ name }) => name)).toEqual([CASCADE, RECOVER]);
   });
 
   test("the same removal again after the lease expired allocates the next operation", async () => {
