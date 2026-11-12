@@ -17,6 +17,8 @@ android {
     }
     test {
       java.srcDir "../runtime/kotlinTest"
+      // The Cloudflare solve-policy table shared with the iOS tests.
+      resources.srcDir "../runtime/fixtures"
     }
     androidTest {
       java.srcDir "../runtime/androidTest"
