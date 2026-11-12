@@ -86,3 +86,15 @@ describe("Android title pages have a Download button", () => {
     expect(androidBar).toContain("onPress: () => setDownloadSheet({ chapter: null })");
   });
 });
+
+// A chapter cell without `onLongPress` lets the press fall through to
+// `onPress` (the reader), so every Android chapter row needs the sheet.
+describe("Android chapter rows open the download sheet on a long press", () => {
+  test.each(["../../screens/SourceMangaScreen.tsx", "../../screens/MangaDetailScreen.tsx"])("%s", (screen) => {
+    const source = read(screen);
+    const row = source.slice(source.indexOf("const renderChapterRow = useCallback("));
+    const props = row.slice(row.indexOf("<MobileMangaChapterRow"), row.indexOf("/>"));
+    expect(props).toContain("downloadManga={downloads.manga}");
+    expect(props).toContain("onLongPressChapter={downloads.manga ? openChapterDownloadSheet : undefined}");
+  });
+});

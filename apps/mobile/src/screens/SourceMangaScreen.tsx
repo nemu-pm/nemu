@@ -1196,33 +1196,6 @@ export function SourceMangaScreen() {
       title,
     ],
   );
-  // The row is memoized, so its props have to keep their identity across a
-  // re-render of this screen; an inline `renderItem` re-rendered every mounted
-  // chapter row on each state change.
-  const renderChapterRow = useCallback(
-    ({ item, index }: ListRenderItemInfo<MobileChapterRow>) => (
-      <MobileMangaChapterRow
-        busy={readerActionBusy}
-        chapters={item.chapters}
-        first={index === 0}
-        openChapterTemplate={strings.sourceManga.openChapter}
-        progressByChapterId={localState.chapterProgress}
-        strings={strings}
-        onPressChapter={openReader}
-        appLanguage={appLanguage}
-        showLanguage={showChapterLanguage}
-      />
-    ),
-    [
-      appLanguage,
-      localState.chapterProgress,
-      openReader,
-      readerActionBusy,
-      showChapterLanguage,
-      strings,
-    ],
-  );
-
   // Design-explore list: up next, the context menu's actions and the jump.
   const upNextChapterIndex = useMemo(
     () =>
@@ -1324,10 +1297,43 @@ export function SourceMangaScreen() {
   });
   const { chapterAction: downloadChapterAction, selection: downloadSelection } = downloads;
   const selectedChapterIds = downloadSelection.selected;
-  // Android: the bar's Download button opens the download actions as a
-  // sheet, as on the library title page (iOS uses the bar's menu).
+  // Android: the bar's Download button and a long-pressed chapter open the
+  // download actions as a sheet, as on the library title page (iOS uses the
+  // bar's and the row's menus).
   const [downloadSheet, setDownloadSheet] = useState<MobileMangaDownloadSheetTarget | null>(null);
   const closeDownloadSheet = useCallback(() => setDownloadSheet(null), []);
+  const openChapterDownloadSheet = useCallback((chapter: ChapterSummary) => setDownloadSheet({ chapter }), []);
+  // The row is memoized, so its props have to keep their identity across a
+  // re-render of this screen; an inline `renderItem` re-rendered every mounted
+  // chapter row on each state change. Android: a long press opens the
+  // chapter's download sheet (without it the press fell through to the reader).
+  const renderChapterRow = useCallback(
+    ({ item, index }: ListRenderItemInfo<MobileChapterRow>) => (
+      <MobileMangaChapterRow
+        busy={readerActionBusy}
+        chapters={item.chapters}
+        first={index === 0}
+        openChapterTemplate={strings.sourceManga.openChapter}
+        progressByChapterId={localState.chapterProgress}
+        strings={strings}
+        onPressChapter={openReader}
+        appLanguage={appLanguage}
+        showLanguage={showChapterLanguage}
+        downloadManga={downloads.manga}
+        onLongPressChapter={downloads.manga ? openChapterDownloadSheet : undefined}
+      />
+    ),
+    [
+      appLanguage,
+      downloads.manga,
+      localState.chapterProgress,
+      openChapterDownloadSheet,
+      openReader,
+      readerActionBusy,
+      showChapterLanguage,
+      strings,
+    ],
+  );
   const shareLink = useCallback(async (url: string | null) => {
     if (!url) return;
     try {
