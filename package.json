@@ -23,6 +23,7 @@
     "preview": "vite preview",
     "test": "bun test && bun test ./tests && bun run core:test",
     "test:coverage": "bun test --coverage && bun test ./tests --coverage && bun run core:test --coverage",
+    "test:timing": "bun run --cwd packages/core test:timing && bun run --cwd apps/mobile test:timing",
     "verify": "bun run typecheck && bun run lint && bun run test",
     "mobile:verify": "bun run --cwd apps/mobile verify",
     "verify:all": "bun run verify && bun run mobile:verify",

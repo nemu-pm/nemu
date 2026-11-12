@@ -27,6 +27,7 @@
   },
   "scripts": {
     "test": "bun test src",
+    "test:timing": "NEMU_TIMING_ASSERTIONS=1 bun test src/dual-reader",
     "typecheck": "tsc --noEmit",
     "verify": "bun run typecheck && bun run test"
   },

@@ -8,6 +8,7 @@ import {
   type DualReaderRgbaImage,
 } from "@nemu/core/dual-reader";
 import { makeSyntheticPage } from "../../../../packages/core/src/dual-reader/visual-alignment.fixtures";
+import { expectWithinBudget } from "../../../../packages/core/src/testing/timing-assertions";
 import { isMobileDualReaderDecodeCancelledError } from "./mobileDualReaderDecodeScheduler";
 import {
   DUAL_READER_ALIGN_MAX_SLICE_LABEL,
@@ -92,7 +93,7 @@ describe("cooperative computeHashFromBytes", () => {
         expect(entry.metadata?.outcome).toBe("ok");
         expect(entry.metadata?.phase).toBe("hash");
         expect(entry.metadata?.slices as number).toBeGreaterThan(1);
-        expect(entry.metadata?.maxSliceMs as number).toBeLessThan(50);
+        expectWithinBudget("hash max slice", entry.metadata?.maxSliceMs as number, 50);
       }),
     30_000,
   );
