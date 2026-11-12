@@ -316,7 +316,8 @@ jobs:
           done
           # Background chapter downloads (nemu-background-downloads) run as a
           # dataSync foreground service; no other foreground-service type.
-          grep -Fq 'android:foregroundServiceType="dataSync"' /tmp/nemu-android-release-manifest.xml
+          # apkanalyzer prints the type as its flag value (dataSync = 0x1).
+          grep -Eq 'android:foregroundServiceType="(dataSync|0x1)"' /tmp/nemu-android-release-manifest.xml
           fgs_types=$(grep -o 'android.permission.FOREGROUND_SERVICE_[A-Z_]*' /tmp/nemu-android-release-manifest.xml | sort -u)
           if [ "$fgs_types" != "android.permission.FOREGROUND_SERVICE_DATA_SYNC" ]; then
             echo "unexpected foreground-service permissions in the release manifest: $fgs_types" >&2
