@@ -667,8 +667,10 @@ function MobileCloudSyncConfiguredCard({
                 detail={strings.settings.cloudSyncTransportStalledDetail}
                 iconName="cloud-offline-outline"
                 onActionPress={() => {
-                  setTransportRetryPending(true);
-                  retryMobileConvexAuth();
+                  // No waiting state for a retry that had no provider to reach.
+                  if (retryMobileConvexAuth() === "retried") {
+                    setTransportRetryPending(true);
+                  }
                 }}
                 title={strings.settings.cloudSyncTransportStalled}
                 variant="embedded"

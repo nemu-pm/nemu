@@ -29,9 +29,14 @@ export function setMobileConvexAuthRetryHandler(
   };
 }
 
-/** Forces a fresh Convex token fetch. No-op when no provider is mounted. */
-export function retryMobileConvexAuth(): void {
-  retryHandler?.();
+/**
+ * Forces a fresh Convex token fetch. Reports `unmounted` instead of throwing
+ * when no provider is registered, so a button can skip its waiting state.
+ */
+export function retryMobileConvexAuth(): "retried" | "unmounted" {
+  if (!retryHandler) return "unmounted";
+  retryHandler();
+  return "retried";
 }
 
 /** Exposed for tests to isolate cases. */
