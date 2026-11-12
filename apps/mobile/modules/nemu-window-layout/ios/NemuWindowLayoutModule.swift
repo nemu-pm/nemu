@@ -3741,7 +3741,16 @@ final class NemuSheetProgressView: ExpoView {
   private weak var observedSheet: UIViewController?
   private var observedLayers: [CALayer] = []
   private var observedGestures: [UIGestureRecognizer] = []
-  private lazy var proxy = NemuSheetProgressDisplayLinkProxy(self)
+  /// Made on first use. `deinit` reads `madeProxy`, never `proxy`: making it
+  /// there forms a weak reference to an object being deallocated, which the
+  /// runtime aborts on (NEMU-MOBILE-B: a sheet closed before it ever woke).
+  private var madeProxy: NemuSheetProgressDisplayLinkProxy?
+  private var proxy: NemuSheetProgressDisplayLinkProxy {
+    if let madeProxy { return madeProxy }
+    let made = NemuSheetProgressDisplayLinkProxy(self)
+    madeProxy = made
+    return made
+  }
   /// Keep sampling at the full rate at least until then after a wake (an
   /// animation is added just after whatever woke us).
   private var awakeUntil: CFTimeInterval = 0
@@ -3767,7 +3776,8 @@ final class NemuSheetProgressView: ExpoView {
   deinit {
     displayLink?.invalidate()
     let gestures = observedGestures
-    let proxy = proxy
+    // No proxy yet: no gesture or display link ever targeted one.
+    guard let proxy = madeProxy else { return }
     MainActor.assumeIsolated {
       gestures.forEach { $0.removeTarget(proxy, action: #selector(NemuSheetProgressDisplayLinkProxy.gesture(_:))) }
     }
