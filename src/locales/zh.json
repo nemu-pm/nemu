@@ -612,13 +612,13 @@
       }
     },
     "dualRead": {
-      "name": "双语阅读",
+      "name": "双源阅读",
       "description": "在两个来源之间快速切换阅读同一漫画",
-      "navbarLabel": "双语阅读",
+      "navbarLabel": "双源阅读",
       "popover": {
         "noLinkedSources": "未找到已链接的来源。",
-        "linkSecondary": "链接另一个来源以启用双语阅读。",
-        "actionLabel": "双语阅读...",
+        "linkSecondary": "链接另一个来源以启用双源阅读。",
+        "actionLabel": "双源阅读...",
         "secondaryLabel": "配对来源",
         "chapterLabel": "章节",
         "chapterPair": "章节：{{primary}} <-> {{secondary}}",
@@ -626,7 +626,7 @@
         "loadingPairing": "正在加载章节配对..."
       },
       "dialog": {
-        "title": "双语阅读",
+        "title": "双源阅读",
         "description": "选择配对来源与章节配对。",
         "noLinkedSources": "此漫画未找到已链接的来源。",
         "secondarySource": "配对来源",
@@ -635,18 +635,18 @@
         "loadingPrimary": "加载中...",
         "loadingChapters": "正在加载章节...",
         "chooseChapter": "选择章节",
-        "enable": "启用双语阅读",
+        "enable": "启用双源阅读",
         "save": "保存",
-        "disable": "禁用双语阅读",
+        "disable": "禁用双源阅读",
         "cancel": "取消",
         "close": "关闭"
       },
       "overlay": {
         "unavailableTitle": "此章节不可用。",
-        "unavailableHint": "打开双语阅读... 重新对齐章节。"
+        "unavailableHint": "打开双源阅读... 重新对齐章节。"
       },
       "fab": {
-        "label": "双语阅读"
+        "label": "双源阅读"
       },
       "settings": {
         "debug": {

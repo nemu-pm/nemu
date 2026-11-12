@@ -612,13 +612,13 @@
       }
     },
     "dualRead": {
-      "name": "バイリンガルモード",
+      "name": "2ソース同時読み",
       "description": "2つのソースを素早く切り替えて同じマンガを読めます",
-      "navbarLabel": "バイリンガルモード",
+      "navbarLabel": "2ソース同時読み",
       "popover": {
         "noLinkedSources": "リンクされたソースが見つかりません。",
-        "linkSecondary": "別のソースをリンクしてバイリンガルモードを有効にします。",
-        "actionLabel": "バイリンガルモード...",
+        "linkSecondary": "別のソースをリンクして2ソース同時読みを有効にします。",
+        "actionLabel": "2ソース同時読み...",
         "secondaryLabel": "ペア",
         "chapterLabel": "章",
         "chapterPair": "章: {{primary}} <-> {{secondary}}",
@@ -626,7 +626,7 @@
         "loadingPairing": "章のペアリングを読み込み中..."
       },
       "dialog": {
-        "title": "バイリンガルモード",
+        "title": "2ソース同時読み",
         "description": "ペアソースと章のペアを選択します。",
         "noLinkedSources": "この作品にリンクされたソースが見つかりません。",
         "secondarySource": "ペアソース",
@@ -635,18 +635,18 @@
         "loadingPrimary": "読み込み中...",
         "loadingChapters": "章を読み込み中...",
         "chooseChapter": "章を選択",
-        "enable": "バイリンガルモードを有効化",
+        "enable": "2ソース同時読みを有効化",
         "save": "保存",
-        "disable": "バイリンガルモードを無効化",
+        "disable": "2ソース同時読みを無効化",
         "cancel": "キャンセル",
         "close": "閉じる"
       },
       "overlay": {
         "unavailableTitle": "この章では利用できません。",
-        "unavailableHint": "バイリンガルモード... を開いて章を再調整してください。"
+        "unavailableHint": "2ソース同時読み... を開いて章を再調整してください。"
       },
       "fab": {
-        "label": "バイリンガルモード"
+        "label": "2ソース同時読み"
       },
       "settings": {
         "debug": {

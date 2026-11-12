@@ -41,8 +41,8 @@ background and wait for that file; do not end the turn while a build runs.
 - Notes under a setting say what the setting does. No reassurance ("Never…", "not synced",
   "不会…", "…ません"), no "so we can…" justifications, no subtitle that repeats the title.
   `tests/copy-rules.test.ts` at the root enforces this with a shrink-only exceptions list.
-- zh addresses the reader as 你 (not 您); ja writes マンガ (not 漫画). Dual Read is 双语阅读 in zh
-  and バイリンガルモード in ja. Brand lines and proper nouns stay as they are.
+- zh addresses the reader as 你 (not 您); ja writes マンガ (not 漫画). Dual Read is 双源阅读 in zh
+  and 2ソース同時読み in ja (two sources, not two languages). Brand lines and proper nouns stay as they are.
 - The web app has the same strings in `src/locales/*.json`. If the English matches, zh and ja
   must match too (`tests/cross-platform-copy.test.ts`). A copy fix here needs the web twin, or a
   sentence on why not.
