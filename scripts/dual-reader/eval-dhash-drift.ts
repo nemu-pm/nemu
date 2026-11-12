@@ -5,8 +5,8 @@ import {
   computeCandidateMatch,
   computeMultiDhash,
   findBestSecondaryMatch,
-} from "../../src/lib/dual-reader/hash";
-import { shouldMarkMissing } from "../../src/lib/dual-reader/pages";
+  shouldMarkMissing,
+} from "@nemu/core/dual-reader";
 
 type Meta = {
   caseId: string;
