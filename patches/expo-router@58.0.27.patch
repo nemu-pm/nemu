@@ -1,0 +1,40 @@
+diff --git a/build/link/linking.js b/build/link/linking.js
+index 6688146bd77d6e867355dd6cffaf18a181167f1a..22852b0e80beaf123fb39f6137570f932e1cfdac 100644
+--- a/build/link/linking.js
++++ b/build/link/linking.js
+@@ -46,6 +46,24 @@ function _reactnative() {
+     };
+     return data;
+ }
++function _expoconstants() {
++    const data = /*#__PURE__*/ _interop_require_default(require("expo-constants"));
++    _expoconstants = function() {
++        return data;
++    };
++    return data;
++}
++function _interop_require_default(obj) {
++    return obj && obj.__esModule ? obj : {
++        default: obj
++    };
++}
++// The first scheme in the Expo config: what `createURL` picks when no scheme is
++// given, but then it warns about every other scheme on each launch.
++function firstConfiguredScheme() {
++    const scheme = _expoconstants().default.expoConfig?.scheme;
++    return Array.isArray(scheme) ? scheme[0] : scheme;
++}
+ const _extractPathFromURL = require("../fork/extractPathFromURL");
+ const _getInitialURLWithTimeout = require("../fork/getInitialURLWithTimeout");
+ const _getPathFromState = require("../fork/getPathFromState");
+@@ -116,7 +134,9 @@ let _rootURL;
+ function getRootURL() {
+     if (_rootURL === undefined) {
+         try {
+-            _rootURL = _expolinking().createURL('/');
++            _rootURL = _expolinking().createURL('/', {
++                scheme: firstConfiguredScheme()
++            });
+         } catch  {
+             // `createURL` throws in production when the app has no `scheme`.
+             // The root URL only seeds the initial route, so the root path is enough.

@@ -113,7 +113,7 @@
     },
     "apps/mobile": {
       "name": "@nemu/mobile",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "dependencies": {
         "@better-auth/expo": "1.6.23",
         "@convex-dev/better-auth": "0.12.5",
@@ -203,6 +203,7 @@
     "react-native-screens@4.30.0": "patches/react-native-screens@4.30.0.patch",
     "@expo/cli@58.1.16": "patches/@expo%2Fcli@58.1.16.patch",
     "vaul@1.1.2": "patches/vaul@1.1.2.patch",
+    "expo-router@58.0.27": "patches/expo-router@58.0.27.patch",
     "expo-modules-core@58.0.27": "patches/expo-modules-core@58.0.27.patch",
     "react-native@0.88.0": "patches/react-native@0.88.0.patch",
     "swiper@12.2.0": "patches/swiper@12.2.0.patch",
