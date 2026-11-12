@@ -708,6 +708,7 @@ import {
   type MobileImageSize,
 } from "@/lib/mobileJapaneseLearningOverlay";
 import {
+  createMobileReaderRestoredPageProcessor,
   refreshMobileReaderPages,
   resolveMobileReaderChapterIndex,
   type MobileReaderPage,
@@ -8416,6 +8417,7 @@ export function ReaderScreen() {
 
     void (async () => {
       let restoredPersistedPageList = false;
+      let processRestoredPageList: (() => Promise<void>) | null = null;
       try {
         const installedSource = selectedInstalledSource;
 
@@ -8511,6 +8513,31 @@ export function ReaderScreen() {
             fetchedAt: persisted.fetchedAt,
             chapter: persisted.chapter,
           });
+          // When the source cannot refresh the painted list (offline, or its
+          // request failed), its pages still need a processor or they wait as
+          // plates for good: a page on disk shows, one that is not fails with
+          // Retry (and comes back with the network, as any failed page does).
+          processRestoredPageList = async () => {
+            const pageProcessor = await createMobileReaderRestoredPageProcessor(
+              installedSource,
+              restoredPages,
+              {
+                getSourceSettings: getReaderSourceSettings,
+                processPageImages,
+                imageProcessor:
+                  resolveReaderImageProcessor({
+                    listed: persisted.imageProcessor,
+                    sourceRecord: sourceImageProcessor,
+                  }).imageProcessor === true,
+              },
+            ).catch(() => undefined);
+            if (!pageProcessor || readerPagesRequestRunRef.current !== requestRun) return;
+            setPagesState((current) =>
+              current.status === "ready" && !current.pageProcessor
+                ? { ...current, pageProcessor }
+                : current,
+            );
+          };
         }
 
         // A background chapter-turn prefetch (started while the previous
@@ -8555,6 +8582,13 @@ export function ReaderScreen() {
             what: "page-list",
           });
           if (readerPagesRequestRunRef.current !== requestRun) return;
+          // Offline with the list painted from the cache: the source cannot
+          // answer, so its pages resolve now instead of after its requests
+          // time out.
+          if (processRestoredPageList && readerOfflineRef.current) {
+            await processRestoredPageList();
+            return;
+          }
           refreshed = await refreshMobileReaderPages(
             installedSource,
             mangaId,
@@ -8688,7 +8722,10 @@ export function ReaderScreen() {
         }));
       } catch (nextError) {
         if (readerPagesRequestRunRef.current !== requestRun) return;
-        if (restoredPersistedPageList) return;
+        if (restoredPersistedPageList) {
+          await processRestoredPageList?.();
+          return;
+        }
         cloudflareSheetRef.current?.reportError(nextError, {
           sourceKey: selectedInstalledSource
             ? makeMobileRuntimeSourceKey(

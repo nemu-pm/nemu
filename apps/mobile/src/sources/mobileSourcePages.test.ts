@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { strToU8, zipSync } from "fflate";
 import type { InstalledSource } from "@/data/schema";
 import {
+  createMobileReaderRestoredPageProcessor,
   detectProcessedImageMimeType,
   MOBILE_READER_PROCESSED_IMAGE_MAX_BYTES,
   mapAidokuPageToReaderPage,
   refreshMobileReaderPages,
   resolveMobileReaderChapterIndex,
+  type MobileReaderPage,
   type MobileReaderPageWindowResult,
   type MobileReaderProcessedPageStore,
 } from "./mobileSourcePages";
@@ -14,6 +16,7 @@ import { defaultMobileSourceSessionCache } from "./mobileSourceExecutorCache";
 import type {
   MobileAidokuExecutorBridge,
   MobileAidokuExecutorSource,
+  MobileSourcePage,
 } from "./mobileSourceExecutor";
 
 const VALID_PNG_BYTES = new Uint8Array([
@@ -1686,6 +1689,121 @@ describe("mobile source reader pages", () => {
     });
     // The pages still paint: a failed index never fails the refresh.
     expect(result.status === "ready" ? result.pages.length : 0).toBe(2);
+  });
+
+  describe("a page list restored from the cache that the source cannot refresh", () => {
+    // The cached list keeps each page as the source listed it, still pending.
+    const restored = (pages: MobileSourcePage[]): MobileReaderPage[] =>
+      pages.map((page, index) => ({
+        ...mapAidokuPageToReaderPage(page, index),
+        imageProcessing: "pending" as const,
+      }));
+    const offlineFetch = Object.assign(
+      async () => {
+        throw new TypeError("Network request failed");
+      },
+      { preconnect: () => undefined },
+    ) as typeof fetch;
+
+    test("resolves its pending pages as the live list does, with no page-list request", async () => {
+      let pageListCalls = 0;
+      const bridge: MobileAidokuExecutorBridge = {
+        async loadSource() {
+          return {
+            status: "ready",
+            runtime: "native-aidoku",
+            source: makeExecutorSource(undefined, {
+              async getPageList() {
+                pageListCalls += 1;
+                throw new TypeError("Network request failed");
+              },
+            }),
+          };
+        },
+      };
+      const pages = restored([
+        { index: 0, url: "https://example.test/c2/001.jpg" },
+        { index: 1, url: "https://example.test/c2/002.jpg" },
+      ]);
+
+      const processor = await createMobileReaderRestoredPageProcessor(installedSource(), pages, {
+        executor: { bridge, readBytes: async () => makeAixPackage() },
+        imageProcessor: false,
+        pageProcessingWindowRadius: 0,
+      });
+
+      // The source's rewritten request (its headers): the page cache's key
+      // for the page, so one read before shows from disk.
+      expect((await processor?.processWindow(0))?.pages[0]).toMatchObject({
+        id: pages[0]!.id,
+        imageUri: "https://example.test/c2/001.jpg",
+        headers: { Referer: "https://example.test" },
+        imageProcessing: "fallback",
+      });
+      expect(pageListCalls).toBe(0);
+    });
+
+    test("an image-processing source shows stored pages and fails the rest with Retry", async () => {
+      let processCalls = 0;
+      const storedUri = "file:///cache/processed-001.png";
+      const store: MobileReaderProcessedPageStore = {
+        async get(identity) {
+          return identity.url === "https://example.test/001.jpg" ? storedUri : null;
+        },
+        async put() {
+          return null;
+        },
+        has: (uri) => uri === storedUri,
+      };
+      const bridge: MobileAidokuExecutorBridge = {
+        async loadSource() {
+          return {
+            status: "ready",
+            runtime: "native-aidoku",
+            source: makeExecutorSource(undefined, {
+              async hasImageProcessor() {
+                return true;
+              },
+              async processPageImage() {
+                processCalls += 1;
+                return VALID_PNG_BYTES.slice();
+              },
+            }),
+          };
+        },
+      };
+      const pages = restored(
+        [0, 1].map((index) => ({
+          index,
+          url: `https://example.test/00${index + 1}.jpg`,
+          context: { mode: "descramble" },
+        })),
+      );
+
+      const processor = await createMobileReaderRestoredPageProcessor(installedSource(), pages, {
+        executor: { bridge, readBytes: async () => makeAixPackage() },
+        imageProcessor: true,
+        processPageImages: true,
+        processedPageStore: store,
+        fetchImpl: offlineFetch,
+        pageProcessingWindowRadius: 1,
+      });
+
+      const resolved = (await processor?.processWindow(0))?.pages;
+      expect(resolved?.[0]).toMatchObject({ imageUri: storedUri, imageProcessing: "ready" });
+      expect(resolved?.[1]).toMatchObject({ imageProcessing: "failed" });
+      expect(processCalls).toBe(0);
+    });
+
+    test("needs no processor when no page is pending", async () => {
+      const pages = restored([{ index: 0, url: "https://example.test/001.jpg" }]).map((page) => ({
+        ...page,
+        imageProcessing: "fallback" as const,
+      }));
+      expect(
+        await createMobileReaderRestoredPageProcessor(installedSource(), pages, { imageProcessor: false }),
+      ).toBeUndefined();
+    });
   });
 
   test("returns blocked pages when the executor cannot load", async () => {

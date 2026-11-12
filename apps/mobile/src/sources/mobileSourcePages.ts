@@ -1206,6 +1206,41 @@ function createMobileReaderPageProcessor({
   };
 }
 
+/**
+ * The processor for a page list painted from the page-list cache that the
+ * source could not refresh (offline, or its request failed). Without one its
+ * pages wait as `pending` for good. Each page resolves as in a live list: from
+ * its stored processed file, else through the source's request rewriting (no
+ * network) and, for a source that processes its images, the page's fetch. A
+ * page on disk shows; one that is not fails like any page load, with Retry.
+ * `imageProcessor`: what the cached list (or the source's record) says.
+ */
+export async function createMobileReaderRestoredPageProcessor(
+  source: InstalledSource,
+  pages: MobileReaderPage[],
+  { imageProcessor, ...options }: MobileReaderPagesOptions & { imageProcessor: boolean },
+): Promise<MobileReaderPageProcessor | undefined> {
+  if (!pages.some((page) => page.imageProcessing === "pending")) return undefined;
+  const { normalized, settings } = await prepareMobileSourceSession(source, options);
+  return createMobileReaderPageProcessor({
+    normalizedSource: normalized,
+    // A pending page still carries the source's page as listed: its url,
+    // headers and context (see mapAidokuPageToReaderPage).
+    rawPages: pages.map((page) => ({
+      id: page.id,
+      index: page.index,
+      url: page.imageUriOwnership === "source" ? page.imageUri : undefined,
+      headers: page.headers,
+      context: page.context,
+      text: page.text,
+    })),
+    basePages: pages,
+    settings,
+    hasImageProcessor: imageProcessor,
+    options,
+  });
+}
+
 export async function refreshMobileReaderPages(
   source: InstalledSource,
   mangaId: string,
