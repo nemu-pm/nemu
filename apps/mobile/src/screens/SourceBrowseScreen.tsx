@@ -3722,6 +3722,7 @@ export function SourceBrowseScreen() {
         onSubmit={() => submitSourceSearchText(sourceSearchQueryRef.current, { haptic: true })}
         onSearch={enterSourceSearch} onCancel={clearSourceSearch}
         onFilters={showSourceSearchControls ? openSourceFilterPanel : undefined}
+        focusOnMount={sourceSearchFieldFocusOnMount}
       /> : null}
       {!compactHeader && (nativeHeaderActions.length || sourceExploreMenuShown) ? (
         <Stack.Toolbar placement="right">

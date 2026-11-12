@@ -1,8 +1,39 @@
 diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp
-index c0825bb..044210d 100644
+index c0825bb47a6fac02331138b5e0a0e5bbb52df0fa..bbffc8b3e180aea3cbc720abb9415e8bd00446f1 100644
 --- a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp
 +++ b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp
-@@ -1140,14 +1140,19 @@ void LayoutAnimationsProxy::startExitingAnimation(
+@@ -832,6 +832,7 @@ void LayoutAnimationsProxy::addOngoingAnimations(ShadowViewMutationList &mutatio
+   // since the map is not updated, we can assume that the ordering of tags in
+   // correctedTags matches the iterator
+   int i = -1;
++  std::unordered_set<Tag> unmountedTags;
+ #endif
+   for (auto &[tag, updateValues] : updateMap_) {
+ #ifdef ANDROID
+@@ -842,6 +843,10 @@ void LayoutAnimationsProxy::addOngoingAnimations(ShadowViewMutationList &mutatio
+       // so it might happen, that the first frame of the animation goes through
+       // before the view is first mounted
+       // https://github.com/software-mansion/react-native-reanimated/issues/7493
++      // The frame is kept for the next pull instead of dropped: a one-frame
++      // entering animation (duration 0) has no later frame, and dropping it
++      // leaves the view at the opacity 0 it was mounted with.
++      unmountedTags.insert(tag);
+       continue;
+     }
+ #endif
+@@ -868,7 +873,11 @@ void LayoutAnimationsProxy::addOngoingAnimations(ShadowViewMutationList &mutatio
+       layoutAnimation.opacity.reset();
+     }
+   }
++#ifdef ANDROID
++  std::erase_if(updateMap_, [&unmountedTags](const auto &entry) { return !unmountedTags.contains(entry.first); });
++#else
+   updateMap_.clear();
++#endif
+ }
+ 
+ void LayoutAnimationsProxy::endAnimationsRecursively(
+@@ -1140,14 +1149,19 @@ void LayoutAnimationsProxy::startExitingAnimation(
  void LayoutAnimationsProxy::startLayoutAnimation(
      const std::shared_ptr<LightNode> &node,
      const std::shared_ptr<Serializable> &config) const {
@@ -24,3 +55,25 @@ index c0825bb..044210d 100644
    enqueueLayoutAnimation(ManagedLayoutAnimationStart{
        .tag = oldChildShadowView.tag,
        .type = LayoutAnimationType::LAYOUT,
+diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp
+index 0742d063666ac5579232b2f53e4117f427b7177d..3c6c437fa88f912cea30c97d68100f5f770a2cba 100644
+--- a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp
++++ b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp
+@@ -639,6 +639,17 @@ void LayoutAnimationsProxyCommon::cleanupCompletedAnimations(
+       ++it;
+       continue;
+     }
++#ifdef ANDROID
++    // The animation's last frame has not reached the mounting layer: the view
++    // was not mounted when it was pulled, or the pull ran off the UI thread.
++    // Keep the record until a UI-thread pull applies the frame; a one-frame
++    // entering animation would otherwise leave the view at opacity 0.
++    if (!completedAnimation.shouldRemove && updateMap_.contains(tag)) {
++      requestLayoutAnimationFlush_(surfaceId_);
++      ++it;
++      continue;
++    }
++#endif
+     auto &animation = completedAnimation.animation;
+     auto finalView = animation.currentView;
+     if (needsFinalFrameReconciliation(animation.type)) {
