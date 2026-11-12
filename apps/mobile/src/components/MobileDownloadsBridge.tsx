@@ -13,7 +13,7 @@ import { mobileDownloads } from "@/lib/downloads/mobileDownloads";
 import type { MobileDownloadSourceAccess } from "@/lib/downloads/mobileDownloadManager";
 import { classifyMobileNetworkState } from "@/lib/mobileConnectivity";
 import { formatMobileString, getMobileStrings } from "@/lib/mobileI18n";
-import { downloadMobileReaderPageToTemporaryFile } from "@/lib/mobileImageCache";
+import { downloadMobileReaderPageToTemporaryFile, resolveCachedMobileImageUri } from "@/lib/mobileImageCache";
 import {
   getMobileInstalledSourceSettingsKeys,
   mobileInstalledSourceMatchesRoute,
@@ -79,6 +79,13 @@ function createSourceAccess(store: MobileDataStore): MobileDownloadSourceAccess 
       };
     },
     fetchImage: (request, signal) => downloadMobileReaderPageToTemporaryFile(request, signal),
+    // The cover the title page and library already show: the cover cache's
+    // file (fetched into it when missing), copied into the download.
+    async fetchCover(uri, signal) {
+      const fileUri = await resolveCachedMobileImageUri({ uri, cacheKind: "cover" }, undefined, undefined, { signal });
+      if (!fileUri) throw new Error("The cover could not be cached.");
+      return { fileUri };
+    },
   };
 }
 

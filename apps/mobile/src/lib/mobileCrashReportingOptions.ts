@@ -19,12 +19,23 @@ export function serializeMobileCrashReportsChoice(enabled: boolean): string {
 }
 
 /**
+ * Where the native Sentry SDK keeps its installation ID (a file named
+ * INSTALLATION): sentry-cocoa in the caches directory (its default
+ * `cacheDirectoryPath`), sentry-android in the files directory (expo-file-system's
+ * document directory).
+ */
+export function sentryInstallationDirectory(os: string): "cache" | "document" {
+  return os === "ios" ? "cache" : "document";
+}
+
+/**
  * Sentry options for the app, without integrations (those need the SDK
  * itself). Privacy first: no PII, no screenshots, view hierarchy, replay,
- * profiling, logs or sessions, no trace headers on any request, no native
+ * profiling or logs, no trace headers on any request, no native
  * network or UI breadcrumbs (they would carry source URLs and titles into
  * native crash reports), and every JS event, breadcrumb and span goes
- * through the shared scrubber. `isSending` turns delivery off at once when the user opts out.
+ * through the shared scrubber. `isSending` turns delivery off at once when the
+ * user opts out (sessions skip these callbacks; they stop when the SDK closes).
  *
  * `release` and `dist` are left to the native SDK, which reads them from the
  * app bundle: `pm.nemu@<version>+<build>` with dist `<build>` on iOS
@@ -56,8 +67,12 @@ export function createMobileCrashReportingOptions({
     // (a title on detail and reader screens) and go into native crash reports,
     // which never pass through the JS scrubber.
     enableAutoBreadcrumbTracking: false,
-    // Release-health sessions carry the native SDK's per-install ID.
-    enableAutoSessionTracking: false,
+    // Release health, tracked by the native SDK: when a session starts and
+    // whether it ended normally, abnormally or in a crash, with its release,
+    // environment, error count and duration, and a random `did` that is new
+    // each launch (mobileCrashReportsStorage removes the SDK's installation
+    // file before it starts). No user or IP address.
+    enableAutoSessionTracking: true,
     enableUserInteractionTracing: false,
     // Keep "Network request failed" as is; the default appends the host,
     // which can name a source or server.

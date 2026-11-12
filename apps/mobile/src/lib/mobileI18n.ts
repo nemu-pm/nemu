@@ -1346,6 +1346,7 @@ export type MobileStrings = {
     jobDownloading: string;
     jobPaused: string;
     jobFailed: string;
+    jobPageMissing: string;
     jobProgress: string;
     downloadedSection: string;
     chapterCountOne: string;

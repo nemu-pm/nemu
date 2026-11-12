@@ -4,6 +4,7 @@ import {
   MOBILE_CRASH_REPORTS_TRACES_SAMPLE_RATE,
   createMobileCrashReportingOptions,
   parseMobileCrashReportsChoice,
+  sentryInstallationDirectory,
   serializeMobileCrashReportsChoice,
 } from "./mobileCrashReportingOptions";
 import { MOBILE_DATABASE_RETIRED } from "@/data/mobileDatabaseLifetime";
@@ -23,8 +24,15 @@ describe("crash reports choice", () => {
   });
 });
 
+describe("Sentry installation file", () => {
+  test("is looked for where each native SDK keeps it", () => {
+    expect(sentryInstallationDirectory("ios")).toBe("cache");
+    expect(sentryInstallationDirectory("android")).toBe("document");
+  });
+});
+
 describe("Sentry options", () => {
-  test("collect nothing beyond scrubbed errors and a small trace sample", () => {
+  test("collect nothing beyond scrubbed errors, sessions and a small trace sample", () => {
     const options = createMobileCrashReportingOptions({
       dsn: DSN,
       development: false,
@@ -43,7 +51,7 @@ describe("Sentry options", () => {
       enableCaptureFailedRequests: false,
       enableNetworkBreadcrumbs: false,
       enableAutoBreadcrumbTracking: false,
-      enableAutoSessionTracking: false,
+      enableAutoSessionTracking: true,
       enableUserInteractionTracing: false,
       enhanceFetchErrorMessages: false,
     });

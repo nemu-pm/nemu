@@ -52,7 +52,9 @@ export function useMobileDownloadsPage() {
             : job.status === "paused"
               ? strings.downloads.jobPaused
               : job.status === "failed"
-                ? strings.downloads.jobFailed
+                ? job.missingPage
+                  ? formatMobileString(strings.downloads.jobPageMissing, { page: job.missingPage })
+                  : strings.downloads.jobFailed
                 : strings.downloads.jobQueued;
         return {
           key: job.key,
@@ -74,7 +76,10 @@ export function useMobileDownloadsPage() {
       ? strings.downloads.waitingForNetwork
       : state.wifiOnly && network.type != null && network.type !== NetworkStateType.UNKNOWN && !onWifi
         ? strings.downloads.waitingForWifi
-        : null;
+        : // Connected, but the last requests got no answer (Wi-Fi with no internet).
+          mobileDownloads.isWaitingForNetwork()
+          ? strings.downloads.waitingForNetwork
+          : null;
 
   const confirmDeleteAll = useCallback(() => {
     Alert.alert(
@@ -86,6 +91,17 @@ export function useMobileDownloadsPage() {
       ],
     );
   }, [strings, totalBytes]);
+
+  // As the title page's Remove Downloads.
+  const confirmDeleteManga = useCallback(
+    (item: MobileDownloadedManga) => {
+      Alert.alert(strings.downloads.removeDownloads, item.title, [
+        { text: strings.common.cancel, style: "cancel" },
+        { text: strings.downloads.delete, style: "destructive", onPress: () => void mobileDownloads.deleteManga(item.key) },
+      ]);
+    },
+    [strings],
+  );
 
   return {
     strings,
@@ -108,7 +124,7 @@ export function useMobileDownloadsPage() {
       else mobileDownloads.resume(keys);
     }, []),
     cancelJob: useCallback((key: string) => mobileDownloads.cancel(new Set([key])), []),
-    deleteManga: useCallback((item: MobileDownloadedManga) => void mobileDownloads.deleteManga(item.key), []),
+    confirmDeleteManga,
     openManga: useCallback((item: MobileDownloadedManga) => {
       router.push(
         getMobileSourceMangaHref({

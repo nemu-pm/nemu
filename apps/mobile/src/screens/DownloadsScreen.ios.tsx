@@ -149,7 +149,7 @@ export function DownloadsScreen() {
                 <ContextMenuView
                   key={item.key}
                   items={[{ id: "delete", title: strings.downloads.delete, systemImage: "trash", destructive: true }]}
-                  onMenuAction={() => page.deleteManga(item)}
+                  onMenuAction={() => page.confirmDeleteManga(item)}
                 >
                   <NemuPressable
                     accessibilityRole="button"

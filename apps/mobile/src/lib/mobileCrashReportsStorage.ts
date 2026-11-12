@@ -11,3 +11,6 @@ export function readMobileCrashReportsChoiceText(): string | null {
 export function writeMobileCrashReportsChoiceText(text: string): void {
   stored = text;
 }
+
+/** No native Sentry SDK here, so no installation file. */
+export function removeSentryInstallationFile(): void {}

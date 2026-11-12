@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   StyleSheet,
   View,
@@ -20,7 +20,10 @@ import type { MobileCachedSegmentedImageAsset } from "@/lib/mobileImageCache";
 import { ReaderCapsuleButton } from "@/components/reader/ReaderCapsuleButton";
 import { MobileReaderPageSpinner } from "@/components/reader/MobileReaderPageSpinner";
 import {
+  MOBILE_READER_OFFLINE_PAGE_ERROR,
+  MOBILE_READER_OFFLINE_PAGE_WAIT_MS,
   MOBILE_READER_PAGE_ARRIVAL_PAINT_MS,
+  mobileReaderPageFailsOffline,
   mobileReaderPageFramePaintsBackground,
   mobileReaderPageStatusColor,
 } from "@/lib/mobileReaderPageLoading";
@@ -123,6 +126,27 @@ export function MobileReaderPageFrame({
   // failure its icon and text in the same quiet colour — never a dark card.
   const statusColor = mobileReaderPageStatusColor(backgroundColor);
   const waiting = loading && !error;
+  const onImageErrorRef = useRef(onImageError);
+  useLayoutEffect(() => {
+    onImageErrorRef.current = onImageError;
+  }, [onImageError]);
+  // Offline, a page still waiting for its image shows the failure (with
+  // Retry) after a moment instead of a spinner that waits out the request's
+  // timeouts; the reader retries it once the network is back.
+  const failsOffline = mobileReaderPageFailsOffline({
+    offline,
+    loading,
+    failed: Boolean(error),
+    withheld: withholdImage,
+  });
+  useEffect(() => {
+    if (!failsOffline) return;
+    const timer = setTimeout(
+      () => onImageErrorRef.current(MOBILE_READER_OFFLINE_PAGE_ERROR),
+      MOBILE_READER_OFFLINE_PAGE_WAIT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [failsOffline, imageUri]);
 
   return (
     <View

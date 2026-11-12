@@ -3,9 +3,11 @@ import type { MobileReaderPage } from "@/sources/mobileSourcePages";
 import type { MobileDownloadFiles } from "./mobileDownloadFiles";
 import {
   MOBILE_DOWNLOAD_CHAPTER_INDEX_FILE,
+  MOBILE_DOWNLOAD_COVER_FILE,
   MOBILE_DOWNLOAD_MANIFEST_FILE,
   mobileDownloadChapterDirectory,
   mobileDownloadMangaDirectory,
+  sniffMobileDownloadImageFormat,
 } from "./mobileDownloadPaths";
 import type {
   MobileDownloadChapterRef,
@@ -180,4 +182,53 @@ export async function writeMobileDownloadTitle(
     `${scopeDirectory}/${mobileDownloadMangaDirectory(ref)}/${MOBILE_DOWNLOAD_CHAPTER_INDEX_FILE}`,
     JSON.stringify({ version: 1, chapters: chapters ?? [], ...(metadata ? { metadata } : {}) }),
   );
+}
+
+/** A title's saved cover: the URL it was fetched from and its file name. */
+export type MobileDownloadCoverRecord = { uri: string; file: string };
+
+const COVER_FILE_PATTERN = /^cover\.(?:jpg|png|gif|webp|avif|heic)$/;
+
+/** The title's saved cover, or null when none was saved or its file is gone. */
+export async function readMobileDownloadCover(
+  files: MobileDownloadFiles,
+  scopeDirectory: string,
+  ref: MobileDownloadMangaRef,
+): Promise<MobileDownloadCoverRecord | null> {
+  const directory = `${scopeDirectory}/${mobileDownloadMangaDirectory(ref)}`;
+  const value = parseJson(await files.readText(`${directory}/${MOBILE_DOWNLOAD_COVER_FILE}`).catch(() => null));
+  if (!isRecord(value) || typeof value.uri !== "string" || typeof value.file !== "string") return null;
+  if (!COVER_FILE_PATTERN.test(value.file) || !files.fileSize(`${directory}/${value.file}`)) return null;
+  return { uri: value.uri, file: value.file };
+}
+
+/**
+ * Saves the title's cover beside its chapters, once: `fetchCover` hands over
+ * a file of it (the cover image cache's), which is copied, never moved. A
+ * title whose cover is already saved keeps it. Null when nothing was saved.
+ */
+export async function saveMobileDownloadCover(
+  files: MobileDownloadFiles,
+  scopeDirectory: string,
+  ref: MobileDownloadMangaRef,
+  uri: string | null | undefined,
+  fetchCover: (uri: string, signal: AbortSignal) => Promise<{ fileUri: string }>,
+  signal: AbortSignal,
+): Promise<MobileDownloadCoverRecord | null> {
+  if (!uri || !/^https?:\/\//i.test(uri)) return null;
+  const saved = await readMobileDownloadCover(files, scopeDirectory, ref);
+  if (saved) return saved;
+  const directory = `${scopeDirectory}/${mobileDownloadMangaDirectory(ref)}`;
+  const { fileUri } = await fetchCover(uri, signal);
+  const staged = `${directory}/cover-incoming`;
+  await files.copyFile(fileUri, staged);
+  const format = sniffMobileDownloadImageFormat(await files.readHead(staged, 16));
+  if (!format) {
+    await files.remove(staged);
+    return null;
+  }
+  const record = { uri, file: `cover.${format}` };
+  await files.move(staged, `${directory}/${record.file}`);
+  await files.writeText(`${directory}/${MOBILE_DOWNLOAD_COVER_FILE}`, JSON.stringify({ version: 1, ...record }));
+  return record;
 }
