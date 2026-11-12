@@ -15,7 +15,6 @@ import {
 const KNOWN_DIVERGENCES = new Set([
   "web:manga.installSourceNamed|mobile:browse.installSourceNamed",
   "web:collections.notFoundDescription|mobile:library.collectionNotFoundDescription",
-  "web:titles.manga|mobile:mangaDetail.manga",
   "web:plugin.dualRead.name|mobile:reader.dualReadDialogTitle",
   "web:plugin.dualRead.dialog.description|mobile:reader.dualReadDialogDescription",
   "web:plugin.dualRead.dialog.noLinkedSources|mobile:reader.dualReadDialogNoLinkedSources",

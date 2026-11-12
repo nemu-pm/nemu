@@ -24,7 +24,7 @@ export const LOCAL_ARCHIVE_INSTALLED_SOURCE: InstalledSource = {
 export const LOCAL_ARCHIVE_SOURCE_NAMES: Record<AppLanguage, string> = {
   en: "Local comics",
   zh: "本地漫画",
-  ja: "ローカル漫画",
+  ja: "ローカルマンガ",
 };
 
 export function localArchiveInstalledSource(language: AppLanguage): InstalledSource {
