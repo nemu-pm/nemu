@@ -678,6 +678,8 @@
     "sourcesHint": "你可以随时在设置中添加更多来源。",
     "installing": "安装中...",
     "installAndContinue": "安装并继续",
+    "sourceInstallFailed": "来源安装失败",
+    "continueWithoutInstalling": "继续",
     "doneTitle": "设置完成！",
     "doneDescription": "开始探索已安装来源中的漫画吧。",
     "syncHint": "登录以在所有设备间同步你的书库和阅读进度。",

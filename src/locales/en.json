@@ -678,6 +678,8 @@
     "sourcesHint": "You can add more sources anytime in Settings.",
     "installing": "Installing...",
     "installAndContinue": "Install & Continue",
+    "sourceInstallFailed": "Source install failed",
+    "continueWithoutInstalling": "Continue",
     "doneTitle": "You're all set!",
     "doneDescription": "Start exploring manga from your installed sources.",
     "syncHint": "Sign in to sync your library and reading progress across all your devices.",

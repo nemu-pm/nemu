@@ -23,6 +23,10 @@
     "./crash-reporting": {
       "types": "./src/crash-reporting.ts",
       "import": "./src/crash-reporting.ts"
+    },
+    "./welcome-wizard": {
+      "types": "./src/welcome-wizard.ts",
+      "import": "./src/welcome-wizard.ts"
     }
   },
   "scripts": {

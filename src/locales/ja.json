@@ -678,6 +678,8 @@
     "sourcesHint": "ソースは設定からいつでも追加できます。",
     "installing": "インストール中...",
     "installAndContinue": "インストールして続ける",
+    "sourceInstallFailed": "ソースのインストールに失敗しました",
+    "continueWithoutInstalling": "続ける",
     "doneTitle": "準備完了！",
     "doneDescription": "インストールしたソースからマンガを探索しましょう。",
     "syncHint": "サインインして、すべてのデバイスでライブラリと読書進捗を同期しましょう。",
