@@ -27,6 +27,10 @@
     "./welcome-wizard": {
       "types": "./src/welcome-wizard.ts",
       "import": "./src/welcome-wizard.ts"
+    },
+    "./sync-apply-retry": {
+      "types": "./src/sync-apply-retry.ts",
+      "import": "./src/sync-apply-retry.ts"
     }
   },
   "scripts": {
