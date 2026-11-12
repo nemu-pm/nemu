@@ -2,9 +2,9 @@ import { memo, type ReactNode } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { MobileChapterGrid } from "@/components/MobileChapterGrid";
+import { MobileChapterGrid, type MobileChapterGridProps } from "@/components/MobileChapterGrid";
 import { useMobileMangaDetailPane } from "@/components/MobileMangaDetailPaneContext";
-import type { AppLanguage, ChapterSummary, LocalChapterProgress } from "@/data/schema";
+import type { AppLanguage } from "@/data/schema";
 import {
   getNemuButtonMinimumTargetSize,
   nemuFontWeight,
@@ -17,11 +17,9 @@ import {
   NemuRingSpinner,
 } from "@/design-system";
 import type { MobileChapterListPreference } from "@/lib/mobileChapterFilters";
-import type { MobileChapterRow } from "@/lib/mobileChapterRows";
 import { getMobileChapterSectionRhythm } from "@/lib/mobileMangaDetailPaneLayout";
 import { mobileStateEntering, mobileStateExiting } from "@/lib/mobilePoseLayoutAnimations";
 import type { MobileStrings } from "@/lib/mobileI18n";
-import type { MobileDownloadMangaRef } from "@/lib/downloads/mobileDownloadTypes";
 import { formatMobileLanguageDisplayName } from "@/lib/mobileLanguageSettings";
 
 type MobileMangaChapterSectionHeaderProps = {
@@ -46,19 +44,7 @@ type MobileMangaChapterSectionHeaderProps = {
   title: string;
 };
 
-type MobileMangaChapterRowProps = {
-  appLanguage?: AppLanguage;
-  busy: boolean;
-  chapters: MobileChapterRow["chapters"];
-  first: boolean;
-  openChapterTemplate: string;
-  progressByChapterId: Record<string, LocalChapterProgress | undefined>;
-  strings: MobileStrings;
-  onPressChapter: (chapter: ChapterSummary) => void;
-  showLanguage?: boolean;
-  downloadManga?: MobileDownloadMangaRef | null;
-  onLongPressChapter?: (chapter: ChapterSummary) => void;
-};
+type MobileMangaChapterRowProps = MobileChapterGridProps & { first: boolean };
 
 type MobileMangaChapterToolbarProps = {
   /** The chips only, for a row that scrolls them with other controls (design-explore). */

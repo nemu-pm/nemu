@@ -9,7 +9,6 @@ import {
   describeMobileErrorDetail,
   getMobileSourceErrorPresentation,
 } from "./mobileSourceErrors";
-import { getMobileInstalledSourceRegistryKeys } from "./mobileInstalledSourceKeys";
 import { resolveMobileNativeSheetBodyTopPadding } from "./mobileNativeSheet";
 
 export type MobileWelcomeStep = "welcome" | "language" | "sources" | "done";
@@ -356,20 +355,6 @@ export function getMobileWelcomePendingSourceInstallCount(
       ? count + 1
       : count;
   }, 0);
-}
-
-export function buildMobileWelcomeInstalledSourceKeySet(
-  sources: InstalledSource[],
-): Set<string> {
-  const keys = new Set<string>();
-
-  for (const source of sources) {
-    for (const key of getMobileInstalledSourceRegistryKeys(source)) {
-      keys.add(key);
-    }
-  }
-
-  return keys;
 }
 
 export function canRunMobileWelcomePrimaryAction(

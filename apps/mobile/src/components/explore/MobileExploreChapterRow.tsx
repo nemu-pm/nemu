@@ -8,7 +8,7 @@ import { useMobileLanguageSettings } from "@/data/mobileHooks";
 import type { ChapterSummary, LocalChapterProgress } from "@/data/schema";
 import { nemuColorWithAlpha, nemuFontWeight, NemuPressable, NemuText, useNemuTheme } from "@/design-system";
 import { formatChapterRowTitle } from "@/lib/formatChapter";
-import { getMobileChapterPresentation } from "@/lib/mobileChapterPresentation";
+import { getMobileChapterPresentation, type MobileChapterPresentation } from "@/lib/mobileChapterPresentation";
 import { resolveMobileShareUrl } from "@/lib/mobileChapterReadMarks";
 import { formatMobileChapterProgressStatus, getMobileChapterProgressAccessory } from "@/lib/mobileChapterProgress";
 import {
@@ -243,13 +243,9 @@ export const MobileExploreChapterRow = memo(function MobileExploreChapterRow({
           <View style={styles.glyph}>
             {selecting && !presentation.isLocked ? (
               <MobileChapterSelectionGlyph selected={selected === true} color={accent} ring={secondary} />
-            ) : presentation.isLocked ? (
-              <MobileChapterLockGlyph color={glyphColor} />
-            ) : presentation.isRead ? (
-              <MobileChapterCheckGlyph color={glyphColor} />
-            ) : ratio !== null ? (
-              <MobileChapterProgressGlyph color={glyphColor} track={nemuColorWithAlpha(glyphColor, 0.22)} ratio={ratio} />
-            ) : null}
+            ) : (
+              <MobileChapterStatusGlyph presentation={presentation} ratio={ratio} color={glyphColor} />
+            )}
           </View>
           <View style={[styles.text, styles.textRow, { borderBottomColor: upNext && chapterPalette ? "transparent" : chapterPalette?.rule ?? tokens.border }]}>
             <View style={styles.textBody}>
@@ -267,12 +263,7 @@ export const MobileExploreChapterRow = memo(function MobileExploreChapterRow({
                   {strings.designExplore.chapterUpNext}
                 </NemuText>
               ) : presentation.isNew ? (
-                // Uploaded within the last 7 days and unread: a small tinted badge.
-                <View style={[styles.newBadge, { backgroundColor: chapterPalette?.rule ?? tokens.primarySoft }]}>
-                  <NemuText maxFontSizeMultiplier={1.3} color={accent} style={styles.newBadgeText}>
-                    {strings.common.new}
-                  </NemuText>
-                </View>
+                <MobileChapterNewBadge label={strings.common.new} color={accent} background={chapterPalette?.rule ?? tokens.primarySoft} />
               ) : null}
              </View>
             {detail.text || detail.status ? (
@@ -331,6 +322,33 @@ export function MobileExploreChapterVolumeHeader({ header, strings }: { header: 
           {range}
         </NemuText>
       ) : null}
+    </View>
+  );
+}
+
+/** Locked, read, or pages read so far; nothing for an unread chapter. */
+export function MobileChapterStatusGlyph({
+  presentation,
+  ratio,
+  color,
+}: {
+  presentation: MobileChapterPresentation;
+  ratio: number | null;
+  color: string;
+}) {
+  if (presentation.isLocked) return <MobileChapterLockGlyph color={color} />;
+  if (presentation.isRead) return <MobileChapterCheckGlyph color={color} />;
+  if (ratio === null) return null;
+  return <MobileChapterProgressGlyph color={color} track={nemuColorWithAlpha(color, 0.22)} ratio={ratio} />;
+}
+
+/** Uploaded within the last 7 days and unread: a small tinted badge. */
+export function MobileChapterNewBadge({ label, color, background }: { label: string; color: string; background: string }) {
+  return (
+    <View style={[styles.newBadge, { backgroundColor: background }]}>
+      <NemuText maxFontSizeMultiplier={1.3} color={color} style={styles.newBadgeText}>
+        {label}
+      </NemuText>
     </View>
   );
 }

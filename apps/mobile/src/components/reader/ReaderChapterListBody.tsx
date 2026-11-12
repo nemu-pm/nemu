@@ -9,13 +9,11 @@ import {
   type ListRenderItemInfo,
 } from "react-native";
 import {
-  MobileChapterCheckGlyph,
-  MobileChapterLockGlyph,
-  MobileChapterProgressGlyph,
+  MobileChapterNewBadge,
+  MobileChapterStatusGlyph,
   MobileExploreChapterVolumeHeader,
 } from "@/components/explore/MobileExploreChapterRow";
 import {
-  nemuColorWithAlpha,
   nemuFontWeight,
   NemuPressable,
   NemuSheetScrollEdge,
@@ -254,13 +252,7 @@ const ReaderChapterListRow = memo(function ReaderChapterListRow({
       ]}
     >
       <View style={styles.glyph}>
-        {presentation.isLocked ? (
-          <MobileChapterLockGlyph color={glyphColor} />
-        ) : presentation.isRead ? (
-          <MobileChapterCheckGlyph color={glyphColor} />
-        ) : ratio !== null ? (
-          <MobileChapterProgressGlyph color={glyphColor} track={nemuColorWithAlpha(glyphColor, 0.22)} ratio={ratio} />
-        ) : null}
+        <MobileChapterStatusGlyph presentation={presentation} ratio={ratio} color={glyphColor} />
       </View>
       <View style={[styles.text, { borderBottomColor: current ? "transparent" : tokens.border }]}>
         <View style={styles.titleLine}>
@@ -273,11 +265,7 @@ const ReaderChapterListRow = memo(function ReaderChapterListRow({
             {title}
           </NemuText>
           {presentation.isNew ? (
-            <View style={[styles.newBadge, { backgroundColor: tokens.primarySoft }]}>
-              <NemuText maxFontSizeMultiplier={1.3} color={accent} style={styles.newBadgeText}>
-                {strings.common.new}
-              </NemuText>
-            </View>
+            <MobileChapterNewBadge label={strings.common.new} color={accent} background={tokens.primarySoft} />
           ) : null}
         </View>
         {subtitle ? (
@@ -350,16 +338,5 @@ const styles = StyleSheet.create({
     marginTop: 1,
     fontSize: 13,
     lineHeight: 17,
-  },
-  newBadge: {
-    borderRadius: R.row,
-    paddingHorizontal: 7,
-    paddingVertical: 1,
-  },
-  newBadgeText: {
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: nemuFontWeight.bold,
-    textTransform: "uppercase",
   },
 });

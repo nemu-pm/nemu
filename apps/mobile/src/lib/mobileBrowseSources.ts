@@ -9,7 +9,6 @@ import {
 } from "@/sources/mobileSourceRuntime";
 import {
   getMobileInstalledSourceRegistryKey,
-  getMobileInstalledSourceRegistryKeys,
   mobileInstalledSourceMatchesRoute,
 } from "./mobileInstalledSourceKeys";
 import { normalizeMobileSourceExternalUrl } from "./mobileSourceExternalUrl";
@@ -319,20 +318,6 @@ export function shouldRenderMobileBrowseSkeleton({
   hasError: boolean;
 }): boolean {
   return loading && !hasError && installedCount === 0 && availableCount === 0;
-}
-
-export function buildMobileInstalledSourceKeySet(
-  sources: InstalledSource[]
-): Set<string> {
-  const keys = new Set<string>();
-
-  for (const source of sources) {
-    for (const key of getMobileInstalledSourceRegistryKeys(source)) {
-      keys.add(key);
-    }
-  }
-
-  return keys;
 }
 
 export function findMobileInstalledSourceForRegistrySource(

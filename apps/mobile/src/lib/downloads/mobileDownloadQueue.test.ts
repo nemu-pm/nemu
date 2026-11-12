@@ -145,6 +145,22 @@ describe("download queue", () => {
     expect(restored.chapters).toEqual({});
   });
 
+  test("restoring drops a job for a downloaded chapter and keys entries the same way", () => {
+    const restored = restoreMobileDownloadState({
+      version: 1,
+      chapters: {
+        stale: { ...request("c1"), pageCount: 2, bytes: 20, completedAt: 3 },
+        bad: "not an entry",
+      },
+      jobs: [{ ...request("c1"), status: "queued" }, { ...request("c2"), mangaTitle: 7 }, null],
+    });
+    expect(Object.keys(restored.chapters)).toEqual([key("c1")]);
+    expect(Object.keys(restored.chapters[key("c1")]!)).toEqual([
+      "key", "registryId", "sourceId", "mangaId", "chapter", "mangaTitle", "pageCount", "bytes", "completedAt",
+    ]);
+    expect(restored.jobs.map((job) => [job.key, job.mangaTitle])).toEqual([[key("c2"), ""]]);
+  });
+
   test("lists downloaded titles with their size, newest first", () => {
     const other = { ...manga, mangaId: "m2" };
     let state = enqueueMobileDownloads(

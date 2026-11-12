@@ -6,7 +6,7 @@ import type { MobileChapterRow } from "@/lib/mobileChapterRows";
 import type { MobileStrings } from "@/lib/mobileI18n";
 import type { MobileDownloadMangaRef } from "@/lib/downloads/mobileDownloadTypes";
 
-type MobileChapterGridProps = {
+export type MobileChapterGridProps = {
   appLanguage?: AppLanguage;
   busy: boolean;
   chapters: MobileChapterRow["chapters"];

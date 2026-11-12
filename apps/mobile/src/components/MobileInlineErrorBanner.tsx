@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, type ComponentProps } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -11,7 +11,6 @@ import {
 import {
   GlassSurface,
   NemuPressable,
-  nemuText,
   radius,
   nemuFontWeight,
   useNemuTheme,
@@ -22,6 +21,7 @@ import {
   formatMobileInlineErrorAnnouncement,
   splitMobileInlineErrorDetail,
 } from "@/lib/mobileSourceErrors";
+import { MobileDiagnosticDisclosure } from "./MobileDiagnosticDisclosure";
 
 type IoniconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -72,7 +72,6 @@ export function MobileInlineErrorBanner({
   const accentColor = tone === "success" ? tokens.success : tokens.danger;
   const announcement = formatMobileInlineErrorAnnouncement(title, detail);
   const { description, diagnostic } = splitMobileInlineErrorDetail(detail);
-  const [diagnosticOpen, setDiagnosticOpen] = useState(false);
   const lastAnnouncementRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -120,52 +119,12 @@ export function MobileInlineErrorBanner({
         {/* Both variants collapse the diagnostic: the glass banner used to
             print the raw exception as body copy, which is untranslated and
             pushes the retry action off a phone-width row. */}
-        {diagnostic ? (
-          <View style={styles.diagnostic}>
-            <NemuPressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: diagnosticOpen }}
-              accessibilityLabel={detailsLabel}
-              hapticFeedback="selection"
-              pressProfile="row"
-              onPress={() => setDiagnosticOpen((open) => !open)}
-              style={styles.diagnosticToggle}
-            >
-              <Ionicons
-                name={
-                  diagnosticOpen
-                    ? "chevron-down-outline"
-                    : "chevron-forward-outline"
-                }
-                size={12}
-                color={tokens.mutedForeground}
-              />
-              <Text
-                style={[nemuText.caption, { color: tokens.mutedForeground }]}
-              >
-                {detailsLabel}
-              </Text>
-            </NemuPressable>
-            {diagnosticOpen ? (
-              <Text
-                numberOfLines={
-                  embedded ? EMBEDDED_DIAGNOSTIC_MAX_LINES : undefined
-                }
-                selectable
-                style={[
-                  styles.diagnosticBody,
-                  styles.diagnosticMono,
-                  {
-                    backgroundColor: tokens.secondary,
-                    color: tokens.mutedForeground,
-                  },
-                ]}
-              >
-                {diagnostic}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
+        <MobileDiagnosticDisclosure
+          diagnostic={diagnostic}
+          label={detailsLabel}
+          style={styles.diagnostic}
+          numberOfLines={embedded ? EMBEDDED_DIAGNOSTIC_MAX_LINES : undefined}
+        />
       </View>
       {actionLabel && onActionPress ? (
         <NemuPressable
@@ -238,12 +197,6 @@ export function MobileInlineErrorBanner({
   );
 }
 
-const MONOSPACE_FONT_FAMILY = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
-
 const styles = StyleSheet.create({
   shell: {
     minHeight: 68,
@@ -271,23 +224,6 @@ const styles = StyleSheet.create({
   diagnostic: {
     marginTop: 2,
     gap: 2,
-  },
-  diagnosticToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  diagnosticBody: {
-    alignSelf: "stretch",
-    padding: 10,
-    borderRadius: 8,
-  },
-  diagnosticMono: {
-    fontFamily: MONOSPACE_FONT_FAMILY,
-    fontSize: 11,
-    lineHeight: 15,
   },
   textBlock: {
     flex: 1,

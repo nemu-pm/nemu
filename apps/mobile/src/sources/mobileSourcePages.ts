@@ -24,6 +24,7 @@ import {
 import {
   defaultMobileSourceSessionCache,
   type MobileSourceSessionCache,
+  prepareMobileSourceSession,
 } from "./mobileSourceExecutorCache";
 import {
   notifyMobileSourcePackageHydrated,
@@ -35,7 +36,6 @@ import {
 } from "./mobileSourceDetails";
 import { mobileNativeFetch } from "./mobileNativeHttp";
 import {
-  defaultMobileSourceSettings,
   makeMobileRuntimeSourceKey,
   normalizeInstalledSource,
 } from "./mobileSourceRuntime";
@@ -1212,13 +1212,10 @@ export async function refreshMobileReaderPages(
   chapter: ChapterSummary,
   options: MobileReaderPagesOptions = {},
 ): Promise<MobileReaderPagesRefresh> {
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (options.getSourceSettings ?? defaultMobileSourceSettings)(
-    sourceKey,
+  const { normalized, settings, cache } = await prepareMobileSourceSession(
     source,
+    options,
   );
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
 
   return cache.withSession(
     normalized,

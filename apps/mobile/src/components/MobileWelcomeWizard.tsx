@@ -52,12 +52,12 @@ import {
 } from "@/lib/mobileI18n";
 import { describeMobileErrorDetail } from "@/lib/mobileSourceErrors";
 import { MOBILE_IOS_SHEET_HOST_TOP } from "@/lib/mobileAboutLayout";
+import { buildMobileInstalledSourceKeySet } from "@/lib/mobileInstalledSourceKeys";
 import { MOBILE_NATIVE_ANDROID_DRAG_HANDLE_HEIGHT } from "@/lib/mobileNativeSheet";
 import {
   canSelectMobileWelcomeLanguageOption,
   canRunMobileWelcomePrimaryAction,
   canRunMobileWelcomeSkipAction,
-  buildMobileWelcomeInstalledSourceKeySet,
   createMobileWelcomeCompletionWriteCoordinator,
   getMobileWelcomeAvailableSources,
   getMobileWelcomeDefaultSelection,
@@ -409,7 +409,7 @@ function MobileWelcomeWizardContent({
     [availableSources.data, selectedLanguage],
   );
   const installedKeys = useMemo(
-    () => buildMobileWelcomeInstalledSourceKeySet(installedSources.data),
+    () => buildMobileInstalledSourceKeySet(installedSources.data),
     [installedSources.data],
   );
   const pendingSourceInstallCount = useMemo(

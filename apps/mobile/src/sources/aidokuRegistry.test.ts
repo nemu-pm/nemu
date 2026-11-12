@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  assertCachedAidokuSourcePackage,
   fetchAllAidokuRegistrySources,
   fetchAidokuRegistrySources,
   makeAixArtifactCacheKey,
@@ -250,5 +251,40 @@ describe("reserved source ids", () => {
       ],
     });
     expect(index.sources.map((source) => source.id)).toEqual(["en.fine"]);
+  });
+});
+
+describe("assertCachedAidokuSourcePackage", () => {
+  const source = { id: "en.example", version: 3, sourceKind: "aidoku" as const };
+  const key = makeAixArtifactCacheKey({
+    artifactIdentity: "sha256:abc",
+    registryId: "aidoku-community",
+    sourceId: "en.example",
+    version: 3,
+  });
+  const metadata = { sourceId: "en.example", version: 3 } as Parameters<
+    typeof assertCachedAidokuSourcePackage
+  >[2];
+
+  test("accepts matching metadata under an artifact key", () => {
+    expect(() => assertCachedAidokuSourcePackage(source, key, metadata)).not.toThrow();
+  });
+
+  test("rejects missing metadata, a mismatched entry and a mutable key", () => {
+    expect(() => assertCachedAidokuSourcePackage(source, key, null)).toThrow(
+      "missing validated metadata",
+    );
+    expect(() =>
+      assertCachedAidokuSourcePackage({ ...source, version: 4 }, key, metadata),
+    ).toThrow("does not match the registry entry");
+    expect(() =>
+      assertCachedAidokuSourcePackage(source, "aix:aidoku-community:en.example", metadata),
+    ).toThrow("immutable artifact key");
+  });
+
+  test("leaves Tachiyomi extensions alone", () => {
+    expect(() =>
+      assertCachedAidokuSourcePackage({ ...source, sourceKind: "tachiyomi" }, "tachiyomi:x:y", null),
+    ).not.toThrow();
   });
 });
