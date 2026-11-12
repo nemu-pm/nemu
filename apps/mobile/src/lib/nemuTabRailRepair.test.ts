@@ -107,6 +107,26 @@ describe("tab bar rail repair (iPhone Duo, iOS 27.2)", () => {
     expect(finish).toContain("NemuTabRailRepair.finished(self)");
   });
 
+  // A navigation controller laid out inside the bar change's mount transaction
+  // kept its screen's pre-bar safe area: the Library grid sat under its title
+  // on most unfolded landscape cold launches.
+  test("lays the navigation controllers out again once the rail is rebuilt, before the launch reveal", () => {
+    const finish = section(repair, "func finish()", "private func relayoutNavigationControllers()");
+    const turn = section(finish, "DispatchQueue.main.async {", "\n    }\n");
+    expect(turn).toContain("NemuReactMountTransaction.next(in: self.controller?.viewIfLoaded?.window, cap: NemuTabRailRepair.mountCap)");
+    expect(turn.indexOf("self.relayoutNavigationControllers()")).toBeGreaterThanOrEqual(0);
+    expect(turn.indexOf("self.relayoutNavigationControllers()")).toBeLessThan(turn.indexOf("NemuTabRailRepair.finished(self)"));
+    const relayout = section(repair, "private func relayoutNavigationControllers()", "\n  }\n}");
+    expect(relayout).toContain("queue.append(contentsOf: next.children)");
+    expect(relayout).toContain("if next is UINavigationController { next.viewIfLoaded?.setNeedsLayout() }");
+    expect(relayout).toContain("UIView.performWithoutAnimation { window.layoutIfNeeded() }");
+  });
+
+  test("logs whether each bar change ran inside a mount transaction", () => {
+    expect(repair).toContain("tab bar rail: bar off (in mount transaction: \\(NemuReactMountTransaction.inTransaction");
+    expect(repair).toContain("tab bar rail: bar on (in mount transaction: \\(NemuReactMountTransaction.inTransaction");
+  });
+
   test("lets a waiter through at once when no repair is running or about to start, else when it is done or capped", () => {
     const wait = section(repair, "static func afterRepairs", "private static func pending()");
     expect(wait).toContain("guard pending() else { return done() }");
