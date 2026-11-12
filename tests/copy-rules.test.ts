@@ -41,17 +41,7 @@ const NOTE_KEY =
   /(hint|description|footer|footnote|note|subtitle|caption|body|helper|explainer|summary)/i;
 
 // Existing copy that still breaks a rule. Rewrite one and delete its line; never add.
-const KNOWN_VIOLATIONS = new Set([
-  "web:en:settings.shareCrashReportsDescription",
-  "web:zh:settings.shareCrashReportsDescription",
-  "web:zh:clearData.clearCacheDescription",
-  "mobile:zh:common.sourceDisabledDescription",
-  "mobile:zh:reader.pluginJapaneseLearningRecognitionEngineDescription",
-  "mobile:zh:settings.storageFootnote",
-  "mobile:zh:settings.sourceDirectoriesFooter",
-  "mobile:zh:settings.autoUpdateSourcesFooter",
-  "mobile:zh:aiConsent.bodyBefore",
-]);
+const KNOWN_VIOLATIONS = new Set<string>([]);
 
 type Violation = { id: string; rule: string; value: string };
 

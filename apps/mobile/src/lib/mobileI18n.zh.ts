@@ -53,7 +53,7 @@ export const mobileStringsZh: MobileStrings = {
     sourceDisabled: "来源已停用",
     sourceDisabledAction: "打开源设置",
     sourceDisabledDescription:
-      "此来源已停用，nemu 不会再从中加载新内容。请在“设置 › 来源”中重新启用。",
+      "此来源已停用。在“设置 › 来源”中启用后即可从中加载新内容。",
     sourceError: "来源错误",
     sourceErrorDescription: "此来源无法完成该请求。请稍后重试。",
     sourceIncompatible: "此来源需要更新版本的 nemu",
@@ -698,7 +698,7 @@ export const mobileStringsZh: MobileStrings = {
       "仅显示置信度高于此阈值的检测结果",
     pluginJapaneseLearningRecognitionEngine: "识别引擎",
     pluginJapaneseLearningRecognitionEngineDescription:
-      "设备端处理不会将页面图片和文字发送到设备之外。首次分析时会下载 24 MB 的日语词典。",
+      "设备端处理会将页面图片和文字留在本设备上。首次分析时会下载 24 MB 的日语词典。",
     pluginJapaneseLearningOnlineOcrAssist: "在线补正难认文字",
     pluginJapaneseLearningOnlineOcrAssistDescription:
       "引擎为“自动”时，若页面中有设备端识别置信度较低的气泡，会把该页面也发送到在线 OCR 服务，并用在线识别结果替换这些气泡。",
@@ -899,7 +899,7 @@ export const mobileStringsZh: MobileStrings = {
     storageCountPackagesOne: "{{count}} 个",
     storageCountPageLists: "{{count}} 项",
     storageCountPageListsOne: "{{count}} 项",
-    storageFootnote: "清除缓存不会影响书库、阅读进度和已安装的来源。",
+    storageFootnote: "清除缓存后，书库、阅读进度和已安装的来源会保留。",
     clearCoverCache: "清除封面缓存",
     clearPageCache: "清除页面缓存",
     clearCoverCacheWithSize: "清除封面缓存 · {{bytes}}",
@@ -969,7 +969,7 @@ export const mobileStringsZh: MobileStrings = {
     sourceDirectoriesHint: "可以从这些地方安装来源",
     sourceDirectoryContentsHint: "在“浏览”中添加此目录提供的来源。",
     sourceDirectoryDisabledHint: "启用此目录后可查看其中的来源。",
-    sourceDirectoriesFooter: "刷新目录不会安装新来源。移除目录后，已安装的来源和阅读记录会保留。",
+    sourceDirectoriesFooter: "刷新目录会更新其来源列表。移除目录后，已安装的来源和阅读记录会保留。",
     editSourceDirectoryUrl: "编辑目录地址",
     addSourceDirectory: "添加目录",
     addSourceDirectoryMessage: "输入来源目录的 HTTPS 地址（index.min.json）。",
@@ -1004,7 +1004,7 @@ export const mobileStringsZh: MobileStrings = {
     sourceDirectoryErrorNoSources: "该目录没有列出任何来源。",
     sourceDirectoryErrorIncompatible: "该目录中的来源暂不支持当前版本的 nemu。",
     autoUpdateSources: "自动更新来源",
-    autoUpdateSourcesFooter: "更新只作用于已安装的来源，不会为你安装新来源。",
+    autoUpdateSourcesFooter: "更新作用于已安装的来源。",
     checkSourceUpdates: "检查来源更新",
     updateSourcesNow: "更新来源",
     updateSourcesCount: "{{count}} 个可更新",
@@ -1236,7 +1236,7 @@ export const mobileStringsZh: MobileStrings = {
   aiConsent: {
     title: "AI 功能",
     bodyBefore:
-      "聊天、朗读和智能匹配等功能会把相关文字或页面发送给第三方 AI 服务处理。nemu 不会保存这些内容。继续即表示你同意 nemu ",
+      "聊天、朗读和智能匹配等功能会把相关文字或页面发送给第三方 AI 服务处理。nemu 仅将其用于当次请求。继续即表示你同意 nemu ",
     privacyPolicy: "隐私政策",
     bodyAfter: "。",
     decline: "暂不使用",

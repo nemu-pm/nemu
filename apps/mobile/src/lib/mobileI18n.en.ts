@@ -53,7 +53,7 @@ export const mobileStringsEn: MobileStrings = {
     sourceDisabled: "Source turned off",
     sourceDisabledAction: "Open Sources",
     sourceDisabledDescription:
-      "This source is turned off, so nemu is not loading new content from it. Turn it back on in Settings › Sources.",
+      "This source is turned off. Turn it on in Settings › Sources to load new content from it.",
     sourceError: "Source error",
     sourceErrorDescription:
       "This source could not complete the request. Try again in a moment.",
@@ -948,7 +948,7 @@ export const mobileStringsEn: MobileStrings = {
     storageCountPackagesOne: "{{count}} source file",
     storageCountPageLists: "{{count}} entries",
     storageCountPageListsOne: "{{count}} entry",
-    storageFootnote: "Clearing the cache does not affect your library, reading progress, or installed sources.",
+    storageFootnote: "Clearing the cache keeps your library, reading progress and installed sources.",
     clearCoverCache: "Clear cover cache",
     clearPageCache: "Clear page cache",
     clearCoverCacheWithSize: "Clear cover cache · {{bytes}}",
@@ -1021,7 +1021,7 @@ export const mobileStringsEn: MobileStrings = {
     sourceDirectoriesHint: "Where sources can be installed from",
     sourceDirectoryContentsHint: "Add sources from this directory in Browse.",
     sourceDirectoryDisabledHint: "Enable this directory to view its sources.",
-    sourceDirectoriesFooter: "Refreshing a directory never installs new sources. Removing one keeps installed sources and your reading history.",
+    sourceDirectoriesFooter: "Refreshing a directory updates its source list. Removing one keeps installed sources and your reading history.",
     editSourceDirectoryUrl: "Edit directory URL",
     addSourceDirectory: "Add directory",
     addSourceDirectoryMessage: "Enter the HTTPS address of a source directory (an index.min.json).",
@@ -1056,7 +1056,7 @@ export const mobileStringsEn: MobileStrings = {
     sourceDirectoryErrorNoSources: "That directory does not list any sources.",
     sourceDirectoryErrorIncompatible: "None of this directory's sources work with this version of nemu yet.",
     autoUpdateSources: "Update sources automatically",
-    autoUpdateSourcesFooter: "Updates only apply to sources you have already installed. New sources are never installed for you.",
+    autoUpdateSourcesFooter: "Updates apply to the sources you have installed.",
     checkSourceUpdates: "Check for source updates",
     updateSourcesNow: "Update sources",
     updateSourcesCount: "{{count}} available",
@@ -1309,7 +1309,7 @@ export const mobileStringsEn: MobileStrings = {
   aiConsent: {
     title: "AI features",
     bodyBefore:
-      "Features like chat, read-aloud and smart match send the relevant text or page to third-party AI services for processing. nemu does not store this content. By continuing you agree to the nemu ",
+      "Features like chat, read-aloud and smart match send the relevant text or page to third-party AI services for processing. nemu uses it only for that request. By continuing you agree to the nemu ",
     privacyPolicy: "Privacy Policy",
     bodyAfter: ".",
     decline: "Not now",

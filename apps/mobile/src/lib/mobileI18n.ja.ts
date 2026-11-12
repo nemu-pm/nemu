@@ -53,7 +53,7 @@ export const mobileStringsJa: MobileStrings = {
     sourceDisabled: "ソースが無効になっています",
     sourceDisabledAction: "ソース設定を開く",
     sourceDisabledDescription:
-      "このソースは無効になっているため、nemuは新しいコンテンツを読み込みません。設定 › ソース から有効にしてください。",
+      "このソースは無効です。設定 › ソース で有効にすると、新しいコンテンツを読み込めます。",
     sourceError: "ソースエラー",
     sourceErrorDescription:
       "このソースはリクエストを完了できませんでした。しばらくしてからもう一度お試しください。",
@@ -743,7 +743,7 @@ export const mobileStringsJa: MobileStrings = {
       "この閾値以上の信頼度の検出のみを表示します",
     pluginJapaneseLearningRecognitionEngine: "認識エンジン",
     pluginJapaneseLearningRecognitionEngineDescription:
-      "端末内処理ではページ画像とテキストを端末の外に送信しません。初回の解析時に24 MBの日本語辞書をダウンロードします。",
+      "端末内処理では、ページ画像とテキストをこの端末内に保持します。初回の解析時に24 MBの日本語辞書をダウンロードします。",
     pluginJapaneseLearningOnlineOcrAssist: "読みにくい文字をオンラインで補正",
     pluginJapaneseLearningOnlineOcrAssistDescription:
       "エンジンが「自動」のとき、端末内の認識の信頼度が低い吹き出しがあるページをオンラインOCRサービスにも送信し、その吹き出しをオンラインの認識結果で置き換えます。",
@@ -955,7 +955,7 @@ export const mobileStringsJa: MobileStrings = {
     storageCountPackagesOne: "{{count}}個",
     storageCountPageLists: "{{count}}件",
     storageCountPageListsOne: "{{count}}件",
-    storageFootnote: "キャッシュを消去してもライブラリ・読書の進捗・インストール済みのソースには影響しません。",
+    storageFootnote: "キャッシュを消去しても、ライブラリ・読書の進捗・インストール済みのソースは残ります。",
     clearCoverCache: "表紙キャッシュを消去",
     clearPageCache: "ページキャッシュを消去",
     clearCoverCacheWithSize: "表紙キャッシュを消去 · {{bytes}}",
@@ -1028,7 +1028,7 @@ export const mobileStringsJa: MobileStrings = {
     sourceDirectoriesHint: "ソースのインストール元",
     sourceDirectoryContentsHint: "「ブラウズ」でこのディレクトリのソースを追加できます。",
     sourceDirectoryDisabledHint: "ディレクトリを有効にするとソースを表示できます。",
-    sourceDirectoriesFooter: "ディレクトリを更新しても新しいソースは自動でインストールされません。削除してもインストール済みのソースと読書履歴は残ります。",
+    sourceDirectoriesFooter: "ディレクトリを更新すると、ソース一覧が最新になります。削除してもインストール済みのソースと読書履歴は残ります。",
     editSourceDirectoryUrl: "ディレクトリのURLを編集",
     addSourceDirectory: "ディレクトリを追加",
     addSourceDirectoryMessage: "ソースディレクトリのHTTPSアドレス（index.min.json）を入力してください。",
@@ -1063,7 +1063,7 @@ export const mobileStringsJa: MobileStrings = {
     sourceDirectoryErrorNoSources: "そのディレクトリにはソースが掲載されていません。",
     sourceDirectoryErrorIncompatible: "このディレクトリのソースは、現在のバージョンのnemuではまだ使用できません。",
     autoUpdateSources: "ソースを自動更新",
-    autoUpdateSourcesFooter: "更新はインストール済みのソースにのみ適用されます。新しいソースが自動でインストールされることはありません。",
+    autoUpdateSourcesFooter: "更新はインストール済みのソースに適用されます。",
     checkSourceUpdates: "ソースの更新を確認",
     updateSourcesNow: "ソースを更新",
     updateSourcesCount: "{{count}}件の更新",
@@ -1320,7 +1320,7 @@ export const mobileStringsJa: MobileStrings = {
   aiConsent: {
     title: "AI機能",
     bodyBefore:
-      "チャット、読み上げ、スマートマッチなどの機能は、関連するテキストやページを第三者のAIサービスに送信して処理します。nemuはこれらの内容を保存しません。続行すると、nemuの",
+      "チャット、読み上げ、スマートマッチなどの機能は、関連するテキストやページを第三者のAIサービスに送信して処理します。nemuはこの内容をその処理にのみ使います。続行すると、nemuの",
     privacyPolicy: "プライバシーポリシー",
     bodyAfter: "に同意したものとみなされます。",
     decline: "今はしない",

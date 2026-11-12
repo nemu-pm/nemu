@@ -264,7 +264,7 @@
     "clearCache": "清除缓存",
     "clearCacheDescription": "删除下载的来源文件和缓存数据",
     "shareCrashReports": "共享崩溃报告",
-    "shareCrashReportsDescription": "匿名报告，用于修复崩溃，不含你阅读的内容",
+    "shareCrashReportsDescription": "nemu 崩溃时发送匿名报告",
     "clear": "清除",
     "clearAllData": "清除所有数据",
     "clearAllDataDescription": "重置所有内容并重新开始",
@@ -367,7 +367,7 @@
   },
   "clearData": {
     "clearCache": "清除缓存",
-    "clearCacheDescription": "这将清除下载的来源文件和缓存数据。你的书库和设置不会受到影响。",
+    "clearCacheDescription": "清除下载的来源文件和缓存数据。书库和设置会保留。",
     "clearAll": "清除所有数据",
     "clearAllDescription": "这将删除所有本地数据，包括你的书库、设置和已安装的来源。页面将重新加载。",
     "alsoDeleteCloud": "同时删除云端数据",

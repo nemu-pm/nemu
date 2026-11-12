@@ -264,7 +264,7 @@
     "clearCache": "Clear Cache",
     "clearCacheDescription": "Remove downloaded source files and cached data",
     "shareCrashReports": "Share crash reports",
-    "shareCrashReportsDescription": "Anonymous reports that help fix crashes. Never what you read.",
+    "shareCrashReportsDescription": "Sends an anonymous report when nemu crashes.",
     "clear": "Clear",
     "clearAllData": "Clear All Data",
     "clearAllDataDescription": "Reset everything and start fresh",
@@ -367,7 +367,7 @@
   },
   "clearData": {
     "clearCache": "Clear Cache",
-    "clearCacheDescription": "This will clear downloaded source files and cached data. Your library and settings will not be affected.",
+    "clearCacheDescription": "Clears downloaded source files and cached data. Your library and settings stay.",
     "clearAll": "Clear All Data",
     "clearAllDescription": "This will remove all local data including your library, settings, and installed sources. The page will reload.",
     "alsoDeleteCloud": "Also delete cloud data",
