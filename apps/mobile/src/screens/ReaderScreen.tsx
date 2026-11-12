@@ -8558,6 +8558,14 @@ export function ReaderScreen() {
           setPagesState({ ...getMobileReaderOfflineChapterState(effectStrings), pages: [] });
           return;
         }
+        // Offline with the list painted from the cache: the source cannot
+        // answer (nor a prefetch started at the tap), so its pages resolve
+        // now instead of after its requests time out.
+        if (processRestoredPageList && readerOfflineRef.current) {
+          void prefetched?.then(disposeMobileReaderPagesPrefetchResult);
+          await processRestoredPageList();
+          return;
+        }
         let refreshed: MobileReaderPagesRefresh | null = null;
         if (prefetched) {
           // The title / source page starts this prefetch at the tap, so it
@@ -8582,13 +8590,6 @@ export function ReaderScreen() {
             what: "page-list",
           });
           if (readerPagesRequestRunRef.current !== requestRun) return;
-          // Offline with the list painted from the cache: the source cannot
-          // answer, so its pages resolve now instead of after its requests
-          // time out.
-          if (processRestoredPageList && readerOfflineRef.current) {
-            await processRestoredPageList();
-            return;
-          }
           refreshed = await refreshMobileReaderPages(
             installedSource,
             mangaId,
