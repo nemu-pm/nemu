@@ -1,4 +1,5 @@
 {
-  "platforms": ["apple"],
-  "apple": { "modules": ["NemuBackgroundDownloadsModule"] }
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["NemuBackgroundDownloadsModule"] },
+  "android": { "modules": ["pm.nemu.mobile.backgrounddownloads.NemuBackgroundDownloadsModule"] }
 }

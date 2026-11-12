@@ -54,7 +54,7 @@ describe("mobile native security configuration", () => {
     });
   });
 
-  test("does not request unused storage, notification, or background privileges", () => {
+  test("requests only the background privileges chapter downloads use", () => {
     const config = JSON.parse(
       readFileSync(path.join(mobileRoot, "app.json"), "utf8"),
     ) as {
@@ -68,18 +68,34 @@ describe("mobile native security configuration", () => {
       (plugin): plugin is [string, Record<string, unknown>] =>
         Array.isArray(plugin) && plugin[0] === "expo-audio",
     );
-    expect(config.expo.android?.permissions ?? []).not.toContain(
-      "android.permission.POST_NOTIFICATIONS",
-    );
     expect(config.expo.android?.blockedPermissions).toEqual(
       expect.arrayContaining([
-        "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-        "android.permission.POST_NOTIFICATIONS",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
       ]),
     );
+    // Background downloads (nemu-background-downloads): a dataSync foreground
+    // service and its progress notification, declared by the module itself.
+    for (const permission of [
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.POST_NOTIFICATIONS",
+    ]) {
+      expect(config.expo.android?.blockedPermissions ?? []).not.toContain(permission);
+    }
+    const downloadsManifest = readFileSync(
+      path.join(mobileRoot, "modules/nemu-background-downloads/android/src/main/AndroidManifest.xml"),
+      "utf8",
+    );
+    const declared = [...downloadsManifest.matchAll(/<uses-permission android:name="([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(declared.sort()).toEqual([
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+      "android.permission.POST_NOTIFICATIONS",
+    ]);
+    expect(downloadsManifest).toContain('android:foregroundServiceType="dataSync"');
     expect(config.expo.ios?.infoPlist?.UIBackgroundModes).toBeUndefined();
     // expo-audio only plays TTS: no Android recording permission and no
     // background audio. Its iOS microphone string must not be `false`,

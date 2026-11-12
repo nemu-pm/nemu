@@ -6,6 +6,7 @@ import { useMobileLanguageSettings } from "@/data/mobileHooks";
 import { emitMobileDataChanged } from "@/data/mobileDataEvents";
 import type { MobileDataStore } from "@/data/storeTypes";
 import {
+  mobileDownloadBackgroundHost,
   MobileDownloadBackgroundSession,
   type MobileDownloadBackgroundCopy,
 } from "@/lib/downloads/mobileDownloadBackground";
@@ -124,6 +125,10 @@ export function MobileDownloadsBridge() {
 
   useEffect(() => {
     copy.current = backgroundCopy(appLanguage);
+    const strings = getMobileStrings(appLanguage).downloads;
+    void NemuBackgroundDownloadsModule?.setLabels?.({ channel: strings.title, stop: strings.pauseAll }).catch(
+      () => undefined,
+    );
   }, [appLanguage]);
 
   useEffect(() => {
@@ -157,24 +162,20 @@ export function MobileDownloadsBridge() {
     };
   }, []);
 
-  // iOS: the queue keeps running after the app leaves the foreground.
+  // The queue keeps running after the app leaves the foreground (iOS
+  // background task, Android foreground service).
   useEffect(() => {
     const native = NemuBackgroundDownloadsModule;
     if (!native) return;
-    const session = new MobileDownloadBackgroundSession(
-      {
-        begin: (progress, userInitiated) => void native.begin(progress, userInitiated).catch(() => undefined),
-        update: (progress) => void native.update(progress).catch(() => undefined),
-        end: (success) => void native.end(success).catch(() => undefined),
-      },
-      (done, total) => copy.current(done, total),
+    const session = new MobileDownloadBackgroundSession(mobileDownloadBackgroundHost(native), (done, total) =>
+      copy.current(done, total),
     );
     const sync = () =>
       session.sync(mobileDownloads.getState(), mobileDownloads.isRunning(), mobileDownloads.getUserStarts());
     sync();
     const unsubscribe = mobileDownloads.subscribe(sync);
     const expiry = native.addListener("onExpire", ({ kind, at }) => {
-      // Stopped from the system UI: the person paused their downloads.
+      // Stopped from the system UI or the notification: the person paused their downloads.
       if (kind === "continued") {
         mobileDownloads.pause(null);
         void mobileDownloads.flush();

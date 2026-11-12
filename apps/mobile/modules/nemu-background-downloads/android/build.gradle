@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'pm.nemu.mobile.backgrounddownloads'
+version = '1.0.0'
+
+android {
+  namespace "pm.nemu.mobile.backgrounddownloads"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // The line expo-background-task already ships (one WorkManager database).
+  implementation "androidx.work:work-runtime-ktx:2.9.1"
+  implementation "androidx.core:core-ktx:1.16.0"
+  testImplementation "junit:junit:4.13.2"
+}

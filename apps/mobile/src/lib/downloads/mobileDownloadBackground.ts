@@ -1,11 +1,13 @@
+import type { NemuBackgroundDownloadsNativeModule } from "../../../modules/nemu-background-downloads";
 import type { MobileDownloadState } from "./mobileDownloadTypes";
 
 /**
- * Keeps downloads running after the app leaves the foreground (iOS, native
- * side in `nemu-background-downloads`). A session lasts while the queue
- * runs; on iOS 26+ one that someone started shows in the system's progress
- * UI with the chapters done so far. This decides when a session begins, what
- * it shows and when it ends.
+ * Keeps downloads running after the app leaves the foreground (native side
+ * in `nemu-background-downloads`). A session lasts while the queue runs; on
+ * iOS 26+ one that someone started shows in the system's progress UI with
+ * the chapters done so far, and on Android every session runs as a
+ * foreground service with a progress notification. This decides when a
+ * session begins, what it shows and when it ends.
  */
 
 export type MobileDownloadBackgroundProgress = {
@@ -26,6 +28,25 @@ export type MobileDownloadBackgroundHost = {
 export type MobileDownloadBackgroundCopy = (done: number, total: number) => { title: string; subtitle: string };
 
 const UNITS_PER_CHAPTER = 100;
+
+/**
+ * The session's calls on the native module. A download someone starts asks
+ * for Android's notification permission (the module asks only the first
+ * time), after `begin`, so the foreground service starts while the app is
+ * still in front. Native failures never reach the queue.
+ */
+export function mobileDownloadBackgroundHost(
+  native: Pick<NemuBackgroundDownloadsNativeModule, "begin" | "update" | "end" | "requestNotificationPermission">,
+): MobileDownloadBackgroundHost {
+  return {
+    begin(progress, userInitiated) {
+      void native.begin(progress, userInitiated).catch(() => undefined);
+      if (userInitiated) void native.requestNotificationPermission?.().catch(() => false);
+    },
+    update: (progress) => void native.update(progress).catch(() => undefined),
+    end: (success) => void native.end(success).catch(() => undefined),
+  };
+}
 
 export class MobileDownloadBackgroundSession {
   /** Every chapter queued while the session runs, so finished ones still count. */

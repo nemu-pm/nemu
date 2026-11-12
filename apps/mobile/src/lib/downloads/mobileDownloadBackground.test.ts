@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  mobileDownloadBackgroundHost,
   MobileDownloadBackgroundSession,
   type MobileDownloadBackgroundProgress,
 } from "./mobileDownloadBackground";
@@ -136,5 +137,62 @@ describe("background download session", () => {
     session.close();
     session.close();
     expect(calls.map((call) => call.kind)).toEqual(["begin", "end"]);
+  });
+});
+
+describe("native background host", () => {
+  const progress = { title: "Downloading chapters", subtitle: "0 of 1 chapter", completed: 0, total: 100 };
+
+  function native(options: { permission?: boolean; fail?: boolean } = {}) {
+    const calls: string[] = [];
+    const settle = (name: string) => {
+      calls.push(name);
+      return options.fail ? Promise.reject(new Error(name)) : Promise.resolve();
+    };
+    return {
+      calls,
+      module: {
+        begin: (_progress: MobileDownloadBackgroundProgress, userInitiated: boolean) =>
+          settle(`begin:${userInitiated}`),
+        update: () => settle("update"),
+        end: (success: boolean) => settle(`end:${success}`),
+        ...(options.permission
+          ? {
+              requestNotificationPermission: () => {
+                calls.push("permission");
+                return options.fail ? Promise.reject(new Error("permission")) : Promise.resolve(false);
+              },
+            }
+          : {}),
+      },
+    };
+  }
+
+  test("a download someone starts asks for the notification permission after the session begins", () => {
+    const android = native({ permission: true });
+    const host = mobileDownloadBackgroundHost(android.module);
+    host.begin(progress, false);
+    host.begin(progress, true);
+    host.update(progress);
+    host.end(true);
+    expect(android.calls).toEqual(["begin:false", "begin:true", "permission", "update", "end:true"]);
+  });
+
+  test("iOS has no permission step", () => {
+    const ios = native();
+    mobileDownloadBackgroundHost(ios.module).begin(progress, true);
+    expect(ios.calls).toEqual(["begin:true"]);
+  });
+
+  test("native failures never reach the queue", async () => {
+    const failing = native({ permission: true, fail: true });
+    const host = mobileDownloadBackgroundHost(failing.module);
+    expect(() => {
+      host.begin(progress, true);
+      host.update(progress);
+      host.end(false);
+    }).not.toThrow();
+    await Promise.resolve();
+    expect(failing.calls).toEqual(["begin:true", "permission", "update", "end:false"]);
   });
 });
