@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   assertCachedAidokuSourcePackage,
   fetchAllAidokuRegistrySources,
-  fetchAidokuRegistrySources,
+  fetchAidokuRegistryIndex,
   makeAixArtifactCacheKey,
   parseAidokuRegistryIndex,
   isAixArtifactCacheKey,
@@ -67,17 +67,20 @@ function installFetch(data: unknown) {
     })) as unknown as typeof fetch;
 }
 
-describe("fetchAidokuRegistrySources", () => {
+const fetchSources = async (definition: AidokuRegistryDefinition) =>
+  (await fetchAidokuRegistryIndex(definition)).sources;
+
+describe("fetchAidokuRegistryIndex", () => {
   test("requires HTTPS for the registry index request", async () => {
     let observedRedirect: RequestRedirect | undefined;
     globalThis.fetch = (async (_input, init) => {
       observedRedirect = init?.redirect;
       return new Response(JSON.stringify({ sources: [] }));
     }) as typeof fetch;
-    await fetchAidokuRegistrySources(registry);
+    await fetchSources(registry);
     expect(observedRedirect).toBe("error");
     await expect(
-      fetchAidokuRegistrySources({
+      fetchSources({
         ...registry,
         indexUrl: "http://example.com/index.json",
       }),
@@ -101,7 +104,7 @@ describe("fetchAidokuRegistrySources", () => {
       ],
     });
 
-    await expect(fetchAidokuRegistrySources(registry)).resolves.toEqual([
+    await expect(fetchSources(registry)).resolves.toEqual([
       {
         id: "en.example",
         registryId: "test",
@@ -133,7 +136,7 @@ describe("fetchAidokuRegistrySources", () => {
       },
     ]);
 
-    await expect(fetchAidokuRegistrySources(registry)).resolves.toEqual([
+    await expect(fetchSources(registry)).resolves.toEqual([
       {
         id: "zh.example",
         registryId: "test",
@@ -156,7 +159,7 @@ describe("fetchAidokuRegistrySources", () => {
         "x".repeat(MOBILE_AIDOKU_REGISTRY_MAX_RESPONSE_BYTES + 1),
       )) as unknown as typeof fetch;
 
-    await expect(fetchAidokuRegistrySources(registry)).rejects.toThrow(
+    await expect(fetchSources(registry)).rejects.toThrow(
       "byte safety limit",
     );
   });
@@ -169,7 +172,7 @@ describe("fetchAidokuRegistrySources", () => {
       ),
     });
 
-    await expect(fetchAidokuRegistrySources(registry)).rejects.toThrow(
+    await expect(fetchSources(registry)).rejects.toThrow(
       "source safety limit",
     );
   });
@@ -193,7 +196,7 @@ describe("fetchAidokuRegistrySources", () => {
       ],
     });
 
-    await expect(fetchAidokuRegistrySources(registry)).resolves.toEqual([
+    await expect(fetchSources(registry)).resolves.toEqual([
       {
         id: "safe",
         registryId: "test",

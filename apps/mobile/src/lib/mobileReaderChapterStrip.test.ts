@@ -3,10 +3,8 @@ import {
   MOBILE_READER_STRIP_DIVIDER_CELL,
   appendMobileReaderStripSegment,
   combineMobileReaderStripLayouts,
-  isMobileReaderStripDividerKey,
   isMobileReaderStripHeadRemovalOffscreen,
   mobileReaderStripCrossing,
-  mobileReaderStripGlobalIndex,
   mobileReaderStripHeadRemoval,
   mobileReaderStripLocate,
   mobileReaderStripPageKey,
@@ -89,8 +87,6 @@ describe("mobileReaderStripRows", () => {
     const keys = rows.map((row) => row.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(rows[0]!.key).toBe(mobileReaderStripPageKey("c140", "0:p"));
-    expect(isMobileReaderStripDividerKey(rows[3]!.key)).toBe(true);
-    expect(isMobileReaderStripDividerKey(rows[0]!.key)).toBe(false);
   });
 
   test("a loading next chapter keeps its divider key once it joins", () => {
@@ -115,16 +111,10 @@ describe("index mapping", () => {
   test("global ↔ local round trip", () => {
     for (let segmentIndex = 0; segmentIndex < s.segments.length; segmentIndex += 1) {
       s.segments[segmentIndex]!.pages.forEach((_, localIndex) => {
-        const global = mobileReaderStripGlobalIndex(rows, starts, segmentIndex, localIndex);
-        expect(global).not.toBeNull();
-        expect(mobileReaderStripLocate(rows, s, global!)).toEqual({ segmentIndex, localIndex });
+        const global = starts[segmentIndex]! + localIndex;
+        expect(mobileReaderStripLocate(rows, s, global)).toEqual({ segmentIndex, localIndex });
       });
     }
-  });
-
-  test("a local index past the chapter maps to nothing", () => {
-    expect(mobileReaderStripGlobalIndex(rows, starts, 1, 2)).toBeNull();
-    expect(mobileReaderStripGlobalIndex(rows, starts, 5, 0)).toBeNull();
   });
 
   test("a divider belongs to the chapter above (its last page)", () => {

@@ -126,10 +126,6 @@ export function mobileReaderStripDividerKey(nextChapterId: string | null): strin
   return `divider${KEY_SEPARATOR}${nextChapterId ?? "end"}`;
 }
 
-export function isMobileReaderStripDividerKey(key: string): boolean {
-  return key.startsWith(`divider${KEY_SEPARATOR}`);
-}
-
 /**
  * The list's rows: each segment's pages, a divider between segments, and the
  * tail divider after the last one.
@@ -204,21 +200,6 @@ export function mobileReaderStripSegmentStarts(
     if (starts[index] === -1) starts[index] = starts[index + 1]!;
   }
   return starts;
-}
-
-/** Global row of page `localIndex` in segment `segmentIndex`, or null. */
-export function mobileReaderStripGlobalIndex(
-  rows: readonly MobileReaderStripRow[],
-  starts: readonly number[],
-  segmentIndex: number,
-  localIndex: number,
-): number | null {
-  const start = starts[segmentIndex];
-  if (start == null || start < 0 || !Number.isFinite(localIndex)) return null;
-  const row = rows[start + Math.floor(localIndex)];
-  return row?.kind === "page" && row.segmentIndex === segmentIndex
-    ? start + Math.floor(localIndex)
-    : null;
 }
 
 /**

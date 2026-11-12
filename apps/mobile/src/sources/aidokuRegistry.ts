@@ -291,13 +291,6 @@ export async function fetchAidokuRegistryIndex(
   return parseAidokuRegistryIndex(registry, await response.json());
 }
 
-export async function fetchAidokuRegistrySources(
-  registry: AidokuRegistryDefinition,
-  options: { signal?: AbortSignal } = {},
-): Promise<MobileRegistrySource[]> {
-  return (await fetchAidokuRegistryIndex(registry, options)).sources;
-}
-
 /** Pure half of the fetch: also used for the bundled fallback snapshot. */
 export function parseAidokuRegistryIndex(
   registry: AidokuRegistryDefinition,

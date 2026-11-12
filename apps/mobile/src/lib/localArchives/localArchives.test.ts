@@ -6,10 +6,8 @@ import { extractArchivePages, type ArchivePageSink } from "./extract";
 import { BlockedSha256, LOCAL_ARCHIVE_HASH_BLOCK_BYTES, volumeIdForContentHash } from "./hash";
 import {
   deleteImportedFile,
-  moveVolumeToWork,
   registerImportedArchive,
   volumeAvailability,
-  workChapters,
   type LocalArchiveDeviceFile,
   type LocalArchiveStorage,
   type LocalArchiveVolume,
@@ -171,16 +169,6 @@ describe("library and sync model", () => {
     expect(out.volume.workId).toBe("synced-work");
     expect(storage.volumes.size).toBe(1);
     expect(volumeAvailability(id, await storage.getDeviceFiles())).toBe("available");
-  });
-
-  test("manual grouping moves a volume into another work; chapters list newest first", async () => {
-    const storage = memoryStorage();
-    const a = await registerImportedArchive(storage, { contentHash: "a".repeat(64), title: "A", pageCount: 1, now: 1, newWorkId: () => "w1" });
-    const b = await registerImportedArchive(storage, { contentHash: "b".repeat(64), title: "B", pageCount: 1, now: 2, newWorkId: () => "w2" });
-    expect(await moveVolumeToWork(storage, b.volume.volumeId, "w1", 10)).toMatchObject({ workId: "w1" });
-    expect(await moveVolumeToWork(storage, "missing", "w1", 10)).toBeNull();
-    expect(workChapters("w1", await storage.getVolumes()).map((c) => c.title)).toEqual(["B", "A"]);
-    expect(a.volume.workId).toBe("w1");
   });
 
   test("deleting the file keeps the synced volume, reading as missing", async () => {

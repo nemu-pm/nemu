@@ -105,24 +105,6 @@ export function mobileReaderPagedStripFrameBase(strip: MobileReaderPagedStrip): 
   return strip.frameStarts[strip.currentIndex] ?? 0;
 }
 
-/** The open chapter's first joined page (add to a local page). */
-export function mobileReaderPagedStripPageBase(strip: MobileReaderPagedStrip): number {
-  return strip.pageStarts[strip.currentIndex] ?? 0;
-}
-
-/** Joined frame of a chapter's own frame, or null outside it. */
-export function mobileReaderPagedStripGlobalFrame(
-  strip: MobileReaderPagedStrip,
-  segmentIndex: number,
-  localFrame: number,
-): number | null {
-  const start = strip.frameStarts[segmentIndex];
-  const end = strip.frameStarts[segmentIndex + 1];
-  if (start == null || end == null || !Number.isFinite(localFrame)) return null;
-  const frame = start + Math.floor(localFrame);
-  return frame >= start && frame < end ? frame : null;
-}
-
 /** What a joined frame shows: its chapter and that chapter's own frame and pages. */
 export function mobileReaderPagedStripLocate(
   strip: MobileReaderPagedStrip,
@@ -175,58 +157,6 @@ export function mobileReaderPagedStripCrossing(
     ...located,
     direction: located.segmentIndex > strip.currentIndex ? "forward" : "backward",
   };
-}
-
-/**
- * The frame to keep the pager on after the joined list changed around it
- * (a chapter joined, a placeholder became its chapter, a chapter was dropped,
- * a crossing re-based the list): the same chapter's same frame. A
- * placeholder that became its chapter lands on that chapter's edge next to
- * the chapter the reader came from (its last frame before, its first after).
- * A frame whose chapter left the list lands on the nearest frame of the
- * chapter next to it on the reader's side.
- */
-export function mobileReaderPagedStripReanchor(
-  before: MobileReaderPagedStrip,
-  after: MobileReaderPagedStrip,
-  frame: number,
-): number {
-  if (after.frameCount === 0) return 0;
-  const located = mobileReaderPagedStripLocate(before, frame);
-  if (!located) return Math.max(0, Math.min(after.frameCount - 1, Math.floor(frame)));
-  const at = after.segments.findIndex((segment) => segment.chapterId === located.chapterId);
-  if (at >= 0) {
-    const start = after.frameStarts[at]!;
-    const end = after.frameStarts[at + 1]!;
-    const size = end - start;
-    if (size <= 0) return Math.max(0, Math.min(after.frameCount - 1, start));
-    const target = after.segments[at]!;
-    if (located.placeholder && target.kind === "chapter") {
-      // The neighbour arrived: its edge facing the open chapter.
-      return located.segmentIndex < before.currentIndex ? end - 1 : start;
-    }
-    if (!located.placeholder && target.kind === "chapter" && before.twoPage === after.twoPage) {
-      // Same chapter, its own frame (its table may have grown or re-paired
-      // ahead: the spread holding the frame's leading page).
-      const leading = located.localPages[0];
-      if (leading != null && after.twoPage) {
-        const pageBase = after.pageStarts[at]!;
-        for (let index = start; index < end; index += 1) {
-          if (after.spreads[index]!.includes(leading + pageBase)) return index;
-        }
-      }
-    }
-    return start + Math.min(size - 1, located.localFrame);
-  }
-  // The chapter left the list: the nearest frame on the reader's side.
-  const anchorChapter = before.segments[before.currentIndex]?.chapterId;
-  const open = after.segments.findIndex((segment) => segment.chapterId === anchorChapter);
-  if (open >= 0) {
-    return located.segmentIndex < before.currentIndex
-      ? after.frameStarts[open]!
-      : after.frameStarts[open + 1]! - 1;
-  }
-  return Math.max(0, Math.min(after.frameCount - 1, Math.floor(frame)));
 }
 
 /** Same frames, same pages per frame, same chapters: nothing for the pager to do. */
