@@ -14,6 +14,7 @@ import { nemuFontWeight, nemuMaxFontSizeMultiplier } from "@/design/typography";
 import { useNemuTheme } from "@/design/useNemuTheme";
 import { getMobileStrings } from "@/lib/mobileI18n";
 import { formatMobileMangaCardAccessibilityLabel } from "@/lib/mobileMangaCard";
+import { mobileMangaDetailHref } from "@/lib/mobileMangaDetailRoute";
 import { markMobilePerformance } from "@/lib/mobilePerformance";
 import { hasMobileMidWordLineBreak, nextMobileWordFitMultiplier } from "@/lib/mobileTextWordBreak";
 import { NemuPressable } from "./NemuPressable";
@@ -152,10 +153,7 @@ export const MangaCard = memo(function MangaCard({
           onPress();
           return;
         }
-        router.push({
-          pathname: "/library/[id]",
-          params: { id: item.id },
-        });
+        router.push(mobileMangaDetailHref(item.id));
       }}
       onLongPress={
         onLongPress
