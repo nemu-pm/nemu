@@ -8,7 +8,7 @@ and write `run.done` with the exit code so a long build can run in the backgroun
 | --- | --- | --- |
 | `release.sh <commit> [build]` | App Store `.ipa` for `pm.nemu`, manual signing, symbols to Sentry | `$NEMU_IOS_OUT_ROOT/rel-<build>/export/nemu.ipa` |
 | `dev-build.sh <commit> [build]` | Device build of `pm.nemu.dev`, automatic signing | `$NEMU_IOS_OUT_ROOT/dev-<build>/dd/Build/Products/Release-iphoneos/nemu.app` |
-| `sim-release-build.sh <commit> [build]` | Unsigned simulator Release build | `$NEMU_IOS_OUT_ROOT/sim-<build>/dd/Build/Products/Release-iphonesimulator/nemu.app` |
+| `sim-release-build.sh <commit> [build]` | Ad-hoc signed simulator Release build | `$NEMU_IOS_OUT_ROOT/sim-<build>/dd/Build/Products/Release-iphonesimulator/nemu.app` |
 | `verify-ipa.sh <ipa> [options]` | Checks bundle id, version, build, signature, camera string, OCR models, Convex deployment | report on stdout, exit 1 on any failure |
 | `clean.sh <out-dir>... \| --older-than <days>` | Removes runs and their worktrees | |
 
