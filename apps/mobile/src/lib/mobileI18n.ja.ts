@@ -1479,7 +1479,7 @@ export const mobileStringsJa: MobileStrings = {
     storageUsed: "使用容量",
     storageUnitGigabytes: "{{value}} GB",
     wifiOnly: "Wi-Fi接続時のみダウンロード",
-    wifiOnlyFooter: "Wi-Fi 接続時にのみチャプターをダウンロードします。",
+    wifiOnlyFooter: "オンにすると、Wi-Fi 接続時にのみチャプターをダウンロードします。",
     queueSection: "待機中",
     pauseAll: "すべて一時停止",
     resumeAll: "すべて再開",

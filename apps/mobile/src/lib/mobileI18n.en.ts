@@ -1467,7 +1467,7 @@ export const mobileStringsEn: MobileStrings = {
     storageUsed: "Storage Used",
     storageUnitGigabytes: "{{value}} GB",
     wifiOnly: "Download over Wi-Fi Only",
-    wifiOnlyFooter: "Chapters download only on Wi-Fi.",
+    wifiOnlyFooter: "When on, chapters download only over Wi-Fi.",
     queueSection: "Queue",
     pauseAll: "Pause All",
     resumeAll: "Resume All",

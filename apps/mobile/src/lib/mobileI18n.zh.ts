@@ -1393,7 +1393,7 @@ export const mobileStringsZh: MobileStrings = {
     storageUsed: "已用空间",
     storageUnitGigabytes: "{{value}} GB",
     wifiOnly: "仅通过 Wi-Fi 下载",
-    wifiOnlyFooter: "仅在连接 Wi-Fi 时下载章节。",
+    wifiOnlyFooter: "开启后，仅在连接 Wi-Fi 时下载章节。",
     queueSection: "下载队列",
     pauseAll: "全部暂停",
     resumeAll: "全部继续",
