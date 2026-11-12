@@ -21,7 +21,6 @@ export type MobileSourceLoginErrorKey =
 export type MobileStrings = {
   about: {
     appIconLabel: string;
-    close: string;
     description: string;
     openSourceCode: string;
     privacyPolicy: string;
@@ -37,12 +36,10 @@ export type MobileStrings = {
     clear: string;
     /** A sheet's ✕ (close) button, to VoiceOver. */
     close: string;
-    collapse: string;
     create: string;
     done: string;
     externalLinkFailed: string;
     externalLinkFailedDetail: string;
-    expand: string;
     goHome: string;
     install: string;
     /** Joins every pair but the last in a localized inline list. */
@@ -196,7 +193,6 @@ export type MobileStrings = {
   };
   library: {
     addBooksAction: string;
-    addBooksDescription: string;
     addBooksEmpty: string;
     addBooksHint: string;
     addBooksTitle: string;
@@ -767,10 +763,8 @@ export type MobileStrings = {
     all: string;
     allSources: string;
     allSourcesSelectionHint: string;
-    browseSources: string;
     enterSearchTerm: string;
     liveSourceResults: string;
-    noLiveMatches: string;
     noSavedMatchesForQuery: string;
     noSourcesDescription: string;
     noSourcesInstalled: string;
@@ -1062,7 +1056,6 @@ export type MobileStrings = {
     addSourceResult: string;
     allInstalledLinked: string;
     backToSourceList: string;
-    close: string;
     everyTitleNeedsSource: string;
     librarySearchPlaceholder: string;
     likelyMatch: string;
@@ -1184,8 +1177,6 @@ export type MobileStrings = {
     catalogUnavailableDetail: string;
     hapticsFeedback: string;
     hapticsFeedbackHint: string;
-    chapterCompleteFeedback: string;
-    chapterCompleteFeedbackHint: string;
     loadingPageN: string;
     noMoreResults: string;
     noMoreResultsTotal: string;
@@ -1208,7 +1199,6 @@ export type MobileStrings = {
     bilingualSecondaryPageAccessibility: string;
     bilingualLoadingSecondary: string;
     bilingualNoMatchingPage: string;
-    coverPage: string;
   };
   /** On-device Japanese dictionary pack (reader analysis + settings). */
   japaneseLearningDictionary: {
@@ -1230,8 +1220,6 @@ export type MobileStrings = {
   /** Design-explore prototypes. */
   designExplore: {
     moreActions: string;
-    chapterFinished: string;
-    newChapterCount: string;
     addToLibrary: string;
     inLibrary: string;
     descriptionMore: string;

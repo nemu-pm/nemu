@@ -11,7 +11,6 @@ import type { MobileStrings } from "./mobileI18n";
 export const mobileStringsJa: MobileStrings = {
   about: {
     appIconLabel: "nemuアプリアイコン",
-    close: "nemuについてを閉じる",
     description:
       "nemuはクロスプラットフォーム対応の漫画リーダーです。追加したソースやサーバーの漫画を読むことができます。",
     openSourceCode: "GitHubでnemuのソースコードを開く",
@@ -26,12 +25,10 @@ export const mobileStringsJa: MobileStrings = {
     cancel: "キャンセル",
     clear: "クリア",
     close: "閉じる",
-    collapse: "折りたたむ",
     create: "作成",
     done: "完了",
     externalLinkFailed: "リンクを開けませんでした",
     externalLinkFailedDetail: "このデバイスでリンクを開けませんでした。",
-    expand: "展開",
     goHome: "ライブラリへ",
     install: "インストール",
     listSeparator: "、",
@@ -200,8 +197,6 @@ export const mobileStringsJa: MobileStrings = {
   },
   library: {
     addBooksAction: "本を追加",
-    addBooksDescription:
-      "{{name}}に含めるライブラリの本を選択してください。",
     addBooksEmpty:
       "ライブラリが空です。このコレクションに追加する前に漫画を保存してください。",
     addBooksHint: "このコレクションの本の選択を開きます。",
@@ -869,10 +864,8 @@ export const mobileStringsJa: MobileStrings = {
     all: "すべて",
     allSources: "すべてのソース",
     allSourcesSelectionHint: "すべてのソースの選択を切り替えます。",
-    browseSources: "ソースを探す",
     enterSearchTerm: "検索語を入力して選択したソースから漫画を探しましょう",
     liveSourceResults: "ライブソース結果",
-    noLiveMatches: "このソースでは一致する作品が見つかりませんでした。",
     noSavedMatchesForQuery:
       "「{{query}}」に一致する保存済み漫画はありません。",
     noSourcesDescription: "ソースを追加して漫画の検索を始めましょう",
@@ -1221,7 +1214,6 @@ export const mobileStringsJa: MobileStrings = {
     allInstalledLinked:
       "すべてのインストール済みソースはこのタイトルにリンク済みです。",
     backToSourceList: "ソース一覧に戻る",
-    close: "ソース管理を閉じる",
     everyTitleNeedsSource:
       "このタイトルを読める状態に保つには、少なくとも1つのソースが必要です。",
     librarySearchPlaceholder: "ライブラリタイトルを検索",
@@ -1352,9 +1344,6 @@ export const mobileStringsJa: MobileStrings = {
     catalogUnavailableDetail: "以前のキャッシュを表示しています",
     hapticsFeedback: "触覚フィードバック",
     hapticsFeedbackHint: "ページ送りや切り替え、操作確認時に軽く振動します",
-    chapterCompleteFeedback: "話の読了アニメーション",
-    chapterCompleteFeedbackHint:
-      "話を読み終えたときに完了アニメーションと軽い振動を再生します",
     loadingPageN: "{{page}}ページを読み込み中…",
     noMoreResults: "これ以上ありません",
     noMoreResultsTotal: "これ以上ありません · 全{{count}}件",
@@ -1376,7 +1365,6 @@ export const mobileStringsJa: MobileStrings = {
     bilingualSecondaryPageAccessibility: "対応するページ{{page}}",
     bilingualLoadingSecondary: "対応するページを読み込み中",
     bilingualNoMatchingPage: "対応するページがありません",
-    coverPage: "表紙の配置",
   },
   japaneseLearningDictionary: {
     title: "端末内辞書",
@@ -1396,8 +1384,6 @@ export const mobileStringsJa: MobileStrings = {
   },
   designExplore: {
     moreActions: "その他",
-    chapterFinished: "{{chapter}}読了",
-    newChapterCount: "新着{{count}}",
     addToLibrary: "ライブラリに追加",
     inLibrary: "ライブラリに追加済み",
     descriptionMore: "さらに表示",
