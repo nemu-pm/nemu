@@ -66,7 +66,7 @@ Dual-reader tests that assert wall-clock budgets (slice <= 50 ms and the like) o
 - `convex/` — Convex backend (schema, auth, HTTP actions, sync mutations). `convex/_generated` is generated, git-ignored from lint.
 - `services/proxy/` — Bun + Cloudflare Worker proxy. `services/ocr/` — Python OCR service (`./services/ocr/run.sh 8080`).
 - `vendor/vaul` — git submodule; the `vaul` package resolves to it via tsconfig path aliases.
-- `docs/` — `sources.md`, `collections.md`, `plugins.md` are the source-of-truth docs for those subsystems.
+- `docs/` — `sources.md`, `collections.md`, `plugins.md` are the source-of-truth docs for those subsystems; `sources-runtime.md` lists the mobile source runtime's layers in call order.
 
 Root path aliases: `@/*` → `./src/*` (web), `@nemu/core` / `@nemu/core/*` → `./packages/core/src`, `vaul` → `./vendor/vaul/src`. The mobile tsconfig maps `@/*` to `apps/mobile/src/*` while retaining the same `@nemu/core` aliases.
 
