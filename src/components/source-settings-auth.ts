@@ -8,6 +8,7 @@ import {
   resolveLoginActionUrl,
   verifyOAuthCallbackState,
 } from "@nemu/core";
+import { sanitizeSourceErrorDiagnostic } from "@nemu/core/sources";
 
 export const SOURCE_OAUTH_CALLBACK_MAX_BYTES = 16 * 1024;
 export const SOURCE_OAUTH_AUTH_URL_MAX_BYTES = 8 * 1024;
@@ -43,21 +44,6 @@ function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
-function sanitizeDiagnosticUrl(match: string): string {
-  const trailing = match.match(/[),.;!?]+$/)?.[0] ?? "";
-  const rawUrl = trailing ? match.slice(0, -trailing.length) : match;
-  try {
-    const url = new URL(rawUrl);
-    url.username = "";
-    url.password = "";
-    url.search = "";
-    url.hash = "";
-    return `${url.toString()}${trailing}`;
-  } catch {
-    return `${rawUrl.replace(/[?#].*$/, "")}${trailing}`;
-  }
-}
-
 /**
  * Keep localized copy primary while retaining a bounded diagnostic for
  * troubleshooting. Source runtimes are untrusted, so strip credentials,
@@ -75,44 +61,11 @@ export function formatSourceSettingsError(
     return localizedFallback;
   }
 
-  let diagnostic = message
-    .slice(0, SOURCE_SETTINGS_ERROR_PROCESSING_MAX_LENGTH)
-    .trim();
-  if (!diagnostic || diagnostic === "[object Object]") {
-    return localizedFallback;
-  }
-
-  diagnostic = Array.from(
-    diagnostic
-      .replace(/\bhttps?:\/\/[^\s<>"']+/gi, sanitizeDiagnosticUrl)
-      .replace(
-        /\b(cookie|set-cookie|authorization|proxy-authorization)\b\s*:\s*[^\r\n]+/gi,
-        "$1: [redacted]",
-      )
-      .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/-]+=*/gi, "$1 [redacted]")
-      .replace(
-        /\b(password|passwd|access[_-]?token|refresh[_-]?token|id[_-]?token|csrf[_-]?token|token|api[_-]?key|client[_-]?secret|secret|code[_-]?verifier|session)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
-        "$1$2[redacted]",
-      ),
-    (character) => {
-      const code = character.codePointAt(0) ?? 0;
-      const unsafe =
-        (code <= 0x1f && code !== 0x09 && code !== 0x0a && code !== 0x0d) ||
-        code === 0x7f;
-      return unsafe ? " " : character;
-    },
-  )
-    .join("")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-
-  if (!diagnostic) return localizedFallback;
-  if (diagnostic.length > SOURCE_SETTINGS_ERROR_DIAGNOSTIC_MAX_LENGTH) {
-    diagnostic = `${diagnostic
-      .slice(0, SOURCE_SETTINGS_ERROR_DIAGNOSTIC_MAX_LENGTH - 1)
-      .trimEnd()}…`;
-  }
-  return diagnostic === localizedFallback
+  const diagnostic = sanitizeSourceErrorDiagnostic(
+    message.slice(0, SOURCE_SETTINGS_ERROR_PROCESSING_MAX_LENGTH),
+    { maxLength: SOURCE_SETTINGS_ERROR_DIAGNOSTIC_MAX_LENGTH },
+  );
+  return !diagnostic || diagnostic === localizedFallback
     ? localizedFallback
     : `${localizedFallback}\n${diagnostic}`;
 }
