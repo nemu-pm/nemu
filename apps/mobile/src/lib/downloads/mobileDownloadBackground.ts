@@ -30,21 +30,87 @@ export type MobileDownloadBackgroundCopy = (done: number, total: number) => { ti
 const UNITS_PER_CHAPTER = 100;
 
 /**
+ * Android keeps a session through this many network failures in a row (the
+ * queue waits 10, 20, then 40 s before each retry): a dropped request does
+ * not stop downloads in the background. Past that, as on iOS, the session
+ * ends and the queue starts again in the foreground.
+ */
+export const MOBILE_DOWNLOAD_BACKGROUND_RETRIES = 3;
+
+/** Whether a session runs: the queue runs, or (Android) it waits out a short network failure. */
+export function mobileDownloadSessionRunning(
+  queueRunning: boolean,
+  networkRetryFailures: number,
+  keepThroughRetries: boolean,
+): boolean {
+  return (
+    queueRunning ||
+    (keepThroughRetries && networkRetryFailures > 0 && networkRetryFailures <= MOBILE_DOWNLOAD_BACKGROUND_RETRIES)
+  );
+}
+
+/** The headless JS task the Android module starts for a session (`NemuBackgroundDownloadsModule.kt`). */
+export const MOBILE_DOWNLOADS_HEADLESS_TASK = "NemuChapterDownloads";
+
+/**
+ * Android pauses JS timers once the activity is paused, unless a headless JS
+ * task runs (React Native's `JavaTimerManager`); the queue's saves, retries
+ * and network waits are timers. The module starts a task per session and
+ * this is its body: it lasts until no session runs.
+ */
+export class MobileDownloadKeepAlive {
+  private active = false;
+  private holds = 0;
+  private waiters: Array<() => void> = [];
+
+  /** Returns the hold's number, for `release`. */
+  hold(): number {
+    this.active = true;
+    this.holds += 1;
+    return this.holds;
+  }
+
+  /** Ends hold `held`; a later session's hold stays. */
+  release(held: number): void {
+    if (held !== this.holds) return;
+    this.active = false;
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
+  task = (): Promise<void> =>
+    this.active ? new Promise<void>((resolve) => this.waiters.push(resolve)) : Promise.resolve();
+}
+
+/**
  * The session's calls on the native module. A download someone starts asks
  * for Android's notification permission (the module asks only the first
  * time), after `begin`, so the foreground service starts while the app is
- * still in front. Native failures never reach the queue.
+ * still in front. At the end the queue's state is written (`flush`) before
+ * the keep-alive lets JS timers stop. Native failures never reach the queue.
  */
 export function mobileDownloadBackgroundHost(
   native: Pick<NemuBackgroundDownloadsNativeModule, "begin" | "update" | "end" | "requestNotificationPermission">,
+  keepAlive?: { keepAlive: MobileDownloadKeepAlive; flush: () => Promise<void> },
 ): MobileDownloadBackgroundHost {
+  let held = 0;
   return {
     begin(progress, userInitiated) {
+      if (keepAlive) held = keepAlive.keepAlive.hold();
       void native.begin(progress, userInitiated).catch(() => undefined);
       if (userInitiated) void native.requestNotificationPermission?.().catch(() => false);
     },
     update: (progress) => void native.update(progress).catch(() => undefined),
-    end: (success) => void native.end(success).catch(() => undefined),
+    end(success) {
+      void native.end(success).catch(() => undefined);
+      if (!keepAlive) return;
+      const ending = held;
+      void keepAlive
+        .flush()
+        .catch(() => undefined)
+        .finally(() => keepAlive.keepAlive.release(ending));
+    },
   };
 }
 

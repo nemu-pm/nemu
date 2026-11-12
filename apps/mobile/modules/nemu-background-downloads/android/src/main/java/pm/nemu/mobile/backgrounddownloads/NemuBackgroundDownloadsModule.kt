@@ -3,6 +3,12 @@ package pm.nemu.mobile.backgrounddownloads
 import android.Manifest
 import android.content.Context
 import android.os.Build
+import android.util.Log
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.bridge.UiThreadUtil
+import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import com.facebook.react.jstasks.HeadlessJsTaskContext
 import expo.modules.interfaces.permissions.PermissionsStatus
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -57,6 +63,7 @@ class NemuBackgroundDownloadsModule : Module() {
     // every session shows the notification.
     AsyncFunction("begin") { progress: NemuBackgroundDownloadProgressRecord, _: Boolean ->
       NemuDownloadSession.begin(context, progress.toProgress())
+      keepJsTimersRunning()
     }
 
     AsyncFunction("update") { progress: NemuBackgroundDownloadProgressRecord ->
@@ -92,7 +99,33 @@ class NemuBackgroundDownloadsModule : Module() {
       }, Manifest.permission.POST_NOTIFICATIONS)
     }
   }
+
+  /**
+   * React Native stops JS timers when the activity pauses unless a headless
+   * JS task runs (`JavaTimerManager`), and the queue waits, retries and saves
+   * on timers. A task for the session: its JS body
+   * (`MobileDownloadKeepAlive`, task `NemuChapterDownloads`) ends with the
+   * session, and React Native finishes it then.
+   */
+  private fun keepJsTimersRunning() {
+    val reactContext = appContext.reactContext as? ReactContext ?: return
+    UiThreadUtil.runOnUiThread {
+      try {
+        val tasks = HeadlessJsTaskContext.getInstance(reactContext)
+        if (keepAliveTask?.let(tasks::isTaskRunning) == true) return@runOnUiThread
+        keepAliveTask = tasks.startTask(
+          HeadlessJsTaskConfig(KEEP_ALIVE_TASK, Arguments.createMap(), 0, true),
+        )
+      } catch (error: Exception) {
+        Log.w(TAG, "JS timers may pause in the background", error)
+      }
+    }
+  }
+
+  private var keepAliveTask: Int? = null
 }
+
+private const val KEEP_ALIVE_TASK = "NemuChapterDownloads"
 
 /** Only Android 13+ has the runtime permission; asked for once, never again after an answer. */
 internal fun shouldAskForNotificationPermission(sdk: Int, granted: Boolean, askedBefore: Boolean): Boolean =

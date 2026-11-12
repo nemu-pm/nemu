@@ -19,5 +19,7 @@ dependencies {
   // The line expo-background-task already ships (one WorkManager database).
   implementation "androidx.work:work-runtime-ktx:2.9.1"
   implementation "androidx.core:core-ktx:1.16.0"
+  // HeadlessJsTaskContext (keeps JS timers running in the background); the app provides it.
+  compileOnly "com.facebook.react:react-android"
   testImplementation "junit:junit:4.13.2"
 }

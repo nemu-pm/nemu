@@ -505,15 +505,35 @@ describe("download manager", () => {
     expect(manager.getState().jobs[0]?.status).toBe("queued");
     expect(manager.isWaitingForNetwork()).toBe(true);
     expect(manager.isRunning()).toBe(false);
+    expect(manager.getNetworkRetryFailures()).toBe(1);
     // The wait runs out and the chapter fails again: the next wait is longer.
     await new Promise((resolve) => setTimeout(resolve, 100));
     await flush();
     expect(waits).toEqual([1, 2]);
+    expect(manager.getNetworkRetryFailures()).toBe(2);
     answer = true;
     manager.setNetwork({ connected: true, unmetered: false });
     await flush();
     expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
     expect(manager.isWaitingForNetwork()).toBe(false);
+    expect(manager.getNetworkRetryFailures()).toBe(0);
+  });
+
+  test("a network the queue may not use is no retry: Wi-Fi only on cellular, or offline", async () => {
+    const fake = setup({ fail: () => new Error("The request timed out.") });
+    const manager = new MobileDownloadManager(fake.files, () => 7, { networkRetryMs: () => 60_000 });
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.setNetwork({ connected: true, unmetered: true });
+    manager.setWifiOnly(true);
+    manager.enqueue([request("c1")]);
+    await flush();
+    expect(manager.getNetworkRetryFailures()).toBe(1);
+    manager.setNetwork({ connected: true, unmetered: false });
+    expect(manager.getNetworkRetryFailures()).toBe(0);
+    manager.setNetwork({ connected: false, unmetered: null });
+    expect(manager.getNetworkRetryFailures()).toBe(0);
+    manager.cancel(null);
   });
 
   test("a queue waiting out a network failure starts at once when the network changes or someone retries", async () => {

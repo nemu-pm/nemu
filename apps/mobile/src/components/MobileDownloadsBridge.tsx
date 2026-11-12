@@ -1,13 +1,16 @@
 import { useEffect, useRef } from "react";
-import { AppState } from "react-native";
+import { AppRegistry, AppState, Platform } from "react-native";
 import { addNetworkStateListener, getNetworkStateAsync, NetworkStateType, type NetworkState } from "expo-network";
 import { useMobileDataStore } from "@/data/mobileDataContext";
 import { useMobileLanguageSettings } from "@/data/mobileHooks";
 import { emitMobileDataChanged } from "@/data/mobileDataEvents";
 import type { MobileDataStore } from "@/data/storeTypes";
 import {
+  MOBILE_DOWNLOADS_HEADLESS_TASK,
   mobileDownloadBackgroundHost,
   MobileDownloadBackgroundSession,
+  MobileDownloadKeepAlive,
+  mobileDownloadSessionRunning,
   type MobileDownloadBackgroundCopy,
 } from "@/lib/downloads/mobileDownloadBackground";
 import { mobileDownloads } from "@/lib/downloads/mobileDownloads";
@@ -90,6 +93,12 @@ function createSourceAccess(store: MobileDataStore): MobileDownloadSourceAccess 
   };
 }
 
+// Android: keeps JS timers running while a session runs in the background.
+const keepAlive = new MobileDownloadKeepAlive();
+if (Platform.OS === "android") {
+  AppRegistry.registerHeadlessTask(MOBILE_DOWNLOADS_HEADLESS_TASK, () => keepAlive.task);
+}
+
 function networkFor(state: NetworkState) {
   const status = classifyMobileNetworkState(state);
   return {
@@ -167,11 +176,20 @@ export function MobileDownloadsBridge() {
   useEffect(() => {
     const native = NemuBackgroundDownloadsModule;
     if (!native) return;
-    const session = new MobileDownloadBackgroundSession(mobileDownloadBackgroundHost(native), (done, total) =>
-      copy.current(done, total),
+    const session = new MobileDownloadBackgroundSession(
+      mobileDownloadBackgroundHost(native, { keepAlive, flush: () => mobileDownloads.flush() }),
+      (done, total) => copy.current(done, total),
     );
     const sync = () =>
-      session.sync(mobileDownloads.getState(), mobileDownloads.isRunning(), mobileDownloads.getUserStarts());
+      session.sync(
+        mobileDownloads.getState(),
+        mobileDownloadSessionRunning(
+          mobileDownloads.isRunning(),
+          mobileDownloads.getNetworkRetryFailures(),
+          Platform.OS === "android",
+        ),
+        mobileDownloads.getUserStarts(),
+      );
     sync();
     const unsubscribe = mobileDownloads.subscribe(sync);
     const expiry = native.addListener("onExpire", ({ kind, at }) => {

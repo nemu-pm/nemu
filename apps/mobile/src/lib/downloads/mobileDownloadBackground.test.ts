@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   mobileDownloadBackgroundHost,
   MobileDownloadBackgroundSession,
+  MobileDownloadKeepAlive,
+  mobileDownloadSessionRunning,
   type MobileDownloadBackgroundProgress,
 } from "./mobileDownloadBackground";
 import { mobileDownloadChapterKey } from "./mobileDownloadPaths";
@@ -194,5 +196,89 @@ describe("native background host", () => {
     }).not.toThrow();
     await Promise.resolve();
     expect(failing.calls).toEqual(["begin:true", "permission", "update", "end:false"]);
+  });
+});
+
+describe("Android keep-alive (headless task while a session runs)", () => {
+  const progress = { title: "Downloading chapters", subtitle: "0 of 1 chapter", completed: 0, total: 100 };
+  const settled = async (promise: Promise<void>) => {
+    let done = false;
+    void promise.then(() => (done = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return done;
+  };
+  const flushes: string[] = [];
+  const hold = (keepAlive: MobileDownloadKeepAlive) => ({
+    keepAlive,
+    flush: () => {
+      flushes.push("flush");
+      return Promise.resolve();
+    },
+  });
+  const native = {
+    begin: () => Promise.resolve(),
+    update: () => Promise.resolve(),
+    end: () => Promise.resolve(),
+  };
+
+  test("the task lasts until the session ends", async () => {
+    const keepAlive = new MobileDownloadKeepAlive();
+    const host = mobileDownloadBackgroundHost(native, hold(keepAlive));
+    host.begin(progress, true);
+    const first = keepAlive.task();
+    const second = keepAlive.task();
+    expect(await settled(first)).toBe(false);
+    flushes.length = 0;
+    host.end(true);
+    expect(await settled(first)).toBe(true);
+    expect(await settled(second)).toBe(true);
+    // The queue's state is written before JS timers may stop.
+    expect(flushes).toEqual(["flush"]);
+  });
+
+  test("a failed write still releases the task", async () => {
+    const keepAlive = new MobileDownloadKeepAlive();
+    const host = mobileDownloadBackgroundHost(native, { keepAlive, flush: () => Promise.reject(new Error("disk")) });
+    host.begin(progress, false);
+    const task = keepAlive.task();
+    host.end(false);
+    expect(await settled(task)).toBe(true);
+  });
+
+  test("a task that starts after the session ended finishes at once", async () => {
+    const keepAlive = new MobileDownloadKeepAlive();
+    const host = mobileDownloadBackgroundHost(native, hold(keepAlive));
+    host.begin(progress, false);
+    host.end(false);
+    expect(await settled(keepAlive.task())).toBe(true);
+  });
+
+  test("a new session holds again", async () => {
+    const keepAlive = new MobileDownloadKeepAlive();
+    const session = new MobileDownloadBackgroundSession(
+      mobileDownloadBackgroundHost(native, hold(keepAlive)),
+      (done, total) => ({ title: "Downloading chapters", subtitle: `${done} of ${total}` }),
+    );
+    session.sync(state([job("c1", "downloading")]), true, 1);
+    session.sync(state([], ["c1"]), false, 1);
+    session.sync(state([job("c2", "queued")], ["c1"]), true, 2);
+    const task = keepAlive.task();
+    expect(await settled(task)).toBe(false);
+    session.close();
+    expect(await settled(task)).toBe(true);
+  });
+});
+
+describe("session through network retries", () => {
+  test("Android keeps the session through three failures in a row; iOS ends it", () => {
+    expect(mobileDownloadSessionRunning(true, 0, false)).toBe(true);
+    expect(mobileDownloadSessionRunning(false, 0, true)).toBe(false);
+    expect([1, 2, 3, 4].map((failures) => mobileDownloadSessionRunning(false, failures, true))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(mobileDownloadSessionRunning(false, 1, false)).toBe(false);
   });
 });

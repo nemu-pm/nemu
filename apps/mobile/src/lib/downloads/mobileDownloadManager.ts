@@ -359,6 +359,14 @@ export class MobileDownloadManager {
   }
 
   /**
+   * Network failures in a row while the queue waits one out before starting
+   * again on a network it may use; 0 otherwise.
+   */
+  getNetworkRetryFailures(): number {
+    return this.networkHold !== null && this.canRun() ? this.networkFailures : 0;
+  }
+
+  /**
    * The queue waits for the network: none, Wi-Fi only on cellular, or a
    * network failure it is waiting out (for the Downloads page).
    */
