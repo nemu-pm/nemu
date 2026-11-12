@@ -20,6 +20,11 @@ import {
   shouldPrependMobileReaderStripSegment,
   type MobileReaderStrip,
   mobileReaderStripRetreatJoined,
+  reduceMobileReaderStripEdge,
+  reduceMobileReaderStripEdges,
+  settleMobileReaderStripFetch,
+  shouldDropMobileReaderStripHeldPrevious,
+  type MobileReaderStripEdge,
 } from "./mobileReaderChapterStrip";
 import {
   buildMobileReaderScrollLayout,
@@ -311,5 +316,68 @@ describe("a pull past the top crosses once the chapter above joins", () => {
   test("not yet (still alone, or dropped meanwhile)", () => {
     expect(mobileReaderStripRetreatJoined(["c3"], "c3")).toBe(false);
     expect(mobileReaderStripRetreatJoined(["c4", "c5"], "c3")).toBe(false);
+  });
+});
+
+describe("reduceMobileReaderStripEdge (one side of the list)", () => {
+  const loading: MobileReaderStripEdge = { chapterId: "c1", status: "loading" };
+  const failed: MobileReaderStripEdge = { chapterId: "c1", status: "failed" };
+  const locked: MobileReaderStripEdge = { chapterId: "c1", status: "locked" };
+
+  test("a fetch starts loading; an unusable result is failed or locked; a join clears", () => {
+    expect(reduceMobileReaderStripEdge(null, { type: "fetch", chapterId: "c1" })).toEqual(loading);
+    expect(reduceMobileReaderStripEdge(loading, { type: "unusable", chapterId: "c1", locked: false })).toEqual(failed);
+    expect(reduceMobileReaderStripEdge(loading, { type: "unusable", chapterId: "c1", locked: true })).toEqual(locked);
+    expect(reduceMobileReaderStripEdge(loading, { type: "joined" })).toBeNull();
+  });
+
+  test("a dropped held chapter clears only its own edge", () => {
+    expect(reduceMobileReaderStripEdge(loading, { type: "dropped", chapterId: "c1" })).toBeNull();
+    expect(reduceMobileReaderStripEdge(loading, { type: "dropped", chapterId: "c0" })).toBe(loading);
+    expect(reduceMobileReaderStripEdge(null, { type: "dropped", chapterId: "c1" })).toBeNull();
+  });
+
+  test("retry clears failed only; locked and loading stay", () => {
+    expect(reduceMobileReaderStripEdge(failed, { type: "retry" })).toBeNull();
+    expect(reduceMobileReaderStripEdge(locked, { type: "retry" })).toBe(locked);
+    expect(reduceMobileReaderStripEdge(loading, { type: "retry" })).toBe(loading);
+    expect(reduceMobileReaderStripEdge(null, { type: "retry" })).toBeNull();
+  });
+
+  test("on a state with both edges, an unchanged edge hands the state back as is", () => {
+    const state: { sessionKey: string; next: MobileReaderStripEdge; previous: MobileReaderStripEdge } = {
+      sessionKey: "k",
+      next: failed,
+      previous: loading,
+    };
+    expect(reduceMobileReaderStripEdges(state, "previous", { type: "retry" })).toBe(state);
+    expect(reduceMobileReaderStripEdges(state, "next", { type: "dropped", chapterId: "c9" })).toBe(state);
+    const retried = reduceMobileReaderStripEdges(state, "next", { type: "retry" });
+    expect(retried).toEqual({ sessionKey: "k", next: null, previous: loading });
+    expect(retried.previous).toBe(loading);
+  });
+});
+
+describe("settleMobileReaderStripFetch", () => {
+  test("stale first, then unusable (no pages, one page), then join", () => {
+    expect(settleMobileReaderStripFetch({ stale: true, ready: true, pageCount: 9 })).toBe("stale");
+    expect(settleMobileReaderStripFetch({ stale: false, ready: false, pageCount: 0 })).toBe("unusable");
+    expect(settleMobileReaderStripFetch({ stale: false, ready: true, pageCount: 1 })).toBe("unusable");
+    expect(settleMobileReaderStripFetch({ stale: false, ready: true, pageCount: 2 })).toBe("join");
+  });
+});
+
+describe("shouldDropMobileReaderStripHeldPrevious", () => {
+  const kept = { heldRun: 3, run: 3, heldChapterId: "c1", currentIndex: 0, aboveChapterId: "c1" };
+
+  test("kept while it is still the chapter above the list in the same run", () => {
+    expect(shouldDropMobileReaderStripHeldPrevious(kept)).toBe(false);
+  });
+
+  test("dropped once the run moved on, the reader crossed on, or the chapter above changed", () => {
+    expect(shouldDropMobileReaderStripHeldPrevious({ ...kept, run: 4 })).toBe(true);
+    expect(shouldDropMobileReaderStripHeldPrevious({ ...kept, currentIndex: 1 })).toBe(true);
+    expect(shouldDropMobileReaderStripHeldPrevious({ ...kept, aboveChapterId: "c0" })).toBe(true);
+    expect(shouldDropMobileReaderStripHeldPrevious({ ...kept, aboveChapterId: null })).toBe(true);
   });
 });
