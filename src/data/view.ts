@@ -15,8 +15,6 @@ import type {
   LocalSourceLink,
   LocalMangaProgress,
   MangaMetadata,
-  ChapterSummary,
-  ExternalIds,
 } from "./schema";
 import { makeSourceLinkId } from "./schema";
 
@@ -82,13 +80,6 @@ export {
 } from "@nemu/core/library";
 
 /**
- * Get the first source (fallback when no history).
- */
-export function getEntryFirstSource(entry: LibraryEntry): LocalSourceLink | undefined {
-  return entry.sources[0];
-}
-
-/**
  * Get the most recently read source from progress.
  * Falls back to first source if no progress.
  */
@@ -111,31 +102,6 @@ export function getEntryMostRecentSource(
 }
 
 /**
- * Get latest chapter for an entry (highest across all sources).
- */
-export function getEntryLatestChapter(entry: LibraryEntry): ChapterSummary | undefined {
-  let latestChapter: ChapterSummary | undefined;
-  let highestNum = -Infinity;
-
-  for (const source of entry.sources) {
-    const chapterNum = source.latestChapter?.chapterNumber;
-    if (chapterNum != null && chapterNum > highestNum) {
-      highestNum = chapterNum;
-      latestChapter = source.latestChapter;
-    }
-  }
-
-  return latestChapter;
-}
-
-/**
- * Get external IDs for an entry.
- */
-export function getEntryExternalIds(entry: LibraryEntry): ExternalIds | undefined {
-  return entry.item.externalIds;
-}
-
-/**
  * Build a source key for lookups.
  */
 export function makeSourceKey(registryId: string, sourceId: string, sourceMangaId: string): string {
@@ -145,22 +111,8 @@ export function makeSourceKey(registryId: string, sourceId: string, sourceMangaI
 }
 
 /**
- * Check if entry is in library (not soft-deleted).
- */
-export function isEntryInLibrary(entry: LibraryEntry): boolean {
-  return entry.item.inLibrary !== false;
-}
-
-/**
  * Get addedAt timestamp for an entry.
  */
 export function getEntryAddedAt(entry: LibraryEntry): number {
   return entry.item.createdAt;
-}
-
-/**
- * Get updatedAt timestamp for an entry.
- */
-export function getEntryUpdatedAt(entry: LibraryEntry): number {
-  return entry.item.updatedAt;
 }

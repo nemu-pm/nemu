@@ -66,20 +66,6 @@ export function translateAniListTag(tag: string, lang: SupportedLanguage): strin
 }
 
 /**
- * Translate multiple genres
- */
-export function translateGenres(genres: string[], lang: SupportedLanguage): string[] {
-  return genres.map((g) => translateGenre(g, lang));
-}
-
-/**
- * Translate multiple AniList tags
- */
-export function translateAniListTags(tags: string[], lang: SupportedLanguage): string[] {
-  return tags.map((t) => translateAniListTag(t, lang));
-}
-
-/**
  * Translate a tag that could be either a genre or an AniList tag.
  * Tries genre first, then AniList tag.
  */
@@ -103,31 +89,4 @@ export function translateTag(tag: string, lang: SupportedLanguage): string {
  */
 export function translateTags(tags: string[], lang: SupportedLanguage): string[] {
   return tags.map((t) => translateTag(t, lang));
-}
-
-/**
- * Get all unique genre/tag names from AniList tags
- */
-export function getAniListTagNames(): string[] {
-  return Object.keys(anilistTags);
-}
-
-/**
- * Get AniList tags by category
- */
-export function getAniListTagsByCategory(category: string): string[] {
-  return Object.entries(anilistTags)
-    .filter(([_, info]) => info.category === category)
-    .map(([name]) => name);
-}
-
-/**
- * Get all AniList tag categories
- */
-export function getAniListTagCategories(): string[] {
-  const categories = new Set<string>();
-  for (const info of Object.values(anilistTags)) {
-    categories.add(info.category);
-  }
-  return Array.from(categories).sort();
 }

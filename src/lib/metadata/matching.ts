@@ -155,24 +155,6 @@ export function getEnglishTitle(providers: ProviderTitleData): string | null {
   );
 }
 
-/**
- * Get title in the preferred language.
- */
-export function getTitleByLanguage(
-  providers: ProviderTitleData,
-  lang: "en" | "ja" | "zh"
-): string | null {
-  switch (lang) {
-    case "ja":
-      return getJapaneseTitle(providers);
-    case "zh":
-      return getChineseTitle(providers);
-    case "en":
-    default:
-      return getEnglishTitle(providers);
-  }
-}
-
 // =============================================================================
 // Author Name Extraction Types
 // =============================================================================

@@ -19,8 +19,3 @@ export function isJapaneseEnabled(ctx: ReaderPluginContext, enableForAllLanguage
   if (enableForAllLanguages) return true
   return isJapaneseLangCode(ctx.chapterLanguage) || isJapaneseOnlySource(ctx.sourceLanguages)
 }
-
-/** True if the chapter should be treated as Japanese (ignores enableForAllLanguages, but includes JP-only source fallback). */
-export function isJapaneseChapter(ctx: ReaderPluginContext): boolean {
-  return isJapaneseLangCode(ctx.chapterLanguage) || isJapaneseOnlySource(ctx.sourceLanguages)
-}

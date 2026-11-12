@@ -138,13 +138,3 @@ export function getPOSStyles(pos: string): POSStyleVariant {
   const category = getPOSCategory(pos)
   return POS_STYLES[category]
 }
-
-export function getWordClasses(pos: string, isSelected: boolean, isMultiSelected: boolean): string {
-  if (isMultiSelected) {
-    return MULTI_SELECT_STYLE
-  }
-  const styles = getPOSStyles(pos)
-  return isSelected
-    ? `${styles.full} ${styles.border}`
-    : `${styles.light} border-transparent hover:${styles.full}`
-}

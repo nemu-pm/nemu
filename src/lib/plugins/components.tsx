@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -16,7 +15,6 @@ import { cn } from '@/lib/utils'
 import { hapticPress } from '@/lib/haptics'
 import {
   usePluginNavbarActions,
-  usePluginPageOverlays,
   usePluginReaderOverlays,
   usePluginSettingsSections,
   usePluginDialog,
@@ -205,35 +203,6 @@ function NavbarActionWithPopoverAndLoading({ action, ctx }: { action: NavbarActi
 }
 
 // ============================================================================
-// Plugin Page Overlay Wrapper
-// ============================================================================
-
-interface PluginPageOverlayProps {
-  pageIndex: number
-  children: ReactNode
-}
-
-export function PluginPageOverlayWrapper({ pageIndex, children }: PluginPageOverlayProps) {
-  const overlays = usePluginPageOverlays()
-  const ctx = usePluginCtx()
-
-  return (
-    <div className="relative w-full h-full">
-      {children}
-      {overlays.map((overlay) => (
-        <div
-          key={overlay.id}
-          className="absolute inset-0 pointer-events-none"
-          style={{ zIndex: overlay.zIndex ?? 10 }}
-        >
-          {overlay.render(pageIndex, ctx)}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-// ============================================================================
 // Plugin Reader Overlays (mounted once per reader session)
 // ============================================================================
 
@@ -300,34 +269,3 @@ export function PluginDialog() {
     </Dialog>
   )
 }
-
-// ============================================================================
-// Helper: Wrap renderImage to include overlays
-// ============================================================================
-
-export function createOverlayRenderImage(
-  originalRenderImage: (index: number) => ReactNode,
-  ctx: ReaderPluginContext,
-  overlays: ReturnType<typeof usePluginPageOverlays>
-) {
-  return (index: number) => {
-    const content = originalRenderImage(index)
-    if (overlays.length === 0) return content
-
-    return (
-      <div className="relative w-full h-full">
-        {content}
-        {overlays.map((overlay) => (
-          <div
-            key={overlay.id}
-            className="absolute inset-0 pointer-events-none [&>*]:pointer-events-auto"
-            style={{ zIndex: overlay.zIndex ?? 10 }}
-          >
-            {overlay.render(index, ctx)}
-          </div>
-        ))}
-      </div>
-    )
-  }
-}
-
