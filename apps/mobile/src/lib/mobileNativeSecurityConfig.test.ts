@@ -96,6 +96,15 @@ describe("mobile native security configuration", () => {
       "android.permission.POST_NOTIFICATIONS",
     ]);
     expect(downloadsManifest).toContain('android:foregroundServiceType="dataSync"');
+    // R8 full mode keeps WorkManager's input merger classes but not their
+    // constructors unless told to; without one the worker never starts.
+    const downloadsModule = path.join(mobileRoot, "modules/nemu-background-downloads/android");
+    expect(readFileSync(path.join(downloadsModule, "build.gradle"), "utf8")).toContain(
+      'consumerProguardFiles "proguard-rules.pro"',
+    );
+    expect(readFileSync(path.join(downloadsModule, "proguard-rules.pro"), "utf8")).toMatch(
+      /-keep class \* extends androidx\.work\.InputMerger \{\s*public <init>\(\);\s*\}/,
+    );
     expect(config.expo.ios?.infoPlist?.UIBackgroundModes).toBeUndefined();
     // expo-audio only plays TTS: no Android recording permission and no
     // background audio. Its iOS microphone string must not be `false`,
