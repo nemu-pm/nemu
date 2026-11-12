@@ -33,6 +33,16 @@ function setPhase(next: MobileLaunchRevealPhase) {
   for (const listener of [...listeners]) listener();
 }
 
+/** Test hook: the phase the module starts a launch in. */
+export function setMobileLaunchRevealPhaseForTests(next: MobileLaunchRevealPhase): void {
+  setPhase(next);
+}
+
+/** Test hook: the current phase. */
+export function getMobileLaunchRevealPhaseForTests(): MobileLaunchRevealPhase {
+  return phase;
+}
+
 /**
  * The longest a fade reveal holds the launch screen for the veils to come
  * off (`afterUiFrames`): a stuck UI thread must never hold the launch.
