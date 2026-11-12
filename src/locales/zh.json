@@ -337,8 +337,8 @@
       "mergeInfoRemove": "从书库中移除「{{source}}」",
       "mergeInfoKeepMetadata": "保留当前漫画的元数据",
       "merging": "正在合并...",
-      "sourcesCount": "{{count}} 个来源",
-      "sourcesCount_plural": "{{count}} 个来源"
+      "sourcesCount_one": "{{count}} 个来源",
+      "sourcesCount_other": "{{count}} 个来源"
     }
   },
   "addSource": {

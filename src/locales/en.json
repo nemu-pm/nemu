@@ -337,8 +337,8 @@
       "mergeInfoRemove": "Remove \"{{source}}\" from your library",
       "mergeInfoKeepMetadata": "Keep current manga's metadata",
       "merging": "Merging...",
-      "sourcesCount": "{{count}} source",
-      "sourcesCount_plural": "{{count}} sources"
+      "sourcesCount_one": "{{count}} source",
+      "sourcesCount_other": "{{count}} sources"
     }
   },
   "addSource": {

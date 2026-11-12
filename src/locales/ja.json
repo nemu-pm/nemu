@@ -337,8 +337,8 @@
       "mergeInfoRemove": "「{{source}}」をライブラリから削除",
       "mergeInfoKeepMetadata": "現在のマンガのメタデータを保持",
       "merging": "統合中...",
-      "sourcesCount": "{{count}}ソース",
-      "sourcesCount_plural": "{{count}}ソース"
+      "sourcesCount_one": "{{count}}ソース",
+      "sourcesCount_other": "{{count}}ソース"
     }
   },
   "addSource": {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createInstance } from "i18next";
 import {
   flattenStrings,
   interpolationKeys,
@@ -75,5 +76,36 @@ describe("web locale parity", () => {
       (key) => !english.has(key) || localized.every((catalog) => catalog.has(key)),
     );
     expect(stale, "translated or deleted now; remove from UNTRANSLATED_KEYS").toEqual([]);
+  });
+
+  test("plural keys use the _one/_other suffixes, not the i18next v3 _plural", async () => {
+    // i18next 21+ resolves plurals through Intl.PluralRules (`key_one`, `key_other`). A
+    // `key_plural` is never read, so "2 sources" falls back to the singular "2 source".
+    const catalogs = await loadWebCatalogs();
+    for (const locale of ["en", ...TRANSLATED_LOCALES] as const) {
+      const legacy = [...flattenStrings(catalogs[locale]).keys()].filter((key) =>
+        key.endsWith("_plural"),
+      );
+      expect(legacy, `${locale}.json has v3 plural keys`).toEqual([]);
+    }
+  });
+
+  test("a count renders the plural form", async () => {
+    const catalogs = await loadWebCatalogs();
+    const i18n = createInstance();
+    await i18n.init({
+      resources: {
+        en: { translation: catalogs.en },
+        zh: { translation: catalogs.zh },
+        ja: { translation: catalogs.ja },
+      },
+      lng: "en",
+      fallbackLng: "en",
+      interpolation: { escapeValue: false },
+    });
+    expect(i18n.t("sources.merge.sourcesCount", { count: 1 })).toBe("1 source");
+    expect(i18n.t("sources.merge.sourcesCount", { count: 2 })).toBe("2 sources");
+    expect(i18n.t("sources.merge.sourcesCount", { count: 2, lng: "zh" })).toBe("2 个来源");
+    expect(i18n.t("sources.merge.sourcesCount", { count: 2, lng: "ja" })).toBe("2ソース");
   });
 });
