@@ -360,7 +360,8 @@ export function createSettingsStore(
         const sourceInfo = availableSources.find(
           (s) => s.registryId === registryId && s.id === sourceId,
         );
-        sourceInstallStore.getState().setInstalling({
+        const installKey = Keys.source(registryId, sourceId);
+        sourceInstallStore.getState().beginInstall(installKey, {
           name: sourceInfo?.name ?? sourceId,
           icon: sourceInfo?.icon,
         });
@@ -381,7 +382,7 @@ export function createSettingsStore(
             })),
           }));
         } finally {
-          sourceInstallStore.getState().setInstalling(null);
+          sourceInstallStore.getState().endInstall(installKey);
         }
       },
 
@@ -485,12 +486,13 @@ export function createSettingsStore(
           registry.isLoaded(sourceId) ||
           (await registry.isInstalled(sourceId));
         if (!generationGate.isCurrent(token)) return null;
+        const installKey = Keys.source(registryId, sourceId);
         if (!isInstalled) {
           // Show install dialog for lazy installs
           const sourceInfo = availableSources.find(
             (s) => s.registryId === registryId && s.id === sourceId,
           );
-          sourceInstallStore.getState().setInstalling({
+          sourceInstallStore.getState().beginInstall(installKey, {
             name: sourceInfo?.name ?? sourceId,
             icon: sourceInfo?.icon,
           });
@@ -523,7 +525,7 @@ export function createSettingsStore(
           return source;
         } finally {
           if (!isInstalled) {
-            sourceInstallStore.getState().setInstalling(null);
+            sourceInstallStore.getState().endInstall(installKey);
           }
         }
       },
