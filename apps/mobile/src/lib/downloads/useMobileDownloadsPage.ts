@@ -76,7 +76,10 @@ export function useMobileDownloadsPage() {
       ? strings.downloads.waitingForNetwork
       : state.wifiOnly && network.type != null && network.type !== NetworkStateType.UNKNOWN && !onWifi
         ? strings.downloads.waitingForWifi
-        : null;
+        : // Connected, but the last requests got no answer (Wi-Fi with no internet).
+          mobileDownloads.isWaitingForNetwork()
+          ? strings.downloads.waitingForNetwork
+          : null;
 
   const confirmDeleteAll = useCallback(() => {
     Alert.alert(

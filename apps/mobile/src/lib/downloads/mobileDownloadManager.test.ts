@@ -467,6 +467,74 @@ describe("download manager", () => {
     expect(manager.getState().jobs[0]?.missingPage).toBeUndefined();
   });
 
+  test("a chapter the network let down goes back in line, and the queue waits longer per failure", async () => {
+    let answer = false;
+    const waits: number[] = [];
+    const fake = setup({ fail: () => (answer ? null : new Error("The request timed out.")) });
+    const manager = new MobileDownloadManager(fake.files, () => 7, {
+      networkRetryMs: (failures) => {
+        waits.push(failures);
+        return failures === 1 ? 50 : 60_000;
+      },
+    });
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.setNetwork({ connected: true, unmetered: true });
+    manager.enqueue([request("c1")]);
+    await flush();
+    expect(manager.getState().jobs[0]?.status).toBe("queued");
+    expect(manager.isWaitingForNetwork()).toBe(true);
+    expect(manager.isRunning()).toBe(false);
+    // The wait runs out and the chapter fails again: the next wait is longer.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await flush();
+    expect(waits).toEqual([1, 2]);
+    answer = true;
+    manager.setNetwork({ connected: true, unmetered: false });
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
+    expect(manager.isWaitingForNetwork()).toBe(false);
+  });
+
+  test("a queue waiting out a network failure starts at once when the network changes or someone retries", async () => {
+    let answer = false;
+    const fake = setup({ fail: () => (answer ? null : new Error("The network connection was lost.")) });
+    const manager = new MobileDownloadManager(fake.files, () => 7, { networkRetryMs: () => 60_000 });
+    await manager.switchProfileScope("local");
+    manager.setSourceAccess(fake.access);
+    manager.setNetwork({ connected: true, unmetered: true });
+    manager.enqueue([request("c1")]);
+    await flush();
+    expect(manager.getState().jobs[0]?.status).toBe("queued");
+    // The same network again (a repeated listener event) changes nothing.
+    const fetchedWhileWaiting = fake.fetched.length;
+    manager.setNetwork({ connected: true, unmetered: true });
+    await flush();
+    expect(manager.getState().jobs[0]?.status).toBe("queued");
+    expect(fake.fetched).toHaveLength(fetchedWhileWaiting);
+    answer = true;
+    manager.setNetwork({ connected: true, unmetered: false });
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
+
+    // Back to the app, or a download someone starts, ends the wait too.
+    answer = false;
+    manager.enqueue([request("c2")]);
+    await flush();
+    expect(manager.isWaitingForNetwork()).toBe(true);
+    answer = true;
+    manager.wake();
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(2);
+    answer = false;
+    manager.enqueue([request("c3")]);
+    await flush();
+    answer = true;
+    manager.enqueue([request("c4")]);
+    await flush(60);
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(4);
+  });
+
   test("deletes a title's chapters and every download", async () => {
     const { manager, files } = await ready();
     manager.enqueue([request("c1"), request("c2"), { ...request("x1"), mangaId: "m2" }]);
