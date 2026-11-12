@@ -164,7 +164,11 @@ describe("mobile native security configuration", () => {
     expect(android).toContain("storeEncrypted(sourceKey, plaintext)");
     expect(android).not.toContain("putString(sourceKey, serialized)");
     expect(ios).toContain("SecItemAdd");
-    expect(ios).toContain("kSecAttrAccessibleWhenUnlockedThisDeviceOnly");
+    // Device-only, and readable in a launch while the device is locked; items
+    // from earlier builds move over on the first secure read.
+    expect(ios).toContain("kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly");
+    expect(ios).not.toContain("kSecAttrAccessibleWhenUnlocked");
+    expect(ios).toContain("kSecAttrAccessible as String: accessible,");
     expect(ios).toContain("serialized.utf8.count <= maxSourceBytes");
     expect(ios).toContain("try setKeychainValue(legacy, sourceKey: sourceKey)");
     expect(ios).toContain("removeLegacy(keys: [sourceKey])");
@@ -173,8 +177,26 @@ describe("mobile native security configuration", () => {
       ios.indexOf("// One-time migration from the original UserDefaults"),
     );
     expect(secureRead).toContain("removeLegacy(keys: [sourceKey])");
+    expect(secureRead).toContain("migrateAccessibilityIfNeeded()");
     expect(secureRead.indexOf("removeLegacy(keys: [sourceKey])")).toBeLessThan(
       secureRead.indexOf("return value"),
     );
+  });
+
+  test("keeps SecureStore items readable in a launch while the device is locked", () => {
+    const read = (file: string) =>
+      readFileSync(path.join(mobileRoot, file), "utf8");
+    const kv = read("src/data/nativeKV.native.ts");
+    const auth = read("src/sync/mobileAuthClient.native.ts");
+    for (const source of [kv, auth]) {
+      expect(source).not.toContain("WHEN_UNLOCKED");
+      // Every SecureStore call carries the options with the accessibility.
+      const calls = source.match(/SecureStore\.\w+\([^)]*\)/g) ?? [];
+      expect(calls.length).toBeGreaterThanOrEqual(3);
+      for (const call of calls) expect(call).toMatch(/[oO]ptions\)$/);
+    }
+    expect(kv).toContain("SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY");
+    expect(kv).toContain(": SecureStore.AFTER_FIRST_UNLOCK,");
+    expect(auth).toContain("keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,");
   });
 });

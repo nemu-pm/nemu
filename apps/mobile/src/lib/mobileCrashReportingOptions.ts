@@ -4,6 +4,7 @@ import {
   scrubCrashReportEvent,
   scrubCrashReportSpan,
 } from "@nemu/core/crash-reporting";
+import { isMobileDatabaseRetiredError } from "@/data/mobileDatabaseLifetime";
 
 /** Share of sessions that send a performance trace (errors are always sent). */
 export const MOBILE_CRASH_REPORTS_TRACES_SAMPLE_RATE = 0.2;
@@ -61,7 +62,12 @@ export function createMobileCrashReportingOptions({
     // Keep "Network request failed" as is; the default appends the host,
     // which can name a source or server.
     enhanceFetchErrorMessages: false,
-    beforeSend: (event) => (isSending() ? scrubCrashReportEvent(event) : null),
+    // Work left over from a profile whose database already closed ends as
+    // retired (see mobileDatabaseLifetime.ts): stale, not a fault.
+    beforeSend: (event, hint) =>
+      isSending() && !isMobileDatabaseRetiredError(hint?.originalException)
+        ? scrubCrashReportEvent(event)
+        : null,
     beforeSendTransaction: (event) => (isSending() ? scrubCrashReportEvent(event) : null),
     beforeSendSpan: (span) => scrubCrashReportSpan(span),
     beforeBreadcrumb: (breadcrumb) => scrubCrashReportBreadcrumb(breadcrumb),

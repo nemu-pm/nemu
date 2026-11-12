@@ -17,6 +17,7 @@ import {
   runDeferredNativeDatabaseVacuum,
 } from "./nativeDatabase";
 import { migrateMobileDatabaseOnInit } from "./mobileDataBoot";
+import { createMobileDatabaseLifetime } from "./mobileDatabaseLifetime";
 import { flushNativeBinaryCacheAccessIndexes } from "./nativeCache";
 import { NativeUserDataStore } from "./nativeStore";
 import { createMobileSyncDataStore, pushLocalArchiveVolume } from "@/sync/mobileSyncDataStore";
@@ -275,7 +276,14 @@ function MobileDataStoreProvider({
   profileId: string | null;
 }) {
   const db = useSQLiteContext();
-  const baseStore = useMemo(() => new NativeUserDataStore(db), [db]);
+  // The provider closes `db` when it unmounts; anything still running against
+  // this store afterwards fails as retired (see mobileDatabaseLifetime.ts).
+  const lifetime = useMemo(() => createMobileDatabaseLifetime(db), [db]);
+  useEffect(() => lifetime.hold(), [lifetime]);
+  const baseStore = useMemo(
+    () => new NativeUserDataStore(lifetime.db),
+    [lifetime],
+  );
   const store = useMemo(
     () =>
       createMobileDataProfileGuardedStore(

@@ -63,6 +63,7 @@ import { pushLocalArchiveVolume } from "@/sync/mobileSyncDataStore";
 import { importLocalArchive } from "@/lib/localArchives/importArchive";
 import { deviceArchiveFs } from "@/lib/localArchives/fileSystem";
 import { useMobileDataStore } from "@/data/mobileDataContext";
+import { isMobileDatabaseRetiredError } from "@/data/mobileDatabaseLifetime";
 import { emitMobileDataChanged, emitMobileLibraryDataChanged } from "@/data/mobileDataEvents";
 import {
   useCollections,
@@ -1473,6 +1474,10 @@ export function LibraryScreen({
           });
         }
       }
+    } catch (error) {
+      // The profile switched under the sweep (its database closed with the
+      // old tree); the remounted library sweeps its own profile.
+      if (!isMobileDatabaseRetiredError(error)) throw error;
     } finally {
       refreshInFlightRef.current = false;
       setRefreshingLibrary(false);
