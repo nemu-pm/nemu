@@ -27,16 +27,19 @@ describe("mobile sheet and text-field chrome policy", () => {
     expect(source).toContain("disabled={dismissDisabled}");
     expect(source).toContain("accessibilityLabel={resolvedDismissLabel}");
     expect(source).toContain("index={sheetPresented ? 0 : -1}");
-    expect(source).toContain("closeRequestedRef.current = true;");
-    expect(source).toContain("setCloseInteractionLocked(true);");
+    // The presentation is the reducer's: the native host reports dismissals
+    // into it, the dismiss control and Android Back ask it for a close, and
+    // the lock on the content follows its phase.
+    expect(source).toContain("onClose={handleClose}");
+    expect(source).toContain('dispatch({ type: "native-dismissed", at: Date.now() })');
+    expect(source).toContain('dispatch({ type: "close-requested" })');
+    expect(source).toContain("isMobileNativeSheetInteractionLocked(presentation, visible)");
     expect(source).toContain(
       'pointerEvents={interactionLocked ? "none" : "auto"}',
     );
     expect(source).toContain(
       'interactionLocked ? "no-hide-descendants" : "auto"',
     );
-    expect(source).toContain("reopenAfterCloseRef.current && visibleRef.current");
-    expect(source).toContain("setSheetPresented(false);");
     expect(source).toContain("onHardwareBackPress?.()");
     expect(source).not.toContain("PROGRAMMATIC_SHEET_CLOSE_DELAY_MS");
     expect(source).not.toContain("programmaticCloseTimerRef");
