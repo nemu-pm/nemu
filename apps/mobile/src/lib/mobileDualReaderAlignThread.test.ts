@@ -7,6 +7,7 @@ import {
   type LumaImage,
 } from "@nemu/core/dual-reader";
 import { buildAlignmentFixtures } from "../../../../packages/core/src/dual-reader/visual-alignment.fixtures";
+import { expectWithinBudget } from "../../../../packages/core/src/testing/timing-assertions";
 import {
   getMobilePerformanceEntries,
   resetMobilePerformanceEntriesForTesting,
@@ -229,8 +230,8 @@ describe("mobileDualReaderAlignThread JS-thread fallback (cooperative)", () => {
         expect(entry.metadata?.outcome).toBe("ok");
         expect(entry.metadata?.slices as number).toBeGreaterThan(10);
         // Budget is 6 ms; the hard product ceiling is 50 ms per synchronous run.
-        expect(entry.metadata?.maxSliceMs as number).toBeLessThan(50);
-        expect(entry.durationMs!).toBeLessThan(50);
+        expectWithinBudget("align max slice", entry.metadata?.maxSliceMs as number, 50);
+        expectWithinBudget("align measure duration", entry.durationMs!, 50);
       } finally {
         setMobilePerformanceEnabledForTesting(null);
         resetMobilePerformanceEntriesForTesting();
