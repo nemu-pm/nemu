@@ -90,10 +90,17 @@ private final class NemuAidokuIOSandboxSettingsStore {
   private let maxSourceBytes = 64 * 1024
   private let maxTotalBytes = 512 * 1024
   private let maxSources = 128
+  // Readable after the first unlock since boot, so a source running in a
+  // launch while the device is locked (background sync, a continued download)
+  // still gets its login and settings.
+  private let accessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+  private let accessibilityLock = NSLock()
+  private var accessibilityMigrated = false
 
   func load(sourceKey: String) throws -> String {
     try Self.validateSourceKey(sourceKey)
     if let value = try keychainValue(sourceKey: sourceKey) {
+      migrateAccessibilityIfNeeded()
       guard value.utf8.count <= maxSourceBytes else {
         throw Self.error("Secure Aidoku settings exceed the safety limit.")
       }
@@ -223,7 +230,10 @@ private final class NemuAidokuIOSandboxSettingsStore {
     let query = keychainQuery(sourceKey: sourceKey)
     let updated = SecItemUpdate(
       query as CFDictionary,
-      [kSecValueData as String: data] as CFDictionary
+      [
+        kSecValueData as String: data,
+        kSecAttrAccessible as String: accessible,
+      ] as CFDictionary
     )
     if updated == errSecSuccess { return }
     guard updated == errSecItemNotFound else {
@@ -231,12 +241,26 @@ private final class NemuAidokuIOSandboxSettingsStore {
     }
     var attributes = query
     attributes[kSecValueData as String] = data
-    attributes[kSecAttrAccessible as String] =
-      kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    attributes[kSecAttrAccessible as String] = accessible
     let added = SecItemAdd(attributes as CFDictionary, nil)
     guard added == errSecSuccess else {
       throw Self.keychainError("write", status: added)
     }
+  }
+
+  /// Items written by earlier builds were only readable while unlocked. The
+  /// first successful read in a process moves every item of this store over
+  /// in place; the lookup does not match on accessibility, so values are
+  /// untouched. A failure leaves them as they were for the next read.
+  private func migrateAccessibilityIfNeeded() {
+    accessibilityLock.lock()
+    defer { accessibilityLock.unlock() }
+    if accessibilityMigrated { return }
+    let status = SecItemUpdate(
+      keychainQuery(sourceKey: nil) as CFDictionary,
+      [kSecAttrAccessible as String: accessible] as CFDictionary
+    )
+    accessibilityMigrated = status == errSecSuccess || status == errSecItemNotFound
   }
 
   private func removeKeychainValue(sourceKey: String) throws {

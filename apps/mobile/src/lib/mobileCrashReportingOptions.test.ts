@@ -6,6 +6,7 @@ import {
   parseMobileCrashReportsChoice,
   serializeMobileCrashReportsChoice,
 } from "./mobileCrashReportingOptions";
+import { MOBILE_DATABASE_RETIRED } from "@/data/mobileDatabaseLifetime";
 
 const DSN = "https://key@o1.ingest.us.sentry.io/2";
 
@@ -82,5 +83,24 @@ describe("Sentry options", () => {
     expect(
       options.beforeBreadcrumb!({ category: "console", level: "log", message: "x" }, {}),
     ).toBeNull();
+  });
+
+  test("drop work left over from a retired profile database only", () => {
+    const options = createMobileCrashReportingOptions({
+      dsn: DSN,
+      development: false,
+      isSending: () => true,
+    });
+    const event = (): ErrorEvent => ({ type: undefined, message: "x" });
+    expect(
+      options.beforeSend!(event(), {
+        originalException: new Error(MOBILE_DATABASE_RETIRED),
+      }),
+    ).toBeNull();
+    expect(
+      options.beforeSend!(event(), {
+        originalException: new Error("Access to closed resource"),
+      }),
+    ).not.toBeNull();
   });
 });
