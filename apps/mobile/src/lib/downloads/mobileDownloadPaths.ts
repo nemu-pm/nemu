@@ -9,6 +9,8 @@ export const MOBILE_DOWNLOADS_DIRECTORY_NAME = "nemu-downloads";
 export const MOBILE_DOWNLOADS_STATE_FILE = "state.json";
 export const MOBILE_DOWNLOAD_MANIFEST_FILE = "manifest.json";
 export const MOBILE_DOWNLOAD_CHAPTER_INDEX_FILE = "chapters.json";
+/** The title's saved cover: which URL it is and its file beside it (`cover.<ext>`). */
+export const MOBILE_DOWNLOAD_COVER_FILE = "cover.json";
 const PARTIAL_SUFFIX = ".partial";
 
 function hex(value: string, length: number): string {
@@ -25,6 +27,11 @@ export function mobileDownloadMangaKey(ref: MobileDownloadMangaRef): string {
 
 export function mobileDownloadChapterKey(ref: MobileDownloadChapterRef): string {
   return JSON.stringify([ref.registryId, ref.sourceId, ref.mangaId, ref.chapterId]);
+}
+
+/** The title a chapter key (`mobileDownloadChapterKey`) belongs to. */
+export function mobileDownloadMangaKeyOfChapter(chapterKey: string): string {
+  return JSON.stringify((JSON.parse(chapterKey) as string[]).slice(0, 3));
 }
 
 /** Per-source fairness: one chapter per source at a time. */

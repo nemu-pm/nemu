@@ -10,6 +10,11 @@ import {
   mobileDownloadPartialDirectory,
   mobileDownloadScopeDirectory,
 } from "./mobileDownloadPaths";
+import {
+  clearMobileDownloadedCovers,
+  findMobileDownloadedCoverFileUri,
+  getMobileDownloadedCoverFileUri,
+} from "./mobileDownloadedCovers";
 import { MOBILE_DOWNLOAD_MISSING_PAGE_ATTEMPTS } from "./mobileDownloadRetry";
 import { runMobileChapterDownload } from "./mobileDownloadRunner";
 import type { MobileDownloadJob } from "./mobileDownloadTypes";
@@ -39,6 +44,8 @@ type FakeOptions = {
   gate?: Promise<void>;
   /** Fails an image fetch with this error instead. */
   fail?: (uri: string) => Error | null;
+  /** The title's cover as the cover cache hands it over (absent: no cover access). */
+  cover?: (uri: string) => Uint8Array | Error;
   /** The work's chapter index the source returns (default: c2, c1). */
   chapters?: () => ChapterSummary[] | null;
   metadata?: () => MangaMetadata | null;
@@ -47,6 +54,7 @@ type FakeOptions = {
 function setup(options: FakeOptions = {}) {
   const files = createMemoryMobileDownloadFiles();
   const fetched: Array<{ uri: string; headers?: Record<string, string> }> = [];
+  const coversFetched: string[] = [];
   let tempId = 0;
   let disposed = 0;
   const access: MobileDownloadSourceAccess = {
@@ -74,8 +82,20 @@ function setup(options: FakeOptions = {}) {
       files.putExternal(uri, options.body?.(request.uri) ?? JPEG);
       return { fileUri: uri };
     },
+    ...(options.cover
+      ? {
+          async fetchCover(uri: string) {
+            coversFetched.push(uri);
+            const body = options.cover!(uri);
+            if (body instanceof Error) throw body;
+            const fileUri = `file:///cache/nemu-image-cache/cover-${coversFetched.length}.jpg`;
+            files.putExternal(fileUri, body);
+            return { fileUri };
+          },
+        }
+      : {}),
   };
-  return { files, access, fetched, disposedCount: () => disposed };
+  return { files, access, fetched, coversFetched, disposedCount: () => disposed };
 }
 
 const flush = async (times = 20) => {
@@ -533,6 +553,57 @@ describe("download manager", () => {
     manager.enqueue([request("c4")]);
     await flush(60);
     expect(Object.keys(manager.getState().chapters)).toHaveLength(4);
+  });
+
+  test("saves the cover with the title's first chapter and keeps it for the cover cache", async () => {
+    const cover = "https://img.example/cover.jpg";
+    const { manager, files, coversFetched } = await ready({
+      metadata: () => ({ title: "Demo", cover }),
+      cover: () => PNG,
+    });
+    manager.enqueue([request("c1"), request("c2")]);
+    await flush(60);
+    expect(coversFetched).toEqual([cover]);
+    const saved = getMobileDownloadedCoverFileUri(cover);
+    expect(saved).toMatch(/\/cover\.png$/);
+    expect(files.files.get(saved!.replace("memory://nemu-downloads/", ""))).toEqual(PNG);
+    expect(getMobileDownloadedCoverFileUri("https://img.example/other.jpg")).toBeNull();
+
+    // A relaunch finds it again.
+    await manager.flush();
+    clearMobileDownloadedCovers();
+    const relaunched = new MobileDownloadManager(files, () => 8);
+    await relaunched.switchProfileScope("local");
+    expect(await findMobileDownloadedCoverFileUri(cover)).toBe(saved);
+
+    // The title's last chapter deleted: the cover goes with it.
+    await relaunched.deleteChapters(new Set([mobileDownloadChapterKey({ ...manga, chapterId: "c1" })]));
+    expect(getMobileDownloadedCoverFileUri(cover)).toBe(saved);
+    await relaunched.deleteChapters(new Set([mobileDownloadChapterKey({ ...manga, chapterId: "c2" })]));
+    expect(getMobileDownloadedCoverFileUri(cover)).toBeNull();
+    expect([...files.files.keys()].filter((path) => !path.endsWith(MOBILE_DOWNLOADS_STATE_FILE))).toEqual([]);
+  });
+
+  test("a cover that cannot be saved leaves the chapter downloaded; deleting the title drops a saved one", async () => {
+    let body: Uint8Array | Error = new Error("The request timed out.");
+    const cover = "https://img.example/cover.jpg";
+    const { manager, coversFetched } = await ready({ metadata: () => ({ title: "Demo", cover }), cover: () => body });
+    manager.enqueue([request("c1")]);
+    await flush();
+    expect(Object.keys(manager.getState().chapters)).toHaveLength(1);
+    expect(getMobileDownloadedCoverFileUri(cover)).toBeNull();
+    // The next chapter tries again; something that is not an image is never kept.
+    body = HTML;
+    manager.enqueue([request("c2")]);
+    await flush();
+    expect(getMobileDownloadedCoverFileUri(cover)).toBeNull();
+    body = JPEG;
+    manager.enqueue([request("c3")]);
+    await flush();
+    expect(coversFetched).toHaveLength(3);
+    expect(getMobileDownloadedCoverFileUri(cover)).toMatch(/\/cover\.jpg$/);
+    await manager.deleteManga(mobileDownloadMangaKey(manga));
+    expect(getMobileDownloadedCoverFileUri(cover)).toBeNull();
   });
 
   test("deletes a title's chapters and every download", async () => {

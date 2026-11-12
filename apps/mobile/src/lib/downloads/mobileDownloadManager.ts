@@ -6,6 +6,7 @@ import {
   mobileDownloadChapterDirectory,
   mobileDownloadMangaDirectory,
   mobileDownloadMangaKey,
+  mobileDownloadMangaKeyOfChapter,
   mobileDownloadPartialDirectory,
   mobileDownloadScopeDirectory,
 } from "./mobileDownloadPaths";
@@ -30,9 +31,16 @@ import {
 import {
   mobileDownloadedReaderPages,
   readMobileDownloadChapterIndex,
+  readMobileDownloadCover,
   readMobileDownloadManifest,
   readMobileDownloadTitle,
 } from "./mobileDownloadStore";
+import {
+  clearMobileDownloadedCovers,
+  deleteMobileDownloadedCover,
+  setMobileDownloadedCover,
+  setMobileDownloadedCoversIndexed,
+} from "./mobileDownloadedCovers";
 import {
   isMobileDownloadNetworkError,
   mobileDownloadNetworkRetryDelayMs,
@@ -62,6 +70,8 @@ export type MobileDownloadSourceAccess = {
     request: { uri: string; headers?: Record<string, string> },
     signal: AbortSignal,
   ): Promise<{ fileUri: string }>;
+  /** A file of a cover, from the cover image cache (fetched into it when missing); never moved. */
+  fetchCover?(uri: string, signal: AbortSignal): Promise<{ fileUri: string }>;
 };
 
 /** `null`: not known yet (treated as allowed, so a slow probe never blocks). */
@@ -195,6 +205,9 @@ export class MobileDownloadManager {
         this.state = restoreMobileDownloadState(parsed);
         this.emit();
         this.pump();
+        clearMobileDownloadedCovers();
+        await this.indexCovers(directory);
+        setMobileDownloadedCoversIndexed();
       });
     return this.loading;
   }
@@ -271,6 +284,16 @@ export class MobileDownloadManager {
           .catch(() => undefined),
       ),
     );
+    // A title left with no chapters and nothing queued: its saved details,
+    // index and cover go too.
+    const titles = new Map(removed.map((chapter) => [mobileDownloadMangaKey(chapter!), chapter!]));
+    for (const [mangaKey, chapter] of titles) {
+      if (mobileDownloadedChapterKeysForManga(this.state, mangaKey).length) continue;
+      if (this.state.jobs.some((job) => mobileDownloadMangaKey(job) === mangaKey)) continue;
+      if ([...this.running.keys()].some((key) => mobileDownloadMangaKeyOfChapter(key) === mangaKey)) continue;
+      deleteMobileDownloadedCover(mangaKey);
+      await this.files.remove(`${directory}/${mobileDownloadMangaDirectory(chapter)}`).catch(() => undefined);
+    }
   }
 
   /** Every chapter of a title: downloaded ones, and any still queued. */
@@ -287,6 +310,7 @@ export class MobileDownloadManager {
       await Promise.allSettled([...this.settling]);
       await this.files.remove(`${directory}/${mobileDownloadMangaDirectory(chapter)}`).catch(() => undefined);
     }
+    deleteMobileDownloadedCover(mangaKey);
   }
 
   async deleteAll(): Promise<void> {
@@ -295,6 +319,7 @@ export class MobileDownloadManager {
     this.cancel(null);
     await Promise.allSettled([...this.settling]);
     this.update({ ...createMobileDownloadState(), wifiOnly: this.state.wifiOnly });
+    clearMobileDownloadedCovers();
     for (const name of this.files.list(directory)) {
       if (name.startsWith("m-")) await this.files.remove(`${directory}/${name}`).catch(() => undefined);
     }
@@ -308,6 +333,7 @@ export class MobileDownloadManager {
     this.cancel(null);
     await Promise.allSettled([...this.settling]);
     this.update(createMobileDownloadState());
+    clearMobileDownloadedCovers();
     for (const name of this.files.list("")) {
       await this.files.remove(name).catch(() => undefined);
     }
@@ -397,6 +423,23 @@ export class MobileDownloadManager {
       this.saving = this.saving.then(() => this.save());
     }
     return this.saving;
+  }
+
+  /** The saved covers of the profile's downloaded titles, for the cover image cache. */
+  private async indexCovers(directory: string): Promise<void> {
+    const titles = new Map(Object.values(this.state.chapters).map((chapter) => [mobileDownloadMangaKey(chapter), chapter]));
+    for (const [mangaKey, ref] of titles) {
+      const cover = await readMobileDownloadCover(this.files, directory, ref).catch(() => null);
+      if (cover) this.registerCover(directory, ref, cover);
+      else deleteMobileDownloadedCover(mangaKey);
+    }
+  }
+
+  private registerCover(directory: string, ref: MobileDownloadMangaRef, cover: { uri: string; file: string }): void {
+    setMobileDownloadedCover(mobileDownloadMangaKey(ref), {
+      uri: cover.uri,
+      fileUri: this.files.uri(`${directory}/${mobileDownloadMangaDirectory(ref)}/${cover.file}`),
+    });
   }
 
   private canRun(): boolean {
@@ -495,6 +538,7 @@ export class MobileDownloadManager {
             scopeDirectory: directory,
             loadPages: access.loadPages,
             fetchImage: access.fetchImage,
+            fetchCover: access.fetchCover,
             now: this.now,
             missingPageRetryMs: this.timings.missingPageRetryMs,
             onProgress: (progress) => {
@@ -517,6 +561,7 @@ export class MobileDownloadManager {
         if (this.scopeDirectory !== directory) return;
         this.networkFailures = 0;
         this.update(completeMobileDownloadJob(this.state, job.key, result));
+        if (result.cover) this.registerCover(directory, job, result.cover);
       } catch (error) {
         if (run.stop === "cancel") {
           await this.files

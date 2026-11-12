@@ -30,6 +30,7 @@ import type {
   MobileCachedImageAsset,
   MobileImageCacheSource,
 } from "./mobileImageCacheTypes";
+import { findMobileDownloadedCoverFileUri } from "./downloads/mobileDownloadedCovers";
 
 export type {
   MobileCachedImageAsset,
@@ -287,7 +288,30 @@ export function getCachedMobileImageAssetByStorageKeySync(
   return locator ? readCachedMobileImageAsset(locator) : null;
 }
 
-/** The cached file for `source` under `key`, downloaded first when missing. */
+/**
+ * A cover saved with a downloaded title, copied into the cover cache under
+ * `key`: the cover shows with no network (and without a request when online).
+ * Null when the title has none or its file cannot be read.
+ */
+async function storeDownloadedCover(
+  source: MobileImageCacheSource,
+  key: string,
+): Promise<string | null> {
+  if (source.cacheKind === "page") return null;
+  const saved = await findMobileDownloadedCoverFileUri(source.uri);
+  if (!saved) return null;
+  try {
+    const bytes = await new File(saved).bytes();
+    return await mobileCoverImageCache.setBytes(key, bytes, imageContentTypeForUri(saved));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The cached file for `source` under `key`, downloaded first when missing
+ * (a cover saved with a downloaded title is used instead of a download).
+ */
 function resolveMobileImageLocator(
   source: MobileImageCacheSource,
   key: string,
@@ -299,7 +323,8 @@ function resolveMobileImageLocator(
     // The native SSRF-protected file seam streams directly to disk. Keeping
     // cover bytes out of both the bridge response and JS avoids several
     // simultaneous 20 MiB copies while still validating every redirect/peer.
-    (signal) =>
+    async (signal) =>
+      (await storeDownloadedCover(source, key)) ??
       cacheForSource(source).downloadFile(
         key,
         source.uri!,

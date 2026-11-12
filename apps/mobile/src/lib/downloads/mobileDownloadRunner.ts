@@ -14,7 +14,12 @@ import {
   MOBILE_DOWNLOAD_MISSING_PAGE_RETRY_MS,
   isMobileDownloadMissingPageError,
 } from "./mobileDownloadRetry";
-import { writeMobileDownloadTitle } from "./mobileDownloadStore";
+import {
+  readMobileDownloadTitle,
+  saveMobileDownloadCover,
+  writeMobileDownloadTitle,
+  type MobileDownloadCoverRecord,
+} from "./mobileDownloadStore";
 import type {
   MobileDownloadJob,
   MobileDownloadManifest,
@@ -58,12 +63,16 @@ export type MobileDownloadRunnerDeps = {
   pageConcurrency?: number;
   /** Wait before asking again for a page the source says is gone. */
   missingPageRetryMs?: number;
+  /** A file of the title's cover (the cover image cache's), saved with its first chapter. */
+  fetchCover?(uri: string, signal: AbortSignal): Promise<{ fileUri: string }>;
 };
 
 export type MobileDownloadRunResult = {
   pageCount: number;
   bytes: number;
   completedAt: number;
+  /** The title's saved cover, when it has one. */
+  cover?: MobileDownloadCoverRecord;
 };
 
 export class MobileDownloadPageError extends Error {
@@ -269,7 +278,18 @@ export async function runMobileChapterDownload(
       chapters: source.chapters,
       metadata: source.metadata ?? null,
     }).catch(() => undefined);
-    return { pageCount, bytes, completedAt };
+    // The cover goes with the title's first chapter (or the first that knows
+    // it); a cover that cannot be saved leaves the chapter downloaded.
+    const fetchCover = deps.fetchCover;
+    const cover = fetchCover
+      ? await (async () => {
+          const uri =
+            source.metadata?.cover ??
+            (await readMobileDownloadTitle(deps.files, deps.scopeDirectory, job)).metadata?.cover;
+          return saveMobileDownloadCover(deps.files, deps.scopeDirectory, job, uri, fetchCover, signal);
+        })().catch(() => null)
+      : null;
+    return { pageCount, bytes, completedAt, ...(cover ? { cover } : {}) };
   } finally {
     source.dispose();
   }
