@@ -1,6 +1,7 @@
 package pm.nemu.mobile.backgrounddownloads
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -31,8 +32,8 @@ private const val NOTIFY_INTERVAL_MS = 500L
  * shared JS queue (`MobileDownloadManager`), as on iOS.
  *
  * After process death WorkManager may run this again with no JS session in
- * the new process: it finishes at once, and the queue (saved to disk by JS)
- * resumes when the app next starts.
+ * the new process: it finishes at once (taking down a revived notification),
+ * and the queue (saved to disk by JS) resumes when the app next starts.
  */
 class NemuDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
   private val generation = params.inputData.getLong(KEY_GENERATION, -1)
@@ -41,7 +42,13 @@ class NemuDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
     foregroundInfo(applicationContext, NemuDownloadSession.state.value)
 
   override suspend fun doWork(): Result {
-    if (!NemuDownloadSession.serves(generation)) return Result.success()
+    if (!NemuDownloadSession.serves(generation)) {
+      // After process death the system can restart WorkManager's foreground
+      // service with the last notification. WorkManager stops that service
+      // only when a worker it moved to the foreground finishes: become one.
+      if (showsNotification()) promote()
+      return Result.success()
+    }
     try {
       promote()
       NemuDownloadSession.state
@@ -77,6 +84,11 @@ class NemuDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
       Log.w(TAG, "running without a foreground service: ${error.javaClass.simpleName}")
     }
   }
+
+  private fun showsNotification(): Boolean =
+    applicationContext.getSystemService(NotificationManager::class.java)
+      ?.activeNotifications
+      ?.any { it.id == NOTIFICATION_ID } == true
 
   private fun notify(state: NemuDownloadSessionState) {
     val manager = NotificationManagerCompat.from(applicationContext)
