@@ -76,6 +76,12 @@ background and wait for that file; do not end the turn while a build runs.
 
 Version bump touches `app.json`, `package.json` and the first line of `THIRD_PARTY_NOTICES.txt`.
 
+iOS entitlements come from `app.json` `ios.entitlements` (including
+`com.apple.developer.kernel.increased-memory-limit`). A new one needs its capability on the
+App ID and a regenerated profile; `scripts/ios/release.sh` stops before archiving when the
+profile (`NEMU_IOS_RELEASE_PROFILE`, a new UUID after regenerating) lacks one, and
+`verify-ipa.sh` checks the signed memory-limit entitlement.
+
 Android (Play), from `plugins/with-android-release.cjs`:
 
 - versionCode: prebuild with `NEMU_BUILD_NUMBER=<yyyyMMddHHmm>` (the iOS build number). The
