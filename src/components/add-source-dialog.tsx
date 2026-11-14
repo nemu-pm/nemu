@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { useStores } from "@/data/context";
 import { type SourceInfo } from "@/stores/settings";
 import { Keys } from "@/data/keys";
@@ -363,6 +364,9 @@ function RegistrySourceList({
     onInstall(key);
     try {
       await installSource(registryId, sourceId);
+    } catch (error) {
+      console.error(`Failed to install ${key}:`, error);
+      toast.error(t("addSource.installFailed"));
     } finally {
       onInstall(null);
     }
@@ -512,6 +516,9 @@ function DevSourceList({
     onInstall(key);
     try {
       await installSource(TACHIYOMI_LOCAL_REGISTRY_ID, sourceId);
+    } catch (error) {
+      console.error(`Failed to install ${key}:`, error);
+      toast.error(t("addSource.installFailed"));
     } finally {
       onInstall(null);
     }
