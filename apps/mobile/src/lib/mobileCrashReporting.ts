@@ -6,6 +6,13 @@ import {
   parseMobileCrashReportsChoice,
   serializeMobileCrashReportsChoice,
 } from "./mobileCrashReportingOptions";
+import { startMobileMemoryDiagnostics } from "./mobileMemoryDiagnostics";
+import {
+  isMobileAppActive,
+  onMobileAppActiveChange,
+  onMobileMemoryWarning,
+  readMobileMemory,
+} from "./mobileMemoryEnvironment";
 import {
   readMobileCrashReportsChoiceText,
   removeSentryInstallationFile,
@@ -30,6 +37,7 @@ let enabled: boolean | null = null;
 let started = false;
 let sending = false;
 let startedAtBoot = false;
+let stopMemoryDiagnostics: (() => void) | null = null;
 
 /** The user's choice (on unless turned off). */
 export function getMobileCrashReportsEnabled(): boolean {
@@ -59,6 +67,17 @@ function start(): void {
   // (new each launch, see removeSentryInstallationFile) as the user of native
   // crash reports. (JS events drop the user entirely.)
   Sentry.setUser({});
+  stopMemoryDiagnostics = startMobileMemoryDiagnostics({
+    read: readMobileMemory,
+    setContext: (context) => Sentry.setContext("memory", context),
+    addWarningBreadcrumb: (context) =>
+      Sentry.addBreadcrumb({ category: "memory", level: "warning", message: "Memory warning", data: context }),
+    onActiveChange: onMobileAppActiveChange,
+    onMemoryWarning: onMobileMemoryWarning,
+    isActive: isMobileAppActive,
+    setInterval: (callback, ms) => setInterval(callback, ms),
+    clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+  });
 }
 
 /** Starts reporting when available and allowed. Called once by the entry file. */
@@ -89,6 +108,8 @@ export function setMobileCrashReportsEnabled(next: boolean): void {
     start();
   } else if (started) {
     started = false;
+    stopMemoryDiagnostics?.();
+    stopMemoryDiagnostics = null;
     void Sentry.close().finally(removeSentryInstallationFile);
   }
 }

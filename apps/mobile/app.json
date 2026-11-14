@@ -129,7 +129,8 @@
       "entitlements": {
         "keychain-access-groups": [
           "$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)"
-        ]
+        ],
+        "com.apple.developer.kernel.increased-memory-limit": true
       },
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,

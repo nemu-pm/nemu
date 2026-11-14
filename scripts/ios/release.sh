@@ -14,6 +14,7 @@ OUT="$NEMU_IOS_OUT_ROOT/rel-$BUILD"
 ios_finish_on_exit "$OUT"
 
 ios_prepare_worktree "$COMMIT" "$BUILD" "$OUT"
+ios_check_profile_entitlements nemu/nemu.entitlements "$NEMU_IOS_RELEASE_PROFILE"
 
 if [ -z "${SENTRY_AUTH_TOKEN:-}" ] && [ -x "$NEMU_IOS_SENTRY_CLI" ]; then
   SENTRY_AUTH_TOKEN=$("$NEMU_IOS_SENTRY_CLI" auth token)

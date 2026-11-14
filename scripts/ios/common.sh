@@ -103,6 +103,37 @@ ios_prepare_worktree() {
   pod install >"$out/pod.log" 2>&1
 }
 
+# ios_check_profile_entitlements <entitlements-plist> <profile-uuid>
+# Fails, naming each key, when the installed provisioning profile does not grant an
+# entitlement the app asks for (app.json ios.entitlements, written by prebuild). A new
+# entitlement needs its capability on the App ID and a regenerated profile, and the
+# regenerated profile has a new UUID (NEMU_IOS_RELEASE_PROFILE).
+ios_check_profile_entitlements() {
+  local wanted=$1 uuid=$2 profile="" dir
+  for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" \
+    "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+    if [ -f "$dir/$uuid.mobileprovision" ]; then
+      profile="$dir/$uuid.mobileprovision"
+      break
+    fi
+  done
+  if [ -z "$profile" ]; then
+    ios_log "provisioning profile $uuid is not installed"
+    return 1
+  fi
+  security cms -D -i "$profile" 2>/dev/null | python3 -I -c '
+import plistlib, sys
+granted = plistlib.loads(sys.stdin.buffer.read())["Entitlements"]
+with open(sys.argv[1], "rb") as f:
+    wanted = plistlib.load(f)
+missing = sorted(key for key in wanted if key not in granted)
+for key in missing:
+    print("[ios] profile %s does not grant %s: enable the capability on the App ID, "
+          "regenerate the profile and point NEMU_IOS_RELEASE_PROFILE at it" % (sys.argv[2], key))
+sys.exit(1 if missing else 0)
+' "$wanted" "$uuid"
+}
+
 # ios_remove_worktree <out>: drop the build worktree once the artefacts are collected.
 ios_remove_worktree() {
   local out=$1

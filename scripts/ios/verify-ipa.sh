@@ -7,6 +7,7 @@
 # Fails (exit 1) when any check does not hold:
 #   bundle id, version and build number as expected
 #   signed by "Apple Distribution" for the team; codesign --verify --deep --strict passes
+#   signed with com.apple.developer.kernel.increased-memory-limit
 #   no NSCameraUsageDescription (the app has no camera feature) unless --allow-camera
 #   three Core ML OCR models bundled
 #   the JS bundle names only the production Convex deployment from the env file
@@ -72,6 +73,14 @@ authority=$(printf '%s\n' "$sign_info" | grep -m1 '^Authority=' || true)
 check "distribution signature" "${authority:-(unsigned)}" \
   grep -q "Authority=Apple Distribution: .*($TEAM)" <<<"$sign_info"
 check "codesign --verify --deep --strict" "$APP" codesign --verify --deep --strict "$APP"
+
+entitlements=$(codesign -d --entitlements - --xml "$APP" 2>/dev/null || true)
+memory_limit=$(printf '%s' "$entitlements" | python3 -I -c '
+import plistlib, sys
+data = sys.stdin.buffer.read()
+print(plistlib.loads(data).get("com.apple.developer.kernel.increased-memory-limit") is True if data else False)
+' 2>/dev/null || echo False)
+check "increased memory limit entitlement" "$memory_limit" [ "$memory_limit" = True ]
 
 camera=$(plist NSCameraUsageDescription)
 if [ "$ALLOW_CAMERA" = 1 ]; then
