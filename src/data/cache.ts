@@ -103,18 +103,45 @@ const DB_VERSION = 1;
 const STORE_NAME = "cache";
 
 /**
+ * `transaction()` throws InvalidStateError only when the connection is closed
+ * or closing (or during an upgrade, which this store never transacts in).
+ */
+function isClosingConnectionError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { name?: unknown }).name === "InvalidStateError"
+  );
+}
+
+/**
  * IndexedDB-backed cache store
+ *
+ * The connection is opened once and reused, but the browser can close it
+ * underneath us: WebKit does after backgrounding or losing its IndexedDB
+ * process, and another tab's upgrade or delete asks us to via `versionchange`.
+ * A closed connection is forgotten so the next operation opens a fresh one;
+ * an operation that reaches it before the `close` event does is retried once
+ * on a fresh connection. Any other failure rejects as before.
  */
 export class IndexedDBCacheStore implements CacheStore, CacheStoreMaintenance {
   private dbPromise: Promise<IDBDatabase> | null = null;
 
   private getDB(): Promise<IDBDatabase> {
     if (!this.dbPromise) {
-      this.dbPromise = new Promise((resolve, reject) => {
+      const opening: Promise<IDBDatabase> = new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
 
         request.onerror = () => reject(request.error);
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+          const db = request.result;
+          db.onclose = () => this.forgetDB(opening);
+          db.onversionchange = () => {
+            db.close();
+            this.forgetDB(opening);
+          };
+          resolve(db);
+        };
 
         request.onupgradeneeded = (event) => {
           const db = (event.target as IDBOpenDBRequest).result;
@@ -123,44 +150,69 @@ export class IndexedDBCacheStore implements CacheStore, CacheStoreMaintenance {
           }
         };
       });
+      // A failed open is not cached: the next operation tries again.
+      opening.catch(() => this.forgetDB(opening));
+      this.dbPromise = opening;
     }
     return this.dbPromise;
   }
 
-  async get(key: string): Promise<ArrayBuffer | null> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readonly");
-      const store = tx.objectStore(STORE_NAME);
-      const request = store.get(key);
+  private forgetDB(connection: Promise<IDBDatabase>): void {
+    if (this.dbPromise === connection) this.dbPromise = null;
+  }
 
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result ?? null);
+  /**
+   * Run `operation` in a fresh transaction. It is called synchronously after
+   * the transaction is created, so its requests are placed while it is active.
+   */
+  private async withStore<T>(
+    mode: IDBTransactionMode,
+    operation: (store: IDBObjectStore) => Promise<T>,
+  ): Promise<T> {
+    const connection = this.getDB();
+    const db = await connection;
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(STORE_NAME, mode);
+    } catch (error) {
+      if (!isClosingConnectionError(error)) throw error;
+      this.forgetDB(connection);
+      tx = (await this.getDB()).transaction(STORE_NAME, mode);
+    }
+    return operation(tx.objectStore(STORE_NAME));
+  }
+
+  async get(key: string): Promise<ArrayBuffer | null> {
+    return this.withStore("readonly", (store) => {
+      return new Promise((resolve, reject) => {
+        const request = store.get(key);
+
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result ?? null);
+      });
     });
   }
 
   async set(key: string, data: ArrayBuffer): Promise<void> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      const store = tx.objectStore(STORE_NAME);
-      const request = store.put(data, key);
+    return this.withStore("readwrite", (store) => {
+      return new Promise((resolve, reject) => {
+        const request = store.put(data, key);
 
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve();
+      });
     });
   }
 
   async getJson<T>(key: string): Promise<T | null> {
     try {
-      const db = await this.getDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, "readonly");
-        const store = tx.objectStore(STORE_NAME);
-        const request = store.get(key);
+      return await this.withStore("readonly", (store) => {
+        return new Promise<T | null>((resolve, reject) => {
+          const request = store.get(key);
 
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => resolve(request.result ?? null);
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => resolve(request.result ?? null);
+        });
       });
     } catch {
       return null;
@@ -169,14 +221,13 @@ export class IndexedDBCacheStore implements CacheStore, CacheStoreMaintenance {
 
   async setJson<T>(key: string, data: T): Promise<void> {
     try {
-      const db = await this.getDB();
-      return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE_NAME, "readwrite");
-        const store = tx.objectStore(STORE_NAME);
-        const request = store.put(data, key);
+      await this.withStore("readwrite", (store) => {
+        return new Promise<void>((resolve, reject) => {
+          const request = store.put(data, key);
 
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => resolve();
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => resolve();
+        });
       });
     } catch {
       // Silently fail - cache is best-effort
@@ -184,26 +235,24 @@ export class IndexedDBCacheStore implements CacheStore, CacheStoreMaintenance {
   }
 
   async delete(key: string): Promise<void> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      const store = tx.objectStore(STORE_NAME);
-      const request = store.delete(key);
+    return this.withStore("readwrite", (store) => {
+      return new Promise((resolve, reject) => {
+        const request = store.delete(key);
 
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve();
+      });
     });
   }
 
   async clear(): Promise<void> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      const store = tx.objectStore(STORE_NAME);
-      const request = store.clear();
+    return this.withStore("readwrite", (store) => {
+      return new Promise((resolve, reject) => {
+        const request = store.clear();
 
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve();
+      });
     });
   }
 
@@ -214,30 +263,30 @@ export class IndexedDBCacheStore implements CacheStore, CacheStoreMaintenance {
   async deleteMatchingKeys(
     predicate: (key: string) => boolean,
   ): Promise<number> {
-    const db = await this.getDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      const store = tx.objectStore(STORE_NAME);
-      const request = store.openKeyCursor();
-      let deleted = 0;
+    return this.withStore("readwrite", (store) => {
+      return new Promise((resolve, reject) => {
+        const tx = store.transaction;
+        const request = store.openKeyCursor();
+        let deleted = 0;
 
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (!cursor) return;
-        const key = cursor.key;
-        if (typeof key === "string" && predicate(key)) {
-          store.delete(key);
-          deleted += 1;
-        }
-        cursor.continue();
-      };
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) return;
+          const key = cursor.key;
+          if (typeof key === "string" && predicate(key)) {
+            store.delete(key);
+            deleted += 1;
+          }
+          cursor.continue();
+        };
 
-      tx.onerror = () =>
-        reject(tx.error ?? new Error("Cache key sweep failed."));
-      tx.onabort = () =>
-        reject(tx.error ?? new Error("Cache key sweep aborted."));
-      tx.oncomplete = () => resolve(deleted);
+        tx.onerror = () =>
+          reject(tx.error ?? new Error("Cache key sweep failed."));
+        tx.onabort = () =>
+          reject(tx.error ?? new Error("Cache key sweep aborted."));
+        tx.oncomplete = () => resolve(deleted);
+      });
     });
   }
 }
