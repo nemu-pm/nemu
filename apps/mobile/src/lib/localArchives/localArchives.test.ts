@@ -117,21 +117,26 @@ describe("extractArchivePages", () => {
 });
 
 describe("BlockedSha256", () => {
-  test("is chunking independent and defined by the block construction", () => {
+  test("is chunking independent and defined by the block construction", async () => {
     const data = new Uint8Array(LOCAL_ARCHIVE_HASH_BLOCK_BYTES * 2 + 123).map((_, i) => i % 251);
     const a = new BlockedSha256();
-    a.update(data);
+    await a.update(data);
     const b = new BlockedSha256();
-    for (let i = 0; i < data.length; i += 777_777) b.update(data.subarray(i, i + 777_777));
-    expect(b.digestHex()).toBe(a.digestHex());
+    for (let i = 0; i < data.length; i += 777_777) await b.update(data.subarray(i, i + 777_777));
+    expect(await b.digestHex()).toBe(await a.digestHex());
     const blocks = [0, 1, 2].map((i) =>
       createHash("sha256").update(data.subarray(i * LOCAL_ARCHIVE_HASH_BLOCK_BYTES, (i + 1) * LOCAL_ARCHIVE_HASH_BLOCK_BYTES)).digest(),
     );
-    expect(a.digestHex()).toBe(createHash("sha256").update(Buffer.concat(blocks)).digest("hex"));
+    expect(await a.digestHex()).toBe(createHash("sha256").update(Buffer.concat(blocks)).digest("hex"));
     const other = new BlockedSha256();
-    other.update(data.subarray(1));
-    expect(other.digestHex()).not.toBe(a.digestHex());
-    expect(volumeIdForContentHash(a.digestHex())).toMatch(/^v-[0-9a-f]{32}$/);
+    await other.update(data.subarray(1));
+    expect(await other.digestHex()).not.toBe(await a.digestHex());
+    expect(volumeIdForContentHash(await a.digestHex())).toMatch(/^v-[0-9a-f]{32}$/);
+  });
+
+  test("an empty file hashes one empty block", async () => {
+    const empty = createHash("sha256").update(Buffer.alloc(0)).digest();
+    expect(await new BlockedSha256().digestHex()).toBe(createHash("sha256").update(empty).digest("hex"));
   });
 });
 
