@@ -35,10 +35,17 @@ index c8d6724a13b6ecf2cd7ada3bf226021345aa78f1..d13e37eddb2061c76cba1c2c960fd0ce
  
  val createPrefabHeadersDir by
 diff --git a/common/JSCRuntime.cpp b/common/JSCRuntime.cpp
-index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362c8dee7e0 100644
+index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..c2a966dac50d75641085c7be4ecd35e58853a9f6 100644
 --- a/common/JSCRuntime.cpp
 +++ b/common/JSCRuntime.cpp
-@@ -14,6 +14,7 @@
+@@ -8,12 +8,14 @@
+ #include "JSCRuntime.h"
+ 
+ #include <JavaScriptCore/JavaScript.h>
++#include <jsi/instrumentation.h>
+ #include <jsi/jsilib.h>
+ #include <array>
+ #include <atomic>
  #include <condition_variable>
  #include <cstdlib>
  #include <deque>
@@ -46,7 +53,89 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  #include <mutex>
  #include <sstream>
  #include <thread>
-@@ -83,45 +84,55 @@ class JSCRuntime : public jsi::Runtime {
+@@ -32,6 +34,72 @@ struct Lock {
+   void unlock(const jsc::JSCRuntime&) const {}
+ };
+ 
++// React Native asks the VM to collect on a critical memory warning (iOS:
++// RCTInstance on UIApplicationDidReceiveMemoryWarningNotification; Android:
++// onTrimMemory) through Instrumentation::collectGarbage. jsi's default
++// instrumentation ignores the call, so JSC never heard of the warning.
++// JSGarbageCollect hands JSC the hint (it schedules a full collection); every
++// other call keeps jsi's default answer.
++class JSCInstrumentation final : public jsi::Instrumentation {
++ public:
++  JSCInstrumentation(JSGlobalContextRef ctx, jsi::Instrumentation& fallback)
++      : ctx_(ctx), fallback_(fallback) {}
++
++  std::string getRecordedGCStats() override {
++    return fallback_.getRecordedGCStats();
++  }
++  std::unordered_map<std::string, int64_t> getHeapInfo(
++      bool includeExpensive) override {
++    return fallback_.getHeapInfo(includeExpensive);
++  }
++  void collectGarbage(std::string) override {
++    JSGarbageCollect(ctx_);
++  }
++  void startTrackingHeapObjectStackTraces(
++      std::function<void(
++          uint64_t,
++          std::chrono::microseconds,
++          std::vector<HeapStatsUpdate>)> fragmentCallback) override {
++    fallback_.startTrackingHeapObjectStackTraces(std::move(fragmentCallback));
++  }
++  void stopTrackingHeapObjectStackTraces() override {
++    fallback_.stopTrackingHeapObjectStackTraces();
++  }
++  void startHeapSampling(size_t samplingInterval) override {
++    fallback_.startHeapSampling(samplingInterval);
++  }
++  void stopHeapSampling(std::ostream& os) override {
++    fallback_.stopHeapSampling(os);
++  }
++  void createSnapshotToFile(
++      const std::string& path,
++      const HeapSnapshotOptions& options) override {
++    fallback_.createSnapshotToFile(path, options);
++  }
++  void createSnapshotToStream(
++      std::ostream& os,
++      const HeapSnapshotOptions& options) override {
++    fallback_.createSnapshotToStream(os, options);
++  }
++  std::string flushAndDisableBridgeTrafficTrace() override {
++    return fallback_.flushAndDisableBridgeTrafficTrace();
++  }
++  void writeBasicBlockProfileTraceToFile(
++      const std::string& fileName) const override {
++    fallback_.writeBasicBlockProfileTraceToFile(fileName);
++  }
++  void dumpOpcodeStats(std::ostream& os) const override {
++    fallback_.dumpOpcodeStats(os);
++  }
++  void dumpProfilerSymbolsToFile(const std::string& fileName) const override {
++    fallback_.dumpProfilerSymbolsToFile(fileName);
++  }
++
++ private:
++  JSGlobalContextRef ctx_;
++  jsi::Instrumentation& fallback_;
++};
++
+ class JSCRuntime : public jsi::Runtime {
+  public:
+   // Creates new context in new context group
+@@ -67,6 +135,8 @@ class JSCRuntime : public jsi::Runtime {
+ 
+   bool isInspectable() override;
+ 
++  jsi::Instrumentation& instrumentation() override;
++
+   void setDescription(const std::string& desc);
+ 
+   // Please don't use the following two functions, only exposed for
+@@ -83,45 +153,55 @@ class JSCRuntime : public jsi::Runtime {
  
   protected:
    friend class detail::ArgsConverter;
@@ -123,7 +212,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
     protected:
      friend class JSCRuntime;
    };
-@@ -129,22 +140,14 @@ class JSCRuntime : public jsi::Runtime {
+@@ -129,22 +209,14 @@ class JSCRuntime : public jsi::Runtime {
    class JSCObjectValue final : public PointerValue {
      JSCObjectValue(
          JSGlobalContextRef ctx,
@@ -149,7 +238,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
     protected:
      friend class JSCRuntime;
    };
-@@ -270,15 +273,10 @@ class JSCRuntime : public jsi::Runtime {
+@@ -270,15 +342,11 @@ class JSCRuntime : public jsi::Runtime {
    void checkException(JSValueRef res, JSValueRef exc, const char* msg);
  
    JSGlobalContextRef ctx_;
@@ -163,10 +252,11 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
 -  mutable std::atomic<intptr_t> symbolCounter_;
 -  mutable std::atomic<intptr_t> stringCounter_;
 -#endif
++  std::unique_ptr<JSCInstrumentation> instrumentation_;
  };
  
  #ifndef __has_builtin
-@@ -352,6 +350,11 @@ JSStringRef getFunctionString() {
+@@ -352,6 +420,11 @@ JSStringRef getFunctionString() {
    static JSStringRef func = JSStringCreateWithUTF8CString("Function");
    return func;
  }
@@ -178,7 +268,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  } // namespace
  
  // std::string utility
-@@ -381,13 +384,7 @@ JSCRuntime::JSCRuntime(const facebook::jsc::RuntimeConfig& rc)
+@@ -381,13 +454,7 @@ JSCRuntime::JSCRuntime(const facebook::jsc::RuntimeConfig& rc)
  
  JSCRuntime::JSCRuntime(JSGlobalContextRef ctx)
      : ctx_(JSGlobalContextRetain(ctx)),
@@ -193,7 +283,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  #ifndef NDEBUG
  #ifdef _JSC_HAS_INSPECTABLE
    if (__builtin_available(macOS 13.3, iOS 16.4, tvOS 16.4, *)) {
-@@ -408,16 +405,10 @@ JSCRuntime::~JSCRuntime() {
+@@ -408,16 +475,10 @@ JSCRuntime::~JSCRuntime() {
    // JSValueUnprotect() can no longer be called.  We use an
    // atomic<bool> to avoid unsafe unprotects happening after shutdown
    // has started.
@@ -211,8 +301,18 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  }
  
  std::shared_ptr<const jsi::PreparedJavaScript> JSCRuntime::prepareJavaScript(
-@@ -495,59 +486,47 @@ bool JSCRuntime::isInspectable() {
+@@ -493,61 +554,57 @@ bool JSCRuntime::isInspectable() {
+   return false;
+ }
  
++jsi::Instrumentation& JSCRuntime::instrumentation() {
++  if (!instrumentation_) {
++    instrumentation_ = std::make_unique<JSCInstrumentation>(
++        ctx_, jsi::Runtime::instrumentation());
++  }
++  return *instrumentation_;
++}
++
  JSCRuntime::JSCSymbolValue::JSCSymbolValue(
      JSGlobalContextRef ctx,
 -    const std::atomic<bool>& ctxInvalid,
@@ -285,7 +385,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  #endif
    JSStringRelease(str_);
    // Angery reaccs only
-@@ -556,30 +535,20 @@ void JSCRuntime::JSCStringValue::invalidate() noexcept {
+@@ -556,30 +613,20 @@ void JSCRuntime::JSCStringValue::invalidate() noexcept {
  
  JSCRuntime::JSCObjectValue::JSCObjectValue(
      JSGlobalContextRef ctx,
@@ -322,7 +422,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  #endif
    // When shutting down the VM, if there is a HostObject which
    // contains or otherwise owns a jsi::Object, then the final GC will
-@@ -603,7 +572,7 @@ void JSCRuntime::JSCObjectValue::invalidate() noexcept {
+@@ -603,7 +650,7 @@ void JSCRuntime::JSCObjectValue::invalidate() noexcept {
    // JSValueUnprotect, in order to conform to the documented API, but
    // use the "unsafe" synchronous version on iOS 11 and earlier.
  
@@ -331,7 +431,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
      JSValueUnprotect(ctx_, obj_);
    }
    delete this;
-@@ -1131,7 +1100,29 @@ jsi::Array JSCRuntime::createArray(size_t length) {
+@@ -1131,7 +1178,29 @@ jsi::Array JSCRuntime::createArray(size_t length) {
  
  jsi::ArrayBuffer JSCRuntime::createArrayBuffer(
      std::shared_ptr<jsi::MutableBuffer> buffer) {
@@ -362,7 +462,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  }
  
  size_t JSCRuntime::size(const jsi::Array& arr) {
-@@ -1291,6 +1282,36 @@ jsi::Function JSCRuntime::createFunctionFromHostFunction(
+@@ -1291,6 +1360,36 @@ jsi::Function JSCRuntime::createFunctionFromHostFunction(
        return res;
      }
  
@@ -399,7 +499,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
      static void finalize(JSObjectRef object) {
        HostFunctionMetadata* metadata =
            static_cast<HostFunctionMetadata*>(JSObjectGetPrivate(object));
-@@ -1320,6 +1341,7 @@ jsi::Function JSCRuntime::createFunctionFromHostFunction(
+@@ -1320,6 +1419,7 @@ jsi::Function JSCRuntime::createFunctionFromHostFunction(
      functionClass.initialize = HostFunctionMetadata::initialize;
      functionClass.finalize = HostFunctionMetadata::finalize;
      functionClass.callAsFunction = HostFunctionMetadata::call;
@@ -407,7 +507,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  
      hostFunctionClass = JSClassCreate(&functionClass);
    });
-@@ -1437,11 +1459,7 @@ void JSCRuntime::setExternalMemoryPressure(const jsi::Object&, size_t) {}
+@@ -1437,11 +1537,7 @@ void JSCRuntime::setExternalMemoryPressure(const jsi::Object&, size_t) {}
  
  jsi::Runtime::PointerValue* JSCRuntime::makeSymbolValue(
      JSValueRef symbolRef) const {
@@ -420,7 +520,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  }
  
  namespace {
-@@ -1456,11 +1474,7 @@ jsi::Runtime::PointerValue* JSCRuntime::makeStringValue(
+@@ -1456,11 +1552,7 @@ jsi::Runtime::PointerValue* JSCRuntime::makeStringValue(
    if (!stringRef) {
      stringRef = getEmptyString();
    }
@@ -433,7 +533,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  }
  
  jsi::Symbol JSCRuntime::createSymbol(JSValueRef sym) const {
-@@ -1480,11 +1494,7 @@ jsi::Runtime::PointerValue* JSCRuntime::makeObjectValue(
+@@ -1480,11 +1572,7 @@ jsi::Runtime::PointerValue* JSCRuntime::makeObjectValue(
    if (!objectRef) {
      objectRef = JSObjectMake(ctx_, nullptr, nullptr);
    }
