@@ -61,6 +61,8 @@ export { ConcentricView } from "./src/ConcentricView";
 
 export { analyzePageFile, pageAnalysisAvailable, type NativePageAnalysis } from "./src/PageAnalysis";
 
+export { readNativeMemoryStatus, type NativeMemoryStatus } from "./src/MemoryStatus";
+
 export {
   NativePageCurlView,
   NativePageSlideView,

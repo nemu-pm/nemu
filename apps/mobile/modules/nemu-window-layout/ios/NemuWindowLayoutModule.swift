@@ -132,6 +132,8 @@ public final class NemuWindowLayoutModule: Module {
       return NemuOrientationGate.foldable
     }
     Constant("deviceModelIdentifier") { NemuDeviceInfo.modelIdentifier }
+    // Memory headroom (`NemuDeviceInfo.memoryStatus`), for crash-report context.
+    Function("memoryStatus") { NemuDeviceInfo.memoryStatus() }
     // Resolves once no view controller transition is running in the app's
     // windows (see `NemuTransitionSettle`): orientation changes wait for it.
     AsyncFunction("afterTransitions") { (promise: Promise) in

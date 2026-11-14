@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import UIKit
+import os
 
 /// What the system says about the device itself, read synchronously: no hinge
 /// report, no timeout.
@@ -72,6 +73,28 @@ enum NemuDeviceInfo {
       shortSide = max(shortSide, min(native.width, native.height) / scale)
     }
     return shortSide >= foldableMinimumShortSide
+  }
+
+  /// The app's memory headroom, in bytes: `available` is
+  /// `os_proc_available_memory()` (what the app may still allocate before
+  /// its limit; 0 when not an app or already over it), `footprint` the
+  /// task's `phys_footprint` (what the limit is measured against, as in
+  /// Xcode's memory gauge). Their sum is the app's current limit, which shows
+  /// whether the increased memory limit applies. Cheap enough to read every
+  /// few seconds; advisory, never cached.
+  static func memoryStatus() -> [String: Double] {
+    var status: [String: Double] = ["available": Double(os_proc_available_memory())]
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let result = withUnsafeMutablePointer(to: &info) { pointer in
+      pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+        task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+      }
+    }
+    if result == KERN_SUCCESS {
+      status["footprint"] = Double(info.phys_footprint)
+    }
+    return status
   }
 
   /// `screenIsFoldable` for every screen the app's scenes are on: true if any
