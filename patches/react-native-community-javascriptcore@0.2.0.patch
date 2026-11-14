@@ -446,3 +446,28 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..5754ffbe0a5590c1d8d438abadf9e362
  }
  
  jsi::Object JSCRuntime::createObject(JSObjectRef obj) const {
+diff --git a/ios/RCTJscInstance.mm b/ios/RCTJscInstance.mm
+index 3cc4f01db71e98bee3d72f6e6981533e55f9ec77..a708ed34e9e0e616c51c6e08668303ca292b930c 100644
+--- a/ios/RCTJscInstance.mm
++++ b/ios/RCTJscInstance.mm
+@@ -27,7 +27,19 @@
+     .enableDebugger = enableDebugger_,
+     .debuggerName = debuggerName_,
+   };
+-  return std::make_unique<JSIRuntimeHolder>(jsc::makeJSCRuntime(std::move(rc)));
++  // A JSC VM schedules its run-loop timers (GC activity, incremental sweeper,
++  // deferred work) on the run loop that is current when the VM is created, and
++  // each timer takes the JSLock when it fires. RCTInstance calls this on the
++  // main thread, so every timer that fired while JS was busy parked the main
++  // thread until the JS task finished. Create the VM on the JS thread instead.
++  std::unique_ptr<jsi::Runtime> runtime;
++  if (msgQueueThread) {
++    msgQueueThread->runOnQueueSync([&] { runtime = jsc::makeJSCRuntime(rc); });
++  }
++  if (!runtime) {
++    runtime = jsc::makeJSCRuntime(rc);
++  }
++  return std::make_unique<JSIRuntimeHolder>(std::move(runtime));
+ }
+ 
+ } // namespace react
