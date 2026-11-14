@@ -306,3 +306,74 @@ describe("clearAccountData", () => {
     expect(await clearedCache.get(key)).toBeNull();
   });
 });
+
+describe("IndexedDBCacheStore connection lifetime", () => {
+  const bytes = (value: number) => new Uint8Array([value]).buffer;
+
+  /** Record every connection the store opens. */
+  function recordOpenedConnections(): {
+    opened: IDBDatabase[];
+    restore: () => void;
+  } {
+    const opened: IDBDatabase[] = [];
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = ((name: string, version?: number) => {
+      const request = open(name, version);
+      request.addEventListener("success", () => opened.push(request.result));
+      return request;
+    }) as typeof indexedDB.open;
+    return { opened, restore: () => (indexedDB.open = open) };
+  }
+
+  test("writes queued behind a connection the browser closed land on a fresh one", async () => {
+    const { opened, restore } = recordOpenedConnections();
+    try {
+      const store = new ProfileScopedCacheStore(
+        new IndexedDBCacheStore(),
+        `user:closing-${Date.now()}-${Math.random()}`,
+      );
+      await store.set("first", bytes(1));
+      expect(opened).toHaveLength(1);
+
+      // What WebKit does on its own: the connection starts closing and the
+      // cached handle's next transaction() throws "The database connection is
+      // closing" (NEMU-WEB-1), with no close event delivered first.
+      opened[0]!.close();
+      await Promise.all([
+        store.set("second", bytes(2)),
+        store.set("third", bytes(3)),
+      ]);
+
+      expect(opened).toHaveLength(2);
+      expect(await store.get("first")).toEqual(bytes(1));
+      expect(await store.get("second")).toEqual(bytes(2));
+      expect(await store.get("third")).toEqual(bytes(3));
+    } finally {
+      restore();
+    }
+  });
+
+  test("steps aside for another tab's delete and reopens afterwards", async () => {
+    const store = new IndexedDBCacheStore();
+    await store.set("before", bytes(1));
+
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase("nemu-cache");
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error("delete blocked"));
+    });
+
+    await store.set("after", bytes(2));
+    expect(await store.get("before")).toBeNull();
+    expect(await store.get("after")).toEqual(bytes(2));
+  });
+
+  test("other write failures still reject", async () => {
+    const store = new IndexedDBCacheStore();
+    const notCloneable = (() => {}) as unknown as ArrayBuffer;
+    await expect(store.set("bad", notCloneable)).rejects.toMatchObject({
+      name: "DataCloneError",
+    });
+  });
+});
