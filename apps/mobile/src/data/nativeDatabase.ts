@@ -21,6 +21,28 @@ const DATABASE_VERSION = 6;
  */
 const PENDING_PLAINTEXT_VACUUM_APPLICATION_ID = 1;
 
+/**
+ * How long a statement waits for another connection's lock before SQLite
+ * reports "database is locked" (its default is not to wait at all). The
+ * foreground handle, the background sync task and every exclusive transaction
+ * (expo-sqlite opens a new connection for each) are separate connections.
+ */
+const BUSY_TIMEOUT_PRAGMA = "PRAGMA busy_timeout = 5000;";
+
+/**
+ * `withExclusiveTransactionAsync` on a connection that waits for locks like
+ * the one it was opened from.
+ */
+export async function withNativeWriteTransaction(
+  db: SQLiteDatabase,
+  task: (txn: SQLiteDatabase) => Promise<void>,
+): Promise<void> {
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.execAsync(BUSY_TIMEOUT_PRAGMA);
+    await task(txn);
+  });
+}
+
 let deferredVacuumPending = false;
 
 export function isDeferredNativeDatabaseVacuumPending(): boolean {
@@ -79,7 +101,7 @@ async function migrateSourceSettingsToSecureVault(
   }
 
   if (replacements.length === 0) return;
-  await db.withExclusiveTransactionAsync(async (txn) => {
+  await withNativeWriteTransaction(db, async (txn) => {
     for (const replacement of replacements) {
       await txn.runAsync(
         "UPDATE source_settings SET json = ? WHERE sourceKey = ?",
@@ -95,6 +117,7 @@ export async function migrateNativeDatabase(db: SQLiteDatabase) {
   // The v6 migration also checkpoints historical plaintext below; its VACUUM
   // is owed to `runDeferredNativeDatabaseVacuum` once the UI is up.
   await db.execAsync("PRAGMA secure_delete = ON;");
+  await db.execAsync(BUSY_TIMEOUT_PRAGMA);
   const current = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version");
   const currentVersion = current?.user_version ?? 0;
   if (currentVersion >= DATABASE_VERSION) {
