@@ -108,6 +108,9 @@ function start(): void {
 export function initCrashReporting(appRouter: unknown): void {
   router = appRouter
   if (!crashReportingAvailable || !readCrashReportsEnabled()) return
+  // Every store lives in IndexedDB; a browser without it (crawlers, headless
+  // renderers) can only report that it is missing, from each store at once.
+  if (typeof indexedDB === "undefined") return
   sending = true
   start()
 }
