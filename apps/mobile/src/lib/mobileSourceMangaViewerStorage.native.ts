@@ -22,7 +22,7 @@ export async function readMobileSourceMangaViewerText(): Promise<string | null> 
 
 export async function writeMobileSourceMangaViewerText(text: string): Promise<void> {
   try {
-    viewerFile().write(text);
+    await viewerFile().write(text);
   } catch {
     // Losing it only means the page sizes decide the scroll spacing again.
   }

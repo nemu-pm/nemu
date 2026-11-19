@@ -19,7 +19,7 @@ import {
 import { migrateMobileDatabaseOnInit } from "./mobileDataBoot";
 import { createMobileDatabaseLifetime } from "./mobileDatabaseLifetime";
 import { flushNativeBinaryCacheAccessIndexes } from "./nativeCache";
-import { NativeUserDataStore } from "./nativeStore";
+import { NativeUserDataStore, runNativeStoreWrite } from "./nativeStore";
 import { createMobileSyncDataStore, pushLocalArchiveVolume } from "@/sync/mobileSyncDataStore";
 import { deviceArchiveFs } from "@/lib/localArchives/fileSystem";
 import { createLocalArchiveProvider } from "@/lib/localArchives/provider";
@@ -315,7 +315,8 @@ function MobileDataStoreProvider({
   useEffect(() => {
     if (!isDeferredNativeDatabaseVacuumPending()) return;
     const task = scheduleMobileIdleTask(() => {
-      void runDeferredNativeDatabaseVacuum(db);
+      // Queued behind the store's writes so it never takes the lock from one.
+      void runNativeStoreWrite(() => runDeferredNativeDatabaseVacuum(db));
     });
     return () => task.cancel();
   }, [db]);

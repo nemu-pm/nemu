@@ -20,7 +20,7 @@ export async function readMobileReaderResumeText(): Promise<string | null> {
 
 export async function writeMobileReaderResumeText(text: string): Promise<void> {
   try {
-    resumeFile().write(text);
+    await resumeFile().write(text);
   } catch {
     // Losing a resume spot only means reopening at the synced page.
   }

@@ -22,7 +22,7 @@ export async function writeMobileReaderPageAnalysisText(name: string, text: stri
   try {
     const folder = directory();
     if (!folder.exists) folder.create({ intermediates: true, idempotent: true });
-    new File(folder, `${name}.json`).write(text);
+    await new File(folder, `${name}.json`).write(text);
   } catch {
     // A cache write that fails only means measuring again next time.
   }

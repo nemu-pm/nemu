@@ -55,6 +55,7 @@ import {
   isMobileSourceSettingsVaultEntryMissingError,
   type MobileSourceSettingsVault,
 } from "./mobileSourceSettingsVault";
+import { withNativeWriteTransaction } from "./nativeDatabase";
 
 type JsonRow = {
   json: string;
@@ -92,6 +93,13 @@ function scalarSettings(settings: UserSettings): UserSettings {
 }
 
 let nativeStoreWriteQueue: Promise<unknown> = Promise.resolve();
+
+/** Runs after every write already queued by any native store in this process. */
+export function runNativeStoreWrite<T>(operation: () => Promise<T>): Promise<T> {
+  const task = nativeStoreWriteQueue.then(operation);
+  nativeStoreWriteQueue = task.catch(() => undefined);
+  return task;
+}
 
 function encodeJson(value: unknown): string {
   return JSON.stringify(value);
@@ -144,16 +152,14 @@ export class NativeUserDataStore {
   }
 
   private async runWrite<T>(operation: () => Promise<T>): Promise<T> {
-    const task = nativeStoreWriteQueue.then(operation);
-    nativeStoreWriteQueue = task.catch(() => undefined);
-    return task;
+    return runNativeStoreWrite(operation);
   }
 
   private async runTransaction(
     operation: (txn: SQLiteExecutor) => Promise<void>,
   ): Promise<void> {
     await this.runWrite(() =>
-      this.db.withExclusiveTransactionAsync((txn) => operation(txn)),
+      withNativeWriteTransaction(this.db, (txn) => operation(txn)),
     );
   }
 
@@ -535,7 +541,7 @@ DELETE FROM sync_health;
       // database deletion then fails, the remaining markers fail closed.
       await this.sourceSettingsVault.clearAll();
       recordMangaProgressBulkChange();
-      await this.db.withExclusiveTransactionAsync(async (txn) => {
+      await withNativeWriteTransaction(this.db, async (txn) => {
         await txn.execAsync(`
 DELETE FROM settings;
 DELETE FROM installed_sources;
@@ -559,7 +565,7 @@ DELETE FROM sync_health;
     await this.runWrite(async () => {
       await this.sourceSettingsVault.clearAll();
       recordMangaProgressBulkChange();
-      await this.db.withExclusiveTransactionAsync(async (txn) => {
+      await withNativeWriteTransaction(this.db, async (txn) => {
         await txn.execAsync(`
 DELETE FROM settings;
 DELETE FROM installed_sources;

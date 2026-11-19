@@ -4,6 +4,7 @@ import {
   isDeferredNativeDatabaseVacuumPending,
   migrateNativeDatabase,
   runDeferredNativeDatabaseVacuum,
+  withNativeWriteTransaction,
 } from "./nativeDatabase";
 import {
   createMobileSourceSettingsVault,
@@ -40,7 +41,7 @@ describe("native database migrations", () => {
 
     await migrateNativeDatabase(db);
 
-    expect(execs).toBe(1);
+    expect(execs).toBe(2);
   });
 
   test("moves legacy source credentials to SecureStore before scrubbing SQLite", async () => {
@@ -65,10 +66,13 @@ describe("native database migrations", () => {
         statements.push(sql);
       },
       withExclusiveTransactionAsync: async (
-        operation: (txn: { runAsync: (...args: unknown[]) => Promise<unknown> }) =>
-          Promise<void>,
+        operation: (txn: {
+          execAsync: (sql: string) => Promise<void>;
+          runAsync: (...args: unknown[]) => Promise<unknown>;
+        }) => Promise<void>,
       ) => {
         await operation({
+          execAsync: async () => undefined,
           runAsync: async (_sql: unknown, json: unknown) => {
             replacementJson = String(json);
             return {};
@@ -121,9 +125,12 @@ describe("native database migrations", () => {
 
     await migrateNativeDatabase(db);
 
-    // Already at the current schema version: nothing but the pragma runs, yet
-    // the owed cleanup is still picked up.
-    expect(statements).toEqual(["PRAGMA secure_delete = ON;"]);
+    // Already at the current schema version: nothing but the connection
+    // pragmas run, yet the owed cleanup is still picked up.
+    expect(statements).toEqual([
+      "PRAGMA secure_delete = ON;",
+      "PRAGMA busy_timeout = 5000;",
+    ]);
     expect(isDeferredNativeDatabaseVacuumPending()).toBe(true);
 
     await runDeferredNativeDatabaseVacuum(db);
@@ -146,5 +153,27 @@ describe("native database migrations", () => {
     await runDeferredNativeDatabaseVacuum(db);
 
     expect(isDeferredNativeDatabaseVacuumPending()).toBe(true);
+  });
+});
+
+describe("native write transactions", () => {
+  test("give the transaction connection a busy timeout before its writes", async () => {
+    const statements: string[] = [];
+    const txn = {
+      execAsync: async (sql: string) => {
+        statements.push(sql);
+      },
+    };
+    const db = {
+      withExclusiveTransactionAsync: async (task: (executor: typeof txn) => Promise<void>) => {
+        await task(txn);
+      },
+    } as unknown as SQLiteDatabase;
+
+    await withNativeWriteTransaction(db, async (executor) => {
+      await executor.execAsync("DELETE FROM settings;");
+    });
+
+    expect(statements).toEqual(["PRAGMA busy_timeout = 5000;", "DELETE FROM settings;"]);
   });
 });
