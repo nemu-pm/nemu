@@ -559,9 +559,9 @@ import {
 } from "@/lib/mobileReaderPagePrefetch";
 import { createMobileReaderLivePageStore, mobileReaderLivePageIndex } from "@/lib/mobileReaderLivePage";
 import {
-  MOBILE_READER_SCROLL_PAGE_SPACING,
   MOBILE_READER_SCROLL_SIDE_MARGIN,
   mobileReaderScrollPageGaps,
+  mobileReaderScrollPageSpacing,
   mobileReaderScrollSideMargin,
 } from "@/lib/mobileReaderScrollPresentation";
 import {
@@ -3960,8 +3960,10 @@ export function ReaderScreen() {
         : [],
     [currentSegmentedImage, pageCount, readerImageWidth],
   );
-  // Vertical list spacing: webtoon strips meet edge to edge, ordinary pages
-  // keep 8pt; a 100% page width has no side margin. Paged mode ignores both.
+  // Vertical list spacing: webtoon strips meet edge to edge; ordinary pages
+  // keep 8pt and a side margin below a 100% page width, neither at 100%.
+  // Paged mode ignores both.
+  const readerScrollPageSpacing = mobileReaderScrollPageSpacing(activeScrollWidthPct);
   const readerScrollPageGaps = useMemo(
     () =>
       galleryPagedMode
@@ -3972,11 +3974,13 @@ export function ReaderScreen() {
             readerSourceViewer?.key === readerSourceViewerKey
               ? readerSourceViewer.viewer
               : null,
+            readerScrollPageSpacing,
           ),
     [
       displayedPages.length,
       galleryPagedMode,
       readerPageSizeAt,
+      readerScrollPageSpacing,
       readerSourceViewer,
       readerSourceViewerKey,
     ],
@@ -4021,7 +4025,7 @@ export function ReaderScreen() {
     const layout = buildMobileReaderScrollLayout(
       ratios.map((ratio) => readerImageWidth * ratio),
       readerScrollPageGaps,
-      MOBILE_READER_SCROLL_PAGE_SPACING,
+      readerScrollPageSpacing,
       // Real heights: decoded now or earlier this session. A size the source
       // reported may still differ from the decoded picture.
       displayedPages.map(
@@ -4044,6 +4048,7 @@ export function ReaderScreen() {
     readerPageSizeAt,
     readerScrollLayoutEnabled,
     readerScrollPageGaps,
+    readerScrollPageSpacing,
   ]);
   const scrollingPageEstimatedHeight = readerImageWidth * 1.45;
   const scrollingPageOffsetForIndex = useCallback(
@@ -4062,11 +4067,11 @@ export function ReaderScreen() {
       }
       // Each page's gap sits above it, the target page's own gap included.
       for (let index = 1; index <= targetIndex; index += 1) {
-        offset += readerScrollPageGaps?.[index] ?? MOBILE_READER_SCROLL_PAGE_SPACING;
+        offset += readerScrollPageGaps?.[index] ?? readerScrollPageSpacing;
       }
       return offset;
     },
-    [pageCount, readerScrollLayout, readerScrollPageGaps, scrollingPageEstimatedHeight],
+    [pageCount, readerScrollLayout, readerScrollPageGaps, readerScrollPageSpacing, scrollingPageEstimatedHeight],
   );
   const readyFetchedAt =
     pagesState.status === "ready" ? pagesState.fetchedAt : 0;
@@ -4242,8 +4247,8 @@ export function ReaderScreen() {
       );
       return buildMobileReaderScrollLayout(
         ratios.map((ratio) => readerImageWidth * ratio),
-        mobileReaderScrollPageGaps(count, sizeAt, readerStripViewer),
-        MOBILE_READER_SCROLL_PAGE_SPACING,
+        mobileReaderScrollPageGaps(count, sizeAt, readerStripViewer, readerScrollPageSpacing),
+        readerScrollPageSpacing,
         segment.pages.map((page) => {
           const identity = readerPageIdentityForChapter(segment.chapter.id, page);
           return readerImageSizes.has(identity) || recallMobileReaderPageNaturalSize(identity) != null;
@@ -4256,6 +4261,7 @@ export function ReaderScreen() {
     readerImageWidth,
     readerPageIdentityForChapter,
     readerScrollLayout,
+    readerScrollPageSpacing,
     readerStrip,
     readerStripPageSize,
     readerStripRows,

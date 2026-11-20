@@ -3,6 +3,7 @@ import {
   isMobileReaderScrollStripChapter,
   MOBILE_READER_SCROLL_PAGE_SPACING,
   mobileReaderScrollPageGaps,
+  mobileReaderScrollPageSpacing,
   mobileReaderScrollSideMargin,
 } from "./mobileReaderScrollPresentation";
 
@@ -32,6 +33,16 @@ describe("scroll reader page gaps", () => {
     const sizes = [manga, manga, strip, manga, manga];
     expect(mobileReaderScrollPageGaps(5, (index) => sizes[index])).toEqual([
       0, 8, 0, 0, 8,
+    ]);
+  });
+
+  test("full-width pages meet edge to edge, as they meet the sides", () => {
+    const sizes = [manga, manga, strip, manga];
+    expect(mobileReaderScrollPageGaps(4, (index) => sizes[index], null, mobileReaderScrollPageSpacing(100))).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(mobileReaderScrollPageGaps(4, (index) => sizes[index], null, mobileReaderScrollPageSpacing(90))).toEqual([
+      0, 8, 0, 0,
     ]);
   });
 
@@ -146,5 +157,10 @@ describe("scroll reader page gaps", () => {
   test("side margins vanish at 100% page width", () => {
     expect(mobileReaderScrollSideMargin(100)).toBe(0);
     expect(mobileReaderScrollSideMargin(90)).toBe(10);
+  });
+
+  test("the space between pages vanishes at 100% page width", () => {
+    expect(mobileReaderScrollPageSpacing(100)).toBe(0);
+    expect(mobileReaderScrollPageSpacing(90)).toBe(MOBILE_READER_SCROLL_PAGE_SPACING);
   });
 });
