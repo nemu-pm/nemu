@@ -1,4 +1,4 @@
-import { inferChapterListOrder } from "@nemu/core/library";
+import { inferChapterListOrder, orderChaptersByNumber } from "@nemu/core/library";
 import type { ChapterSummary } from "@/data/schema";
 
 type OrderableChapter = Pick<
@@ -7,23 +7,23 @@ type OrderableChapter = Pick<
 >;
 
 /**
- * A source's chapter list, newest first, in the source's own order.
+ * A source's chapter list, newest first.
  *
- * The list is what the source (and the web detail page, and Aidoku's default
- * "source order") presents: numbers are optional and unreliable — 漫画人
- * returns none, 拷贝漫画 numbers only volumes and interleaves unnumbered
- * extras, MangaDex groups by volume with the volume-less latest chapters
- * trailing — so they never reorder the list. They only tell an oldest-first
- * source apart from the Aidoku newest-first convention, which is reversed so
- * the first element is always the latest chapter (library updates, reader
- * navigation and the "Descending" list all rely on that).
+ * Sources list chapters in upload order, so a late upload (Ch. 1148 after
+ * Ch. 1198) sat among the newest. Numbered chapters are put in number order
+ * among the places numbered chapters hold (`orderChaptersByNumber`); the
+ * numbers are optional and unreliable — 漫画人 returns none, 拷贝漫画 numbers
+ * only volumes and interleaves unnumbered extras — so unnumbered chapters keep
+ * their places, copies of one number keep the source's order, and a list whose
+ * numbers start over each volume stays as sent. An oldest-first source is
+ * reversed so the first element is always the latest chapter (library
+ * updates, reader navigation and the "Descending" list all rely on that).
  */
 export function orderMobileChaptersNewestFirst<T extends OrderableChapter>(
   chapters: readonly T[],
 ): T[] {
-  return inferChapterListOrder(chapters) === "ascending"
-    ? [...chapters].reverse()
-    : [...chapters];
+  const ordered = orderChaptersByNumber(chapters);
+  return inferChapterListOrder(chapters) === "ascending" ? ordered.reverse() : ordered;
 }
 
 /** Sources use -1 (or omit the field) for "no number". */
