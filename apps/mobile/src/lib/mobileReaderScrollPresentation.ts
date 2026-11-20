@@ -17,7 +17,7 @@ export const MOBILE_READER_SCROLL_PLACEHOLDER_COLOR = "#1C1C1E";
 /** The first display of a page that waited on the network fades this long. */
 export const MOBILE_READER_SCROLL_IMAGE_FADE_MS = 150;
 
-/** Space between two ordinary manga pages in the vertical list. */
+/** Space between two ordinary manga pages in the vertical list below a 100% page width. */
 export const MOBILE_READER_SCROLL_PAGE_SPACING = 8;
 /** Side margin of the vertical list below a 100% page width. */
 export const MOBILE_READER_SCROLL_SIDE_MARGIN = 10;
@@ -109,7 +109,8 @@ export function isMobileReaderScrollStripChapter(
 }
 
 /**
- * Space above each page of the vertical list (index 0 has none). Webtoon
+ * Space above each page of the vertical list (index 0 has none): `spacing`
+ * between ordinary pages (`mobileReaderScrollPageSpacing`). Webtoon
  * strips are one picture cut into slices, so they meet edge to edge: no
  * space anywhere in a strip chapter (`isMobileReaderScrollStripChapter`),
  * nor next to a single strip slice in an otherwise ordinary chapter.
@@ -118,6 +119,7 @@ export function mobileReaderScrollPageGaps(
   pageCount: number,
   sizeAt: (index: number) => MobileReaderPageSize | null | undefined,
   viewer?: number | null,
+  spacing: number = MOBILE_READER_SCROLL_PAGE_SPACING,
 ): number[] {
   if (!Number.isFinite(pageCount) || pageCount <= 0) return [];
   const stripChapter = isMobileReaderScrollStripChapter(pageCount, sizeAt, viewer);
@@ -137,7 +139,7 @@ export function mobileReaderScrollPageGaps(
     gaps.push(
       index === 0 || stripChapter || stripSlice(index - 1) || stripSlice(index)
         ? 0
-        : MOBILE_READER_SCROLL_PAGE_SPACING,
+        : spacing,
     );
   }
   return gaps;
@@ -146,4 +148,13 @@ export function mobileReaderScrollPageGaps(
 /** A 100% page width runs edge to edge; narrower pages keep a margin. */
 export function mobileReaderScrollSideMargin(scrollWidthPct: number): number {
   return scrollWidthPct >= 100 ? 0 : MOBILE_READER_SCROLL_SIDE_MARGIN;
+}
+
+/**
+ * Space between ordinary pages: a 100% page width runs edge to edge down the
+ * list as well (a band of the reader background between two full-width
+ * pages read as a black bar across the screen); narrower pages keep it.
+ */
+export function mobileReaderScrollPageSpacing(scrollWidthPct: number): number {
+  return scrollWidthPct >= 100 ? 0 : MOBILE_READER_SCROLL_PAGE_SPACING;
 }

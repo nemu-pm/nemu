@@ -5,6 +5,7 @@ import fixture from "../../../../tests/fixtures/iphone-duo/safearea-measurements
 import {
   getMobilePageBleedStyles,
   getMobilePageGutters,
+  mobilePageGutterGeometry,
 } from "./mobilePageGutters";
 
 describe("getMobilePageGutters", () => {
@@ -109,5 +110,33 @@ describe("bleed runs under the vertical bar column (Duo outer display and rail)"
     expect(pageWidth - frame.marginLeft - frame.marginRight).toBe(m.bounds.width);
     // Paid back as padding: at rest, the row's content is exactly the page's.
     expect(m.bounds.width - content.paddingLeft - content.paddingRight).toBe(pageWidth);
+  });
+});
+
+describe("mobilePageGutterGeometry", () => {
+  // Split View, nemu on the left of the inner display (#38): the status bar
+  // column is on the screen's right edge, in the other app's window; nemu's
+  // vertical bar is on its left edge, inside its tab and navigation bars.
+  type Geometry = Parameters<typeof mobilePageGutterGeometry>[1];
+  const window: Geometry = { safeAreaInsets: { left: 0, right: 0 }, minimumLayoutMargins: { left: 16, right: 20 } };
+  const screen: Geometry = { safeAreaInsets: { left: 84, right: 0 }, minimumLayoutMargins: { left: 16, right: 20 } };
+
+  test("a page measured inside its screen clears a vertical bar on the left", () => {
+    const geometry = mobilePageGutterGeometry(screen, window);
+    expect(getMobilePageGutters(geometry.safeAreaInsets ?? {}, undefined, geometry.minimumLayoutMargins)).toEqual({
+      left: 84,
+      right: 20,
+      horizontal: 104,
+    });
+  });
+
+  test("the window until the screen reports, and outside a stack screen", () => {
+    expect(mobilePageGutterGeometry(null, window)).toBe(window);
+    expect(mobilePageGutterGeometry({ minimumLayoutMargins: { left: 16, right: 20 } }, window)).toBe(window);
+  });
+
+  test("one snapshot: the screen's insets are never merged with the window's", () => {
+    const railRight: Geometry = { safeAreaInsets: { left: 0, right: 84 } };
+    expect(mobilePageGutterGeometry(screen, railRight)).toBe(screen);
   });
 });
