@@ -25,4 +25,12 @@ describe("source browse compact header", () => {
     expect(header).not.toMatch(/<TextInput\s+autoFocus\s/);
     expect(screen).toContain("focusOnMount={sourceSearchFieldFocusOnMount}");
   });
+  test("returning to the page does not focus the search field again", () => {
+    const screen = readFileSync(join(import.meta.dir, "../screens/SourceBrowseScreen.tsx"), "utf8");
+    const focusEffect = screen.slice(screen.indexOf("useFocusEffect("));
+    const cleanup = focusEffect.slice(0, focusEffect.indexOf("[sourceSearchIdleTasks]"));
+    expect(cleanup).toContain("setSourceSearchFieldFocusOnMount(false)");
+    expect(screen.match(/setSourceSearchFieldFocusOnMount\(true\)/g)).toHaveLength(1);
+    expect(screen).toMatch(/enterSourceSearch = useCallback\(\(\) => \{[^}]*setSourceSearchFieldFocusOnMount\(true\)/);
+  });
 });
