@@ -1510,6 +1510,10 @@ export function SourceBrowseScreen() {
     useCallback(
       () => () => {
         sourceSearchIdleTasks.cancel();
+        // The search tap's focus is spent once the page is left: the iOS
+        // field focuses again on every SwiftUI onAppear, so coming back from
+        // a manga would raise the keyboard and scroll the results to the top.
+        setSourceSearchFieldFocusOnMount(false);
       },
       [sourceSearchIdleTasks],
     ),
