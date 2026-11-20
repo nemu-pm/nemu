@@ -913,6 +913,8 @@ export const mobileStringsJa: MobileStrings = {
     privacySection: "プライバシー",
     shareCrashReports: "クラッシュレポートを共有",
     shareCrashReportsHint: "nemu がクラッシュしたときに匿名のレポートを送信します",
+    blurExplicitCovers: "センシティブな表紙をぼかす",
+    blurExplicitCoversHint: "ライブラリで、センシティブなソースのマンガの表紙をぼかします。マンガを長押しすると、表紙ごとにぼかすか表示するかを選べます。",
     readerDescriptionWithFeedback:
       "読み方向、スクロール、ページレイアウトと触覚",
     agent: "Nemu Agent",
@@ -1339,6 +1341,8 @@ export const mobileStringsJa: MobileStrings = {
     quickMenuMarkAllRead: "すべて既読にする",
     quickMenuAddToCollection: "コレクションに追加…",
     quickMenuOpenInSource: "{{source}}で開く",
+    quickMenuBlurCover: "表紙をぼかす",
+    quickMenuShowCover: "表紙を表示",
     libraryRefreshFailedTitle: "更新を確認できませんでした",
     libraryRefreshUnavailableDetail: "{{count}}件のソースが一時的に利用できません",
     catalogUnavailableTitle: "ソースディレクトリが一時的に利用できません",

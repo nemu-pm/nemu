@@ -281,6 +281,8 @@
     "themeDark": "ダーク",
     "metadataLanguage": "メタデータ言語",
     "metadataLanguageDescription": "スマートマッチ使用時のタイトル、作者、説明、タグの言語",
+    "blurExplicitCovers": "センシティブな表紙をぼかす",
+    "blurExplicitCoversDescription": "ライブラリで、センシティブなソースのマンガの表紙をぼかします。",
     "metadataLanguageAuto": "自動",
     "uninstallSource": "ソースをアンインストール",
     "uninstallSourceDescription": "「{{name}}」をアンインストールしてもよろしいですか？ソースは削除されますが、ライブラリデータは保持されます。",

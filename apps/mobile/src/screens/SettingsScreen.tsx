@@ -109,6 +109,7 @@ import {
   useInstalledSources,
   useMobileLanguageSettings,
   useMobileFeedbackSettings,
+  useMobileLibraryCoverBlur,
   useMobileReaderPlugins,
   useReadingMode,
   useSourceSettings,
@@ -1687,6 +1688,40 @@ function MobileFeedbackSettingsCard() {
           value={hapticsFeedbackEnabled}
           onToggle={(nextValue) => {
             void setHapticsFeedbackEnabled(nextValue);
+          }}
+        />
+      </View>
+    </SettingsSurface>
+  );
+}
+
+/** Library display: blur covers from explicit sources (per-title choices live in the long-press menu). */
+function MobileLibrarySettingsCard() {
+  const strings = getMobileStrings(useMobileLanguageSettings().appLanguage);
+  const { blurNsfwCovers, setBlurNsfwCovers } = useMobileLibraryCoverBlur();
+
+  return (
+    <SettingsSurface
+      style={styles.rowShell}
+      contentStyle={styles.dataManagementCard}
+    >
+      <SettingsGroupHeader
+        icon="library-outline"
+        title={strings.nav.library}
+      />
+      <View
+        style={[styles.dataActions, mobileDesignExploreFlag ? [styles.exploreInnerRows, styles.exploreSwitchRows] : null]}
+        testID="LibrarySettingsCard"
+      >
+        <FeedbackSettingRow
+          first
+          last
+          underHeading
+          title={strings.settings.blurExplicitCovers}
+          subtitle={strings.settings.blurExplicitCoversHint}
+          value={blurNsfwCovers}
+          onToggle={(nextValue) => {
+            void setBlurNsfwCovers(nextValue).catch(() => undefined);
           }}
         />
       </View>
@@ -3653,6 +3688,7 @@ function SettingsScreenContent({
               ) : null}
 
               {activeSection === "appearance" ? (
+                <>
                 <SettingsSurface
                   style={styles.rowShell}
                   contentStyle={styles.appearanceRow}
@@ -3709,6 +3745,9 @@ function SettingsScreenContent({
                     }}
                   />
                 </SettingsSurface>
+
+                <MobileLibrarySettingsCard />
+                </>
               ) : null}
 
               {activeSection === "sources" ? (

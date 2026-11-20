@@ -281,6 +281,8 @@
     "themeDark": "深色",
     "metadataLanguage": "元数据语言",
     "metadataLanguageDescription": "使用智能匹配时标题、作者、简介和标签的语言",
+    "blurExplicitCovers": "模糊敏感内容封面",
+    "blurExplicitCoversDescription": "书库中来自敏感内容来源的作品封面会被模糊。",
     "metadataLanguageAuto": "自动",
     "uninstallSource": "卸载来源",
     "uninstallSourceDescription": "确定要卸载「{{name}}」吗？这将移除来源但保留你的书库数据。",

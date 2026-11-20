@@ -19,7 +19,12 @@ import {
 import { Keys } from "@/data/keys";
 import { formatChapterShort } from "@/lib/format-chapter";
 import { createLibraryRefreshClock } from "@/lib/library-refresh";
-import { isLibraryRefreshStale, LIBRARY_REFRESH_INTERVAL_MS } from "@nemu/core/library";
+import {
+  isLibraryCoverBlurred,
+  isLibraryRefreshStale,
+  LIBRARY_REFRESH_INTERVAL_MS,
+} from "@nemu/core/library";
+import { libraryCoverBlurStore } from "@/stores/library-cover-blur";
 import { CollectionsManagerDialog } from "@/components/collections/collections-manager-dialog";
 import { useLibraryTitleMenu } from "@/components/collections/library-title-menu";
 
@@ -92,6 +97,13 @@ export function LibraryPage() {
   const { entries, loading: libraryLoading, updateLatestChapter } = useLibraryStore();
   const { installedSources, enabledSources, loading: settingsLoading, getSource } = useSettingsStore();
   const { collections } = useCollectionsStore();
+  const blurExplicitCovers = libraryCoverBlurStore
+    ? libraryCoverBlurStore((state) => state.blurExplicitCovers)
+    : false;
+  const sourceContentRatings = useMemo(
+    () => new Map(installedSources.map((source) => [source.id, source.contentRating])),
+    [installedSources],
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [collectionsManagerOpen, setCollectionsManagerOpen] = useState(false);
   const refreshingRef = useRef(false);
@@ -215,7 +227,17 @@ export function LibraryPage() {
       
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4 md:grid-cols-5 lg:grid-cols-6">
         {sortedEntries.map((entry) => (
-          <LibraryEntryCard key={entry.item.libraryItemId} entry={entry} progressIndex={progressIndex} />
+          <LibraryEntryCard
+            key={entry.item.libraryItemId}
+            entry={entry}
+            progressIndex={progressIndex}
+            coverBlurred={isLibraryCoverBlurred({
+              blurNsfwSources: blurExplicitCovers,
+              sourceContentRatings: entry.sources.map((link) =>
+                sourceContentRatings.get(Keys.source(link.registryId, link.sourceId)),
+              ),
+            })}
+          />
         ))}
       </div>
 
@@ -225,7 +247,15 @@ export function LibraryPage() {
 }
 
 /** Individual library entry card with progress info */
-function LibraryEntryCard({ entry, progressIndex }: { entry: LibraryEntry; progressIndex: Map<string, LocalMangaProgress> }) {
+function LibraryEntryCard({
+  entry,
+  progressIndex,
+  coverBlurred,
+}: {
+  entry: LibraryEntry;
+  progressIndex: Map<string, LocalMangaProgress>;
+  coverBlurred: boolean;
+}) {
   const { t } = useTranslation();
   const { badge, subtitle } = useProgressInfo(entry, progressIndex, t);
 
@@ -245,6 +275,7 @@ function LibraryEntryCard({ entry, progressIndex }: { entry: LibraryEntry; progr
         title={metadata.title}
         subtitle={subtitle}
         badge={badge}
+        coverBlurred={coverBlurred}
       />
     </SourceImageProvider>
   );
