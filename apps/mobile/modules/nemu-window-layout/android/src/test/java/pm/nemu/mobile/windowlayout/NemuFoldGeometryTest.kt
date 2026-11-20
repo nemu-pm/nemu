@@ -74,4 +74,13 @@ class NemuFoldGeometryTest {
     assertEquals(15.0, full.right, 1e-9)
     assertEquals(30.0, full.bottom, 1e-9)
   }
+
+  @Test
+  fun aLeftNavigationBarIsALeftInset() {
+    // Seascape: three-button navigation on the left edge, cutout on the right.
+    val window = NemuFoldGeometry.ViewFrame(0, 0, 2400, 1080)
+    val insets = NemuFoldGeometry.viewInsets(126, 0, 80, 0, 2400, 1080, window, 2f)
+    assertEquals(63.0, insets.left, 1e-9)
+    assertEquals(40.0, insets.right, 1e-9)
+  }
 }
