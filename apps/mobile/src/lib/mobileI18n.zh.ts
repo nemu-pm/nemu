@@ -1357,7 +1357,7 @@ export const mobileStringsZh: MobileStrings = {
     action: "导入 Aidoku 备份…",
     footer: "从 Aidoku 备份（.aib）添加书库、分类和阅读记录。",
     reading: "正在读取备份…",
-    confirmDescription: "分类会成为收藏夹，并与同名的收藏夹合并。nemu 中更新的阅读进度会保留。",
+    confirmDescription: "分类会成为收藏夹，并与同名的收藏夹合并。",
     titlesLabel: "作品",
     collectionsLabel: "收藏夹",
     chaptersLabel: "已读章节",

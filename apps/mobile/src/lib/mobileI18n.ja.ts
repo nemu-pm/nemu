@@ -1439,10 +1439,10 @@ export const mobileStringsJa: MobileStrings = {
   aidokuBackup: {
     title: "Aidokuのバックアップをインポート",
     action: "Aidokuのバックアップをインポート…",
-    footer: "Aidokuのバックアップ（.aib）から、ライブラリ、カテゴリ、閲覧履歴を追加します。",
+    footer: "Aidokuのバックアップ（.aib）から、ライブラリ、カテゴリ、読書履歴を追加します。",
     reading: "バックアップを読み込み中…",
     confirmDescription:
-      "カテゴリはコレクションになり、同じ名前のコレクションにまとめられます。nemuのほうが新しい読書進捗はそのまま残ります。",
+      "カテゴリはコレクションになり、同じ名前のコレクションにまとめられます。",
     titlesLabel: "作品",
     collectionsLabel: "コレクション",
     chaptersLabel: "既読の章",

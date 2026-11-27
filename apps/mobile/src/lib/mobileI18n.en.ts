@@ -1431,7 +1431,7 @@ export const mobileStringsEn: MobileStrings = {
     footer: "Adds the library, categories and reading history from an Aidoku backup (.aib).",
     reading: "Reading backup…",
     confirmDescription:
-      "Categories become collections, merged with ones of the same name. Reading that is newer in nemu stays.",
+      "Categories become collections, merged with ones of the same name.",
     titlesLabel: "Titles",
     collectionsLabel: "Collections",
     chaptersLabel: "Chapters read",
