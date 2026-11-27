@@ -1284,6 +1284,38 @@ export type MobileStrings = {
     seeAll: string;
     sourceOptions: string;
   };
+  /** Settings > Data: importing an Aidoku backup (`.aib`). */
+  aidokuBackup: {
+    title: string;
+    /** The Settings row; opens the file picker. */
+    action: string;
+    footer: string;
+    reading: string;
+    confirmDescription: string;
+    titlesLabel: string;
+    collectionsLabel: string;
+    chaptersLabel: string;
+    existingTitlesOne: string;
+    existingTitlesOther: string;
+    matchedCollectionsOne: string;
+    matchedCollectionsOther: string;
+    notInstalledOne: string;
+    notInstalledOther: string;
+    /** `{{sources}}`: Aidoku source ids with no match in nemu. */
+    missingSources: string;
+    addDirectories: string;
+    confirm: string;
+    doneTitle: string;
+    titleCountOne: string;
+    titleCountOther: string;
+    collectionCountOne: string;
+    collectionCountOther: string;
+    chapterCountOne: string;
+    chapterCountOther: string;
+    nothingNew: string;
+    notBackup: string;
+    importFailed: string;
+  };
   /** Chapter downloads for offline reading (离线下载). */
   downloads: {
     title: string;
