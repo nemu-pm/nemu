@@ -307,7 +307,7 @@ export function MobileMangaDetailSplitLayout<ItemT>({
   );
   // A resize shows the columns at their old widths in the new window for a
   // few frames before the layout for it commits: they are hidden meanwhile.
-  const { ref: staleGuardRef, style: staleGuardStyle } = useMobileStaleColumnsGuard(columns ? containerWidth : null);
+  const { ref: staleGuardRef, onLayout: onStaleGuardLayout, style: staleGuardStyle } = useMobileStaleColumnsGuard(columns ? containerWidth : null);
 
   return (
     <LayoutAnimationConfig skipEntering skipExiting>
@@ -320,7 +320,13 @@ export function MobileMangaDetailSplitLayout<ItemT>({
           split ? styles.row : null,
         ]}
       >
-        <Animated.View key="guard" ref={staleGuardRef} pointerEvents="none" style={StyleSheet.absoluteFill} />
+        <Animated.View
+          key="guard"
+          ref={staleGuardRef}
+          onLayout={onStaleGuardLayout}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+        />
         {columns ? (
           // Behind both columns and a vertical system bar: the cover's colour.
           <MobileMangaDetailColumnsWash key="wash" wash={wash} heroWidth={columns.leading.width} />
