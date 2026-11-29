@@ -3495,7 +3495,10 @@ function TextPage({
   }
 
   return (
+    // Opaque: a lone page in a flat spread is drawn in two clipped halves,
+    // one per leaf, and a blur showed a line at the cut.
     <GlassSurface
+      opaque
       style={[styles.textPageShell, width ? { width } : null]}
       contentStyle={styles.textPageContent}
     >

@@ -30,6 +30,13 @@ type GlassSurfaceProps = {
    * keep the BlurView / native-view surface untouched.
    */
   liquidGlass?: boolean;
+  /**
+   * The card without its backdrop blur (the same colour, border and depth).
+   * For a surface drawn in clipped pieces: the blur darkens at every clipped
+   * edge, so a reader text page split across a flat spread's two leaves showed
+   * a line down its middle.
+   */
+  opaque?: boolean;
   testID?: string;
 };
 
@@ -43,6 +50,7 @@ export function GlassSurface({
   contentStyle,
   intensity = 24,
   liquidGlass = false,
+  opaque = false,
   testID,
 }: GlassSurfaceProps) {
   const { scheme, tokens } = useNemuTheme();
@@ -136,7 +144,7 @@ export function GlassSurface({
   // Expo BlurView's Android RenderNode surface can alternate between valid and
   // opaque-black buffers on Samsung's Vulkan HWUI path. A normal native View
   // preserves the same card color/border/depth without an offscreen blur layer.
-  if (getGlassSurfaceRenderMode(Platform.OS) === "native-view") {
+  if (opaque || getGlassSurfaceRenderMode(Platform.OS) === "native-view") {
     return (
       <View style={shellStyle} testID={testID}>
         {content}
