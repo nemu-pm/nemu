@@ -38,6 +38,7 @@ import {
 } from "@/design-system";
 import { buildMobileCoverMeshColors, buildMobileCoverMeshInkSecondary } from "@/lib/mobileCoverMesh";
 import { buildMobileCoverTintPalette } from "@/lib/mobileCoverTint";
+import { clipMobileCollapsedText } from "@/lib/mobileCollapsedText";
 import type { MobileStrings } from "@/lib/mobileI18n";
 import {
   buildMobileDetailInfoRows,
@@ -1122,6 +1123,7 @@ function HeroDescription({
   const [moreWidth, setMoreWidth] = useState(44);
   const [sheetOpen, setSheetOpen] = useState(false);
   const collapsible = lineCount !== null && lineCount > lines;
+  const clipped = clipMobileCollapsedText(value, lines);
   const text = (
     <NemuText
       // Until measured, hold the collapsed height so a long synopsis never
@@ -1195,8 +1197,13 @@ function HeroDescription({
               </View>
             }
           >
-            <NemuText numberOfLines={lines} color={ink} style={styles.description}>
-              {value}
+            <NemuText
+              numberOfLines={lines}
+              accessibilityLabel={clipped === value ? undefined : value}
+              color={ink}
+              style={styles.description}
+            >
+              {clipped}
             </NemuText>
           </MaskedView>
           <View pointerEvents="none" style={styles.more}>
