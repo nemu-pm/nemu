@@ -111,4 +111,17 @@ describe("Sentry options", () => {
       }),
     ).not.toBeNull();
   });
+
+  test("drop Reanimated console warnings from breadcrumbs, keep the rest", () => {
+    const options = createMobileCrashReportingOptions({
+      dsn: "https://key@example.ingest.sentry.io/1",
+      development: false,
+      isSending: () => true,
+    });
+    const drop = { category: "console", level: "warning" as const, message: "[Reanimated] The view has some undefined value" };
+    const keep = { category: "console", level: "warning" as const, message: "[MobileSync] retrying" };
+    expect(options.beforeBreadcrumb!(drop)).toBeNull();
+    expect(options.beforeBreadcrumb!(keep)).not.toBeNull();
+    expect(options.beforeBreadcrumb!({ category: "navigation", message: "[Reanimated] x" })).not.toBeNull();
+  });
 });

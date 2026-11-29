@@ -85,6 +85,16 @@ export function createMobileCrashReportingOptions({
         : null,
     beforeSendTransaction: (event) => (isSending() ? scrubCrashReportEvent(event) : null),
     beforeSendSpan: (span) => scrubCrashReportSpan(span),
-    beforeBreadcrumb: (breadcrumb) => scrubCrashReportBreadcrumb(breadcrumb),
+    beforeBreadcrumb: (breadcrumb) =>
+      isReanimatedConsoleBreadcrumb(breadcrumb) ? null : scrubCrashReportBreadcrumb(breadcrumb),
   };
+}
+
+/**
+ * Reanimated's console warnings (a frame-by-frame `measure()` of a view off
+ * screen logs one per frame) filled the breadcrumb buffer, so the hang reports
+ * from 1.0.2 carried nothing else (NEMU-MOBILE-3, Q, R).
+ */
+export function isReanimatedConsoleBreadcrumb(breadcrumb: { category?: string; message?: string }): boolean {
+  return breadcrumb.category === "console" && breadcrumb.message?.startsWith("[Reanimated]") === true;
 }
