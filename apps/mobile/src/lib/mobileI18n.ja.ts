@@ -1441,8 +1441,7 @@ export const mobileStringsJa: MobileStrings = {
     action: "Aidokuのバックアップをインポート…",
     footer: "Aidokuのバックアップ（.aib）から、ライブラリ、カテゴリ、読書履歴を追加します。",
     reading: "バックアップを読み込み中…",
-    confirmDescription:
-      "カテゴリはコレクションになり、同じ名前のコレクションにまとめられます。",
+    confirmDescription: "カテゴリはコレクションとして追加されます。",
     titlesLabel: "作品",
     collectionsLabel: "コレクション",
     chaptersLabel: "既読の章",
@@ -1452,7 +1451,7 @@ export const mobileStringsJa: MobileStrings = {
     matchedCollectionsOther: "{{count}}件は既存のコレクションにまとめます",
     notInstalledOne: "{{count}}件の作品のソースがインストールされていません。作品ページからインストールできます。",
     notInstalledOther: "{{count}}件の作品のソースがインストールされていません。作品ページからインストールできます。",
-    missingSources: "nemuにないソースのためスキップします：{{sources}}",
+    missingSources: "nemuで利用できない次のソースの作品は含まれません：{{sources}}",
     addDirectories: "バックアップのソースディレクトリを追加",
     confirm: "インポート",
     doneTitle: "Aidokuのバックアップをインポートしました",
