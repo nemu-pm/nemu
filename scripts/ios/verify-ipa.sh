@@ -85,7 +85,9 @@ check "OCR models bundled" "$models of 3" [ "$models" = 3 ]
 
 bundle_file="$APP/main.jsbundle"
 if [ -f "$bundle_file" ]; then
-  found=$(grep -ao 'https://[a-z0-9-]*\.convex\.cloud' "$bundle_file" | sort -u | tr '\n' ' ')
+  # happy-otter-123 is the example URL in the Convex client's own error message.
+  found=$(grep -ao 'https://[a-z0-9-]*\.convex\.cloud' "$bundle_file" | grep -vx 'https://happy-otter-123\.convex\.cloud' |
+    sort -u | tr '\n' ' ')
   found=${found% }
   if [ -n "$ENV_FILE" ] && [ -f "$ENV_FILE" ]; then
     expected=$(grep -E '^EXPO_PUBLIC_CONVEX_URL=' "$ENV_FILE" | cut -d= -f2- | tr -d '"' | tr -d "'")
