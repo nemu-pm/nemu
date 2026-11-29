@@ -4,7 +4,7 @@
     "slug": "nemu-mobile",
     "owner": "nemu-pm",
     "scheme": ["nemu", "aidoku"],
-    "version": "1.0.2",
+    "version": "1.0.3",
     "runtimeVersion": {
       "policy": "appVersion"
     },
