@@ -7,6 +7,7 @@ import { parseSourceKey } from "@/data/keys";
 import type { SyncStore } from "@/stores/sync";
 import { languageStore } from "@/stores/language";
 import { themeStore } from "@/stores/theme";
+import { libraryCoverBlurStore } from "@/stores/library-cover-blur";
 import {
   metadataLanguageStore,
   type MetadataLanguage,
@@ -109,6 +110,9 @@ export function SettingsPage() {
   const currentTheme = themeStore
     ? themeStore((state) => state.theme)
     : "system";
+  const blurExplicitCovers = libraryCoverBlurStore
+    ? libraryCoverBlurStore((state) => state.blurExplicitCovers)
+    : false;
   const currentMetadataLanguage = metadataLanguageStore
     ? metadataLanguageStore((state) => state.preference)
     : "auto";
@@ -551,6 +555,21 @@ export function SettingsPage() {
                 <TabsTrigger value="ja">日本語</TabsTrigger>
               </TabsList>
             </Tabs>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="font-medium">{t("settings.blurExplicitCovers")}</p>
+              <p className="text-sm text-muted-foreground">
+                {t("settings.blurExplicitCoversDescription")}
+              </p>
+            </div>
+            <Switch
+              checked={blurExplicitCovers}
+              aria-label={t("settings.blurExplicitCovers")}
+              onCheckedChange={(checked) => {
+                libraryCoverBlurStore?.getState().setBlurExplicitCovers(checked);
+              }}
+            />
           </div>
         </CardContent>
       </Card>

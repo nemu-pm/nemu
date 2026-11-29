@@ -15,6 +15,7 @@ import { useNemuTheme } from "@/design/useNemuTheme";
 import { getMobileStrings } from "@/lib/mobileI18n";
 import { formatMobileMangaCardAccessibilityLabel } from "@/lib/mobileMangaCard";
 import { mobileMangaDetailHref } from "@/lib/mobileMangaDetailRoute";
+import { MOBILE_LIBRARY_COVER_BLUR_RADIUS } from "@/lib/mobileLibraryCoverBlur";
 import { markMobilePerformance } from "@/lib/mobilePerformance";
 import { hasMobileMidWordLineBreak, nextMobileWordFitMultiplier } from "@/lib/mobileTextWordBreak";
 import { NemuPressable } from "./NemuPressable";
@@ -27,6 +28,8 @@ export type MangaCardModel = {
   badge?: string;
   cover?: string;
   coverHeaders?: Record<string, string>;
+  /** Library: the cover is drawn blurred (Blur explicit covers, or the title's own choice). */
+  coverBlurred?: boolean;
 };
 
 // Grid cells are the hot path of every list screen. Both props are stable by
@@ -99,6 +102,7 @@ export const MangaCard = memo(function MangaCard({
           // A refreshed cover replaces the one on screen; a zoom back lands on it.
           holdPreviousWhileLoading
           holdIdentity={item.id}
+          blurRadius={item.coverBlurred ? MOBILE_LIBRARY_COVER_BLUR_RADIUS : undefined}
           source={{ uri: item.cover, headers: item.coverHeaders }}
           style={styles.coverImage}
         />

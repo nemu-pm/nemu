@@ -281,6 +281,8 @@
     "themeDark": "Dark",
     "metadataLanguage": "Metadata Language",
     "metadataLanguageDescription": "Language for titles, authors, descriptions, and tags when using Smart Match",
+    "blurExplicitCovers": "Blur explicit covers",
+    "blurExplicitCoversDescription": "Titles from explicit sources show a blurred cover in the Library.",
     "metadataLanguageAuto": "Auto",
     "uninstallSource": "Uninstall Source",
     "uninstallSourceDescription": "Are you sure you want to uninstall \"{{name}}\"? This will remove the source but keep your library data.",

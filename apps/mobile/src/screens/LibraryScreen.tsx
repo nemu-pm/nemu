@@ -70,6 +70,7 @@ import {
   useInstalledSources,
   useLibraryEntries,
   useMobileLanguageSettings,
+  useMobileLibraryCoverBlur,
   useCompletedChapters,
   useMangaProgress,
 } from "@/data/mobileHooks";
@@ -218,6 +219,11 @@ import {
   type MobileIdleTaskHandle,
 } from "@/lib/mobileIdleTask";
 import { useMobileSourceImageRequest } from "@/lib/useMobileSourceImageRequest";
+import { libraryCoverBlurChoiceAfterToggle } from "@nemu/core/library";
+import {
+  getMobileLibraryCoverBlur,
+  MOBILE_LIBRARY_COVER_BLUR_RADIUS,
+} from "@/lib/mobileLibraryCoverBlur";
 import {
   resolveMobileEntryCoverSources,
   resolveMobileEntryDisplayCover,
@@ -235,6 +241,7 @@ function toMangaCard(
   cardProgress: MobileLibraryCardProgress | undefined,
   strings: MobileStrings,
   coverRequest: MobileSourceImageRequest | null = null,
+  coverBlurred = false,
 ): MangaCardModel {
   const cover = resolveMobileEntryDisplayCover(entry);
   return {
@@ -244,6 +251,7 @@ function toMangaCard(
     badge: cardProgress?.badge,
     cover: coverRequest?.url ?? cover,
     coverHeaders: coverRequest?.headers,
+    coverBlurred,
   };
 }
 
@@ -291,8 +299,10 @@ const LibraryGridItem = memo(function LibraryGridItem({
   getActions,
   onLongPress,
   placeholderWidth,
+  coverBlurred,
 }: {
   entry: LibraryEntry;
+  coverBlurred: boolean;
   /** Design-explore: draws the cloth-book placeholder at this width. */
   placeholderWidth?: number;
   /** Kept per title while its card reads the same (stabilizeMobileLibraryCardProgress). */
@@ -320,8 +330,8 @@ const LibraryGridItem = memo(function LibraryGridItem({
   );
   const coverRequest = useMobileSourceImageRequest(installedSource, cover);
   const item = useMemo(
-    () => toMangaCard(entry, cardProgress, strings, coverRequest),
-    [cardProgress, coverRequest, entry, strings],
+    () => toMangaCard(entry, cardProgress, strings, coverRequest, coverBlurred),
+    [cardProgress, coverBlurred, coverRequest, entry, strings],
   );
   const quickActionSource = cardProgress?.quickActionSource;
   const actions = useMemo(
@@ -876,6 +886,15 @@ export function LibraryScreen({
     reload: reloadLibrary,
   } = useLibraryEntries();
   const installedSources = useInstalledSources({ includeLocalArchive: true });
+  const { blurNsfwCovers, choices: coverBlurChoices, setCoverBlurChoice } = useMobileLibraryCoverBlur();
+  const getEntryCoverBlur = useCallback(
+    (entry: LibraryEntry) =>
+      getMobileLibraryCoverBlur(entry, installedSources.data, {
+        blurNsfwCovers,
+        choices: coverBlurChoices,
+      }),
+    [blurNsfwCovers, coverBlurChoices, installedSources.data],
+  );
   const progress = useMangaProgress();
   const collections = useCollections();
   const { appLanguage } = useMobileLanguageSettings();
@@ -2194,6 +2213,18 @@ export function LibraryScreen({
         },
       });
     }
+    const coverBlur = getEntryCoverBlur(entry);
+    actions.push({
+      id: coverBlur.blurred ? "showCover" : "blurCover",
+      label: coverBlur.blurred ? strings.feedback.quickMenuShowCover : strings.feedback.quickMenuBlurCover,
+      icon: coverBlur.blurred ? "eye-outline" : "eye-off-outline",
+      onPress: () => {
+        setQuickActionEntry(null);
+        void setCoverBlurChoice(entry.item.libraryItemId, libraryCoverBlurChoiceAfterToggle(coverBlur)).catch(
+          () => undefined,
+        );
+      },
+    });
     actions.push({
       id: "remove",
       label: strings.mangaDetail.removeFromLibrary,
@@ -2205,7 +2236,15 @@ export function LibraryScreen({
       },
     });
     return mobileDesignExploreFlag ? orderMobileTitleQuickActions(actions) : actions;
-  }, [installedSources.data, strings, handleQuickActionMarkAllRead, handleQuickActionRemove, openEntryInSource]);
+  }, [
+    installedSources.data,
+    strings,
+    getEntryCoverBlur,
+    handleQuickActionMarkAllRead,
+    handleQuickActionRemove,
+    openEntryInSource,
+    setCoverBlurChoice,
+  ]);
   const quickActions = useMemo(
     () => (quickActionEntry ? getEntryActions(quickActionEntry, quickActionLink ?? undefined) : []),
     [quickActionEntry, quickActionLink, getEntryActions],
@@ -2312,6 +2351,7 @@ export function LibraryScreen({
               getActions={getEntryActions}
               onLongPress={handleGridItemLongPress}
               placeholderWidth={gridItemWidth}
+              coverBlurred={getEntryCoverBlur(entry).blurred}
             />
           </ExploreDissolveTarget>
         ) : (
@@ -2322,6 +2362,7 @@ export function LibraryScreen({
             installedSources={installedSources.data}
             getActions={getEntryActions}
             onLongPress={handleGridItemLongPress}
+            coverBlurred={getEntryCoverBlur(entry).blurred}
           />
         )}
       </MobilePoseLayoutView>
@@ -2331,6 +2372,7 @@ export function LibraryScreen({
       cardProgress,
       designExplore,
       getEntryActions,
+      getEntryCoverBlur,
       gridColumnMargins,
       gridColumns,
       gridGlide,
@@ -2413,6 +2455,11 @@ export function LibraryScreen({
           quickActionCoverRequest?.url ?? quickActionCover ?? undefined
         }
         imageHeaders={quickActionCoverRequest?.headers}
+        imageBlurRadius={
+          quickActionEntry && getEntryCoverBlur(quickActionEntry).blurred
+            ? MOBILE_LIBRARY_COVER_BLUR_RADIUS
+            : undefined
+        }
         actions={quickActions}
         testID="MangaQuickActionSheet"
         onClose={() => setQuickActionEntry(null)}

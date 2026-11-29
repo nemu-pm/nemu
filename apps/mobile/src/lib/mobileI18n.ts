@@ -816,6 +816,8 @@ export type MobileStrings = {
     privacySection: string;
     shareCrashReports: string;
     shareCrashReportsHint: string;
+    blurExplicitCovers: string;
+    blurExplicitCoversHint: string;
     readerDescriptionWithFeedback: string;
     agent: string;
     agentBuiltInEnabled: string;
@@ -1170,6 +1172,8 @@ export type MobileStrings = {
     refreshSourcesFailed: string;
     quickMenuMarkAllRead: string;
     quickMenuOpenInSource: string;
+    quickMenuBlurCover: string;
+    quickMenuShowCover: string;
     quickMenuAddToCollection: string;
     libraryRefreshFailedTitle: string;
     libraryRefreshUnavailableDetail: string;

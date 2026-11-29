@@ -869,6 +869,77 @@ export function useMobileFeedbackSettings(): {
   };
 }
 
+const NO_COVER_BLUR_CHOICES: Readonly<Record<string, boolean>> = {};
+
+/**
+ * Library cover blur: "Blur NSFW Covers" and each title's own choice
+ * (`isLibraryCoverBlurred`). Device settings, like the other Library and
+ * appearance choices.
+ */
+export function useMobileLibraryCoverBlur(): {
+  blurNsfwCovers: boolean;
+  choices: Readonly<Record<string, boolean>>;
+  setBlurNsfwCovers: (enabled: boolean) => Promise<void>;
+  /** `undefined` drops the title's choice. */
+  setCoverBlurChoice: (libraryItemId: string, choice: boolean | undefined) => Promise<void>;
+} {
+  const store = useMobileDataStore();
+  const revision = useMobileDataRevision(["settings"]);
+  const [blurNsfwCovers, setBlurNsfwCoversState] = useState(false);
+  const [choices, setChoices] = useState<Readonly<Record<string, boolean>>>(NO_COVER_BLUR_CHOICES);
+
+  useEffect(() => {
+    let mounted = true;
+    store
+      .getSettings()
+      .then((settings) => {
+        if (!mounted) return;
+        setBlurNsfwCoversState(settings.libraryBlurNsfwCovers === true);
+        setChoices(settings.libraryCoverBlurChoices ?? NO_COVER_BLUR_CHOICES);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [revision, store]);
+
+  const setBlurNsfwCovers = useCallback(
+    async (enabled: boolean) => {
+      setBlurNsfwCoversState(enabled);
+      // The reload this triggers puts back the stored value if the write failed.
+      try {
+        await store.updateSettings((settings) => ({ ...settings, libraryBlurNsfwCovers: enabled }));
+      } finally {
+        emitMobileDataChanged("settings");
+      }
+    },
+    [store],
+  );
+
+  const setCoverBlurChoice = useCallback(
+    async (libraryItemId: string, choice: boolean | undefined) => {
+      const withChoice = (current: Readonly<Record<string, boolean>> | undefined) => {
+        const next = { ...current };
+        if (choice === undefined) delete next[libraryItemId];
+        else next[libraryItemId] = choice;
+        return next;
+      };
+      setChoices(withChoice);
+      try {
+        await store.updateSettings((settings) => ({
+          ...settings,
+          libraryCoverBlurChoices: withChoice(settings.libraryCoverBlurChoices),
+        }));
+      } finally {
+        emitMobileDataChanged("settings");
+      }
+    },
+    [store],
+  );
+
+  return { blurNsfwCovers, choices, setBlurNsfwCovers, setCoverBlurChoice };
+}
+
 export function useReadingMode(): {
   /** The Settings value; a title's own mode comes from `useMobileReaderTitleReadingMode`. */
   mode: ReadingModeSetting;

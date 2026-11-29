@@ -905,6 +905,8 @@ export const mobileStringsEn: MobileStrings = {
     privacySection: "Privacy",
     shareCrashReports: "Share crash reports",
     shareCrashReportsHint: "Sends an anonymous report when nemu crashes.",
+    blurExplicitCovers: "Blur explicit covers",
+    blurExplicitCoversHint: "Titles from explicit sources show a blurred cover in the Library. Long-press a title to blur or show its cover.",
     readerDescriptionWithFeedback:
       "Reading direction, scrolling, page layout, and haptics",
     agent: "Nemu Agent",
@@ -1328,6 +1330,8 @@ export const mobileStringsEn: MobileStrings = {
     quickMenuMarkAllRead: "Mark all as read",
     quickMenuAddToCollection: "Add to collection…",
     quickMenuOpenInSource: "Open in {{source}}",
+    quickMenuBlurCover: "Blur cover",
+    quickMenuShowCover: "Show cover",
     libraryRefreshFailedTitle: "Couldn't check for updates",
     libraryRefreshUnavailableDetail: "{{count}} source unavailable",
     catalogUnavailableTitle: "Source directory unavailable",

@@ -258,6 +258,13 @@ export type UserSettings = {
   readerLockPortrait?: boolean;
   /** Outer foldable display: keep the physical camera clear (default false: full screen). */
   readerAvoidCamera?: boolean;
+  /** Library: blur the covers of titles from sources rated NSFW; `undefined` means off. */
+  libraryBlurNsfwCovers?: boolean;
+  /**
+   * Library: the reader's own blur choice per library item (true: blurred),
+   * which wins over `libraryBlurNsfwCovers`. Absent when it matches the setting.
+   */
+  libraryCoverBlurChoices?: Record<string, boolean>;
   mobileChapterListPreferences?: Record<
     string,
     {
