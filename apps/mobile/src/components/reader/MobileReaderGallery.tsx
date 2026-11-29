@@ -2722,7 +2722,9 @@ export function MobileReaderGallery({
         // like the slots). Hidden while zoomed; none for a lone cover page.
         const visualIndexes = visualPageIndexesForMobileReaderSpread(item.spread, mode);
         // Book posture: a wide page alone reads as a printed spread, split at
-        // its centre, each half against the fold edge of its pane.
+        // its centre, each half against the fold edge of its pane. It is still
+        // one page, so it gets no binding shade: on a page of text the shade
+        // ran through the lines across the middle.
         const widePage = item.spread.length === 1 ? displayedPages[item.spread[0]!] : undefined;
         if (
           spreadSlots && spreadSlots.length === 2 && widePage?.imageUri && pageFrameSize
@@ -2738,14 +2740,6 @@ export function MobileReaderGallery({
               <MobileReaderSplitWideHalf part="right" frame={frame} rect={halves[1]}>
                 {renderImage(widePage)}
               </MobileReaderSplitWideHalf>
-              {foldGap ? (
-                <DuoBookSpineShade
-                  leftPage={halves[0]}
-                  rightPage={halves[1]}
-                  spine={foldGap}
-                  visible={!pageZoomActive}
-                />
-              ) : null}
             </View>
           );
         }
