@@ -178,3 +178,78 @@ index e5c8994b1b876f3e91fada747248c732387b653d..38ede50bab5e9456130b9e23170892b5
      // Add new value to front of list and map
      list_.emplace_front(key, value);
      auto [it, _] = map_.insert_or_assign(key, list_.begin());
+diff --git a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm
+--- a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm
++++ b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm
+@@ -327,6 +327,7 @@
+   if (textContainer.maximumNumberOfLines > 0) {
+     [layoutManager ensureLayoutForTextContainer:textContainer];
+     NSRange glyphRange = [layoutManager glyphRangeForTextContainer:textContainer];
++    __block NSRange characterRange = NSMakeRange(NSNotFound, 0);
+     __block int line = 0;
+     [layoutManager
+         enumerateLineFragmentsForGlyphRange:glyphRange
+@@ -340,26 +341,47 @@
+                                      NSRange truncatedRange = [layoutManager
+                                          truncatedGlyphRangeInLineFragmentForGlyphAtIndex:lineGlyphRange.location];
+                                      if (truncatedRange.location != NSNotFound) {
+-                                       NSRange characterRange =
+-                                           [layoutManager characterRangeForGlyphRange:truncatedRange
+-                                                                     actualGlyphRange:nil];
+-                                       if (characterRange.location > 0 && characterRange.length > 0) {
+-                                         // Remove color attributes for truncated range
+-                                         for (NSAttributedStringKey key in
+-                                              @[ NSForegroundColorAttributeName, NSBackgroundColorAttributeName ]) {
+-                                           [textStorage removeAttribute:key range:characterRange];
+-                                           id attribute = [textStorage attribute:key
+-                                                                         atIndex:characterRange.location - 1
+-                                                                  effectiveRange:nil];
+-                                           if (attribute != nullptr) {
+-                                             [textStorage addAttribute:key value:attribute range:characterRange];
+-                                           }
+-                                         }
+-                                       }
++                                       characterRange = [layoutManager characterRangeForGlyphRange:truncatedRange
++                                                                                  actualGlyphRange:nil];
+                                      }
++                                     *stop = YES;
+                                    }
+                                    line++;
+                                  }];
++    if (characterRange.location == NSNotFound || characterRange.location == 0 || characterRange.length == 0) {
++      return;
++    }
++    // The truncated range takes the colours of the character before it. Each
++    // text storage edit invalidates the layout after it, and TextKit lays the
++    // rest of the text out again at once (the edits used to run one by one
++    // inside the line enumeration: a long truncated text held the main thread
++    // for seconds, NEMU-MOBILE-3). A colour that already runs unchanged across
++    // the range is left alone; the rest are edited in one batch.
++    NSMutableArray<NSAttributedStringKey> *keys = [NSMutableArray new];
++    for (NSAttributedStringKey key in @[ NSForegroundColorAttributeName, NSBackgroundColorAttributeName ]) {
++      id before = [textStorage attribute:key atIndex:characterRange.location - 1 effectiveRange:nil];
++      NSRange effectiveRange;
++      id inside = [textStorage attribute:key
++                                 atIndex:characterRange.location
++                   longestEffectiveRange:&effectiveRange
++                                 inRange:characterRange];
++      BOOL same = inside == before || [inside isEqual:before];
++      if (!same || !NSEqualRanges(effectiveRange, characterRange)) {
++        [keys addObject:key];
++      }
++    }
++    if (keys.count == 0) {
++      return;
++    }
++    [textStorage beginEditing];
++    for (NSAttributedStringKey key in keys) {
++      id before = [textStorage attribute:key atIndex:characterRange.location - 1 effectiveRange:nil];
++      [textStorage removeAttribute:key range:characterRange];
++      if (before != nil) {
++        [textStorage addAttribute:key value:before range:characterRange];
++      }
++    }
++    [textStorage endEditing];
+   }
+ }
+ 
