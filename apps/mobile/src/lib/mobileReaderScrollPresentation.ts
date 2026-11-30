@@ -1,3 +1,4 @@
+import type { MobileReaderPageSpacing } from "./mobileReaderPageSpacing";
 import {
   isMobileReaderStripChapter,
   READER_STRIP_PAGE_ASPECT,
@@ -123,8 +124,13 @@ export function mobileReaderScrollPageGaps(
   pageCount: number,
   sizeAt: (index: number) => MobileReaderPageSize | null | undefined,
   viewer?: number | null,
+  spacing: MobileReaderPageSpacing = "auto",
 ): number[] {
   if (!Number.isFinite(pageCount) || pageCount <= 0) return [];
+  if (spacing !== "auto") {
+    const gap = Number(spacing);
+    return Array.from({ length: Math.ceil(pageCount) }, (_, index) => index === 0 ? 0 : gap);
+  }
   const stripChapter = isMobileReaderScrollStripChapter(pageCount, sizeAt, viewer);
   const stripSlice = (index: number) => {
     const size = sizeAt(index);

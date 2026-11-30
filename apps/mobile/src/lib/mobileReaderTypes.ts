@@ -24,6 +24,7 @@ export type ReaderState = {
 export type ReaderSettingsAction =
   | "reading-mode"
   | "scroll-width"
+  | "page-spacing"
   | "two-page-mode"
   | "page-pairing-mode"
   | "page-image-processing"

@@ -1,3 +1,4 @@
+import { MOBILE_READER_PAGE_SPACING_OPTIONS } from "@/lib/mobileReaderPageSpacing";
 import { MobileQuickActionMenu, mobileNativeQuickMenuAvailable } from "@/components/MobileQuickActionMenu";
 import { isMobileReloadCancellation } from "@/data/mobileReloadHandover";
 import { FlatList, type ViewInstance } from "react-native";
@@ -108,6 +109,7 @@ import {
   useMobileFeedbackSettings,
   useMobileReaderPlugins,
   useReadingMode,
+  useMobileReaderPageSpacing,
   useSourceSettings,
 } from "@/data/mobileHooks";
 import type {
@@ -306,7 +308,7 @@ type SourceQuickActionDismissAction =
 
 const readingModes: Array<{
   mode: ReadingModeSetting;
-  labelKey: keyof MobileStrings["reader"];
+  labelKey: "automatic" | "rtl" | "ltr" | "scroll";
 }> = [
   { mode: "auto", labelKey: "automatic" },
   { mode: "rtl", labelKey: "rtl" },
@@ -1964,6 +1966,7 @@ function SettingsScreenContent({
   }>();
   const { tokens, themePreference, setThemePreference } = useNemuTheme();
   const { mode, setMode } = useReadingMode();
+  const { global: globalPageSpacing, setGlobalSpacing } = useMobileReaderPageSpacing();
   const {
     appLanguage,
     effectiveMetadataLanguage,
@@ -3458,6 +3461,36 @@ function SettingsScreenContent({
                     </SettingsSurface>
                     <ExploreSettingsFootnote>{strings.reader.readingModeFooter}</ExploreSettingsFootnote>
                   </View>
+
+                  <SettingsSurface style={styles.rowShell} contentStyle={styles.readerRow}>
+                    <SettingsGroupHeader
+                      icon="reorder-two-outline"
+                      title={strings.reader.defaultPageSpacing}
+                      description={strings.reader.defaultPageSpacingDescription}
+                      pageTitle={shownPageTitle}
+                    />
+                    <View style={styles.nativeSegmentedShell}>
+                      <SettingsSegmentedPicker
+                        accessibilityLabel={strings.reader.defaultPageSpacing}
+                        disabled={settingsActionBusy}
+                        options={MOBILE_READER_PAGE_SPACING_OPTIONS.map((value) => ({
+                          value,
+                          label: strings.reader.pageSpacingOptions[value],
+                        }))}
+                        value={globalPageSpacing}
+                        onSelect={(value) => {
+                          if (value === globalPageSpacing || settingsActionBusy) return;
+                          void runSettingsMutation("page-spacing", async () => {
+                            try {
+                              await setGlobalSpacing(value);
+                            } catch (error) {
+                              await reportSettingsError(error);
+                            }
+                          });
+                        }}
+                      />
+                    </View>
+                  </SettingsSurface>
 
                   <SettingsSurface
                     style={styles.pluginSectionShell}

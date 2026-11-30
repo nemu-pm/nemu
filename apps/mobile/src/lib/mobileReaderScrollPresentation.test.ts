@@ -1,3 +1,5 @@
+import { resolveMobileReaderPageSpacing } from "./mobileReaderPageSpacing";
+import { buildMobileReaderScrollLayout, mobileReaderScrollOffsetForAnchor } from "./mobileReaderScrollLayout";
 import { describe, expect, test } from "bun:test";
 import {
   isMobileReaderScrollStripChapter,
@@ -8,6 +10,30 @@ import {
 
 const manga = { width: 1000, height: 1440 };
 const strip = { width: 800, height: 2400 };
+
+describe("scroll reader spacing preferences", () => {
+  test("missing and invalid settings preserve automatic detection", () => {
+    expect(resolveMobileReaderPageSpacing(undefined, undefined)).toEqual({
+      global: "auto", title: "global", effective: "auto",
+    });
+    expect(resolveMobileReaderPageSpacing("unknown", 16).effective).toBe("auto");
+  });
+
+  test("a title can inherit or explicitly override the global spacing", () => {
+    expect(resolveMobileReaderPageSpacing("16", "global").effective).toBe("16");
+    expect(resolveMobileReaderPageSpacing("16", "auto").effective).toBe("auto");
+    expect(resolveMobileReaderPageSpacing("16", "0").effective).toBe("0");
+  });
+
+  test.each(["0", "8", "16"] as const)("fixed %s pt spacing overrides webtoon detection", (spacing) => {
+    const gap = Number(spacing);
+    const gaps = mobileReaderScrollPageGaps(3, () => strip, 4, spacing);
+    expect(gaps).toEqual([0, gap, gap]);
+    expect(mobileReaderScrollPageGaps(1, () => strip, 4, spacing)).toEqual([0]);
+    const layout = buildMobileReaderScrollLayout([100, 100, 100], gaps, 8);
+    expect(mobileReaderScrollOffsetForAnchor(layout, 2, 0.5)).toBe(250 + gap * 2);
+  });
+});
 
 describe("scroll reader page gaps", () => {
   test("ordinary manga pages keep 8pt between them, none above the first", () => {

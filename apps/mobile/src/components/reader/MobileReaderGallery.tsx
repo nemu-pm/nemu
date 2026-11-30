@@ -361,6 +361,7 @@ type MobileReaderGalleryProps = {
    * meet edge to edge; ordinary pages keep a small gap.
    */
   scrollPageGaps?: readonly number[] | null;
+  scrollSpacing?: MobileReaderGalleryGeometry["scrollSpacing"];
   /**
    * Scroll mode: every page's height and gap, known up front (placeholder or
    * loaded alike). Cells are sized from it and the list gets an exact
@@ -700,6 +701,7 @@ export function MobileReaderGallery({
   scrollPageRenderKeys,
   scrollPageRenderEpoch,
   scrollPageGaps,
+  scrollSpacing,
   scrollPageLayout: scrollPageLayoutProp,
   scrollSideMargin = MOBILE_READER_SCROLL_SIDE_MARGIN,
   segmentedImageFrames,
@@ -1181,6 +1183,7 @@ export function MobileReaderGallery({
   const scrollRowsRef = useRef<{
     mountKey: string;
     keys: string[];
+    spacing: MobileReaderGalleryGeometry["scrollSpacing"];
     layout: MobileReaderScrollLayout | null;
   } | null>(null);
   const scrollHeadShiftRef = useRef<MobileReaderScrollHeadShift | null>(null);
@@ -1407,7 +1410,7 @@ export function MobileReaderGallery({
   useLayoutEffect(() => {
     const previous = scrollRowsRef.current;
     const keys = displayedPages.map((page) => page.id);
-    scrollRowsRef.current = { mountKey: scrollMountKey, keys, layout: scrollPageLayout };
+    scrollRowsRef.current = { mountKey: scrollMountKey, keys, spacing: scrollSpacing, layout: scrollPageLayout };
     if (
       pagedMode ||
       !previous ||
@@ -1418,7 +1421,7 @@ export function MobileReaderGallery({
       return;
     }
     const rows = mobileReaderStripHeadRowShift(previous.keys, keys);
-    if (rows === 0 && previous.layout !== scrollPageLayout) {
+    if (rows === 0 && previous.spacing === scrollSpacing && previous.layout !== scrollPageLayout) {
       // Rows above the reading line resized (no rows added): the same
       // picture must stay at the reading line — checked once the list reports.
       const anchorRow = scrollAnchorRef.current?.pageIndex;
@@ -1524,7 +1527,7 @@ export function MobileReaderGallery({
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the rows changing is the trigger.
-  }, [displayedPages, scrollPageLayout]);
+  }, [displayedPages, scrollPageLayout, scrollSpacing]);
   const scrollIndexViewOffset = useCallback(
     (index: number) =>
       pagedMode || segmentedMode
@@ -1879,6 +1882,7 @@ export function MobileReaderGallery({
       paged: pagedMode,
       extent: pagedMode ? readerPageWidth : readerImageWidth,
       viewport: windowHeight,
+      scrollSpacing,
     };
     listGeometryRef.current = next;
     if (mobileReaderGalleryRelayout(previous, next) !== "reoffset" || !previous) return;
@@ -1933,7 +1937,7 @@ export function MobileReaderGallery({
     };
     listRef.current?.scrollToOffset({ offset: relayout.offset, animated: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- geometry is the trigger; the rest is read at that moment.
-  }, [pagedMode, readerImageWidth, readerPageWidth, scrollMountKey, windowHeight]);
+  }, [pagedMode, readerImageWidth, readerPageWidth, scrollMountKey, scrollSpacing, windowHeight]);
   // Scroll mode: a change of the list's top padding (a safe-area inset that
   // came or went) is compensated by maintainVisibleContentPosition, which
   // moves the offset by the difference and strands the page that far from
@@ -3056,6 +3060,7 @@ export function MobileReaderGallery({
       paged: pagedMode,
       extent: readerImageWidth,
       viewport: windowHeight,
+      scrollSpacing,
     }) === "reoffset"
       ? stripRelayoutAnchor(scrollPageLayout)
       : null;
