@@ -81,6 +81,7 @@ describe("mobileReaderSettingsActionStateFromAction", () => {
   test.each([
     ["reading-mode", "changingReadingMode"],
     ["scroll-width", "changingScrollWidth"],
+    ["page-spacing", "changingScrollWidth"],
     ["two-page-mode", "changingTwoPageMode"],
     ["page-pairing-mode", "changingPagePairingMode"],
     ["page-image-processing", "changingPageImageProcessing"],

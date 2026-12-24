@@ -391,6 +391,7 @@ import {
   useMobileLanguageSettings,
   useMobileReaderPlugins,
   useReadingMode,
+  useMobileReaderPageSpacing,
 } from "@/data/mobileHooks";
 import { useMobileReaderTitleReadingMode } from "@/data/useMobileReaderTitleReadingMode";
 import {
@@ -1641,8 +1642,14 @@ export function ReaderScreen() {
     processPageImages,
     setProcessPageImages,
   } = useReadingMode();
+  const readerSourceViewerKey = makeMobileSourceDetailCacheKey(registryId, sourceId, mangaId);
+  const {
+    title: titlePageSpacing,
+    effective: effectivePageSpacing,
+    setTitleSpacing,
+  } = useMobileReaderPageSpacing(readerSourceViewerKey);
   const { mode, setMode } = useMobileReaderTitleReadingMode(
-    makeMobileSourceDetailCacheKey(registryId, sourceId, mangaId),
+    readerSourceViewerKey,
     readerDefaultMode,
   );
   const {
@@ -3944,7 +3951,6 @@ export function ReaderScreen() {
     && readerWindowLayout.divisions.length > 0
     && readerPose.posture === "flat"
   );
-  const readerSourceViewerKey = makeMobileSourceDetailCacheKey(registryId, sourceId, mangaId);
   const readerImageWidth = pagedMode
     ? isTwoPageMode
       ? Math.max(1, readerSafeContentWidth / 2)
@@ -3960,7 +3966,7 @@ export function ReaderScreen() {
         : [],
     [currentSegmentedImage, pageCount, readerImageWidth],
   );
-  // Vertical list spacing: webtoon strips meet edge to edge; ordinary pages
+  // Automatic vertical list spacing: webtoon strips meet edge to edge; ordinary pages
   // keep 8pt and a side margin below a 100% page width, neither at 100%.
   // Paged mode ignores both.
   const readerScrollPageSpacing = mobileReaderScrollPageSpacing(activeScrollWidthPct);
@@ -3974,11 +3980,14 @@ export function ReaderScreen() {
             readerSourceViewer?.key === readerSourceViewerKey
               ? readerSourceViewer.viewer
               : null,
+            pagedMode ? "auto" : effectivePageSpacing,
             readerScrollPageSpacing,
           ),
     [
       displayedPages.length,
+      effectivePageSpacing,
       galleryPagedMode,
+      pagedMode,
       readerPageSizeAt,
       readerScrollPageSpacing,
       readerSourceViewer,
@@ -4247,7 +4256,13 @@ export function ReaderScreen() {
       );
       return buildMobileReaderScrollLayout(
         ratios.map((ratio) => readerImageWidth * ratio),
-        mobileReaderScrollPageGaps(count, sizeAt, readerStripViewer, readerScrollPageSpacing),
+        mobileReaderScrollPageGaps(
+          count,
+          sizeAt,
+          readerStripViewer,
+          effectivePageSpacing,
+          readerScrollPageSpacing,
+        ),
         readerScrollPageSpacing,
         segment.pages.map((page) => {
           const identity = readerPageIdentityForChapter(segment.chapter.id, page);
@@ -4257,6 +4272,7 @@ export function ReaderScreen() {
     });
     return combineMobileReaderStripLayouts(readerStripRows, layouts);
   }, [
+    effectivePageSpacing,
     readerImageSizes,
     readerImageWidth,
     readerPageIdentityForChapter,
@@ -13651,6 +13667,7 @@ export function ReaderScreen() {
         renderScrollRow={readerStrip ? renderReaderStripRow : undefined}
         renderImageSegment={renderReaderImageSegment}
         scrollPageGaps={readerStripLayout?.gaps ?? readerScrollPageGaps}
+        scrollSpacing={pagedMode ? undefined : effectivePageSpacing}
         scrollPageRenderEpoch={readerScrollPageRenderEpoch}
         scrollPageRenderKeys={readerStripRenderKeys ?? readerScrollPageRenderKeys}
         scrollSideMargin={readerScrollSideMargin}
@@ -13842,6 +13859,10 @@ export function ReaderScreen() {
           visible={readerDisplaySettingsOpen && !endOfChapterPromptVisible}
           mode={mode}
           activeScrollWidthPct={activeScrollWidthPct}
+          titlePageSpacing={titlePageSpacing}
+          onSetTitlePageSpacing={(value) => {
+            void runReaderSettingsAction("page-spacing", () => setTitleSpacing(value));
+          }}
           isTwoPageMode={readerSettingsTwoPage}
           twoPageSupported={readerPageLayoutVisible}
           showPagePairingControls={showPagePairingControls}
@@ -13967,6 +13988,10 @@ export function ReaderScreen() {
           visible={readerDisplaySettingsOpen && !endOfChapterPromptVisible}
           mode={mode}
           activeScrollWidthPct={activeScrollWidthPct}
+          titlePageSpacing={titlePageSpacing}
+          onSetTitlePageSpacing={(value) => {
+            void runReaderSettingsAction("page-spacing", () => setTitleSpacing(value));
+          }}
           isTwoPageMode={readerSettingsTwoPage}
           twoPageSupported={readerPageLayoutVisible}
           showPagePairingControls={showPagePairingControls}

@@ -1,4 +1,5 @@
 import type { SyncSnapshotResourceKey } from "@nemu/core";
+import type { MobileReaderPageSpacing } from "@/lib/mobileReaderPageSpacing";
 
 export {
   makeChapterProgressId,
@@ -195,6 +196,8 @@ export type UserSettings = {
   readingMode?: ReadingMode;
   readerReadingMode?: ReadingModeSetting;
   readerScrollWidthPct?: number;
+  readerScrollPageSpacing?: MobileReaderPageSpacing;
+  readerTitleScrollPageSpacing?: Record<string, MobileReaderPageSpacing>;
   readerTwoPageMode?: boolean;
   /**
    * Page layout for paged reading: single, double or auto (a spread when the

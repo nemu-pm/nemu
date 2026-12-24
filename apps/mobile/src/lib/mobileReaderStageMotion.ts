@@ -1,3 +1,4 @@
+import type { MobileReaderPageSpacing } from "./mobileReaderPageSpacing";
 import type { MobilePoseVeilPlan } from "@/lib/mobileMotion";
 import type { WindowLayoutRect } from "@/lib/mobileWindowLayout";
 
@@ -230,6 +231,7 @@ export type MobileReaderGalleryGeometry = {
   /** Paged: the page width (snap interval). Strip: the image column width. */
   extent: number;
   viewport: number;
+  scrollSpacing?: MobileReaderPageSpacing;
 };
 
 /**
@@ -241,7 +243,9 @@ export function mobileReaderGalleryRelayout(
   next: MobileReaderGalleryGeometry,
 ): "none" | "reoffset" {
   if (!previous || previous.mountKey !== next.mountKey || previous.paged !== next.paged) return "none";
-  return Math.abs(previous.extent - next.extent) >= SAME || Math.abs(previous.viewport - next.viewport) >= SAME
+  return (!next.paged && previous.scrollSpacing !== next.scrollSpacing) ||
+    Math.abs(previous.extent - next.extent) >= SAME ||
+    Math.abs(previous.viewport - next.viewport) >= SAME
     ? "reoffset"
     : "none";
 }

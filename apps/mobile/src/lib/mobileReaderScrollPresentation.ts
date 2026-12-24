@@ -1,3 +1,4 @@
+import type { MobileReaderPageSpacing } from "./mobileReaderPageSpacing";
 import {
   isMobileReaderStripChapter,
   READER_STRIP_PAGE_ASPECT,
@@ -109,8 +110,9 @@ export function isMobileReaderScrollStripChapter(
 }
 
 /**
- * Space above each page of the vertical list (index 0 has none): `spacing`
- * between ordinary pages (`mobileReaderScrollPageSpacing`). Webtoon
+ * Space above each page of the vertical list (index 0 has none). A chosen
+ * `spacing` applies to every page. "auto" puts `autoSpacing` between ordinary
+ * pages (`mobileReaderScrollPageSpacing`). Webtoon
  * strips are one picture cut into slices, so they meet edge to edge: no
  * space anywhere in a strip chapter (`isMobileReaderScrollStripChapter`),
  * nor next to a single strip slice in an otherwise ordinary chapter.
@@ -119,9 +121,14 @@ export function mobileReaderScrollPageGaps(
   pageCount: number,
   sizeAt: (index: number) => MobileReaderPageSize | null | undefined,
   viewer?: number | null,
-  spacing: number = MOBILE_READER_SCROLL_PAGE_SPACING,
+  spacing: MobileReaderPageSpacing = "auto",
+  autoSpacing: number = MOBILE_READER_SCROLL_PAGE_SPACING,
 ): number[] {
   if (!Number.isFinite(pageCount) || pageCount <= 0) return [];
+  if (spacing !== "auto") {
+    const gap = Number(spacing);
+    return Array.from({ length: Math.ceil(pageCount) }, (_, index) => index === 0 ? 0 : gap);
+  }
   const stripChapter = isMobileReaderScrollStripChapter(pageCount, sizeAt, viewer);
   const stripSlice = (index: number) => {
     const size = sizeAt(index);
@@ -139,7 +146,7 @@ export function mobileReaderScrollPageGaps(
     gaps.push(
       index === 0 || stripChapter || stripSlice(index - 1) || stripSlice(index)
         ? 0
-        : spacing,
+        : autoSpacing,
     );
   }
   return gaps;

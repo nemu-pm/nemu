@@ -1,3 +1,8 @@
+import {
+  resolveMobileReaderPageSpacing,
+  type MobileReaderPageSpacing,
+  type MobileReaderTitleSpacing,
+} from "@/lib/mobileReaderPageSpacing";
 import { mobileProfilePreferenceCarry } from "@/lib/mobileProfilePreferences";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { syncMobileJapaneseLearningEnginePreference } from "@/lib/mobileJapaneseLearningEngineSettings";
@@ -938,6 +943,48 @@ export function useMobileLibraryCoverBlur(): {
   );
 
   return { blurNsfwCovers, choices, setBlurNsfwCovers, setCoverBlurChoice };
+}
+
+export function useMobileReaderPageSpacing(titleKey?: string) {
+  const store = useMobileDataStore();
+  const revision = useMobileDataRevision(["settings"]);
+  const [loaded, setLoaded] = useState<{ store: typeof store; settings: Awaited<ReturnType<typeof store.getSettings>> } | null>(null);
+  const settings = loaded?.store === store ? loaded.settings : null;
+
+  useEffect(() => {
+    let active = true;
+    void store.getSettings().then((settings) => {
+      if (active) setLoaded({ store, settings });
+    }).catch(() => {
+      // Automatic spacing is safe when settings cannot be loaded.
+    });
+    return () => { active = false; };
+  }, [revision, store]);
+
+  const setGlobalSpacing = useCallback(async (value: MobileReaderPageSpacing) => {
+    await store.updateSettings((current) => ({ ...current, readerScrollPageSpacing: value }));
+    emitMobileDataChanged("settings");
+  }, [store]);
+
+  const setTitleSpacing = useCallback(async (value: MobileReaderTitleSpacing) => {
+    if (!titleKey) return;
+    await store.updateSettings((current) => {
+      const overrides = { ...current.readerTitleScrollPageSpacing };
+      if (value === "global") delete overrides[titleKey];
+      else overrides[titleKey] = value;
+      return { ...current, readerTitleScrollPageSpacing: overrides };
+    });
+    emitMobileDataChanged("settings");
+  }, [store, titleKey]);
+
+  return {
+    ...resolveMobileReaderPageSpacing(
+      settings?.readerScrollPageSpacing,
+      titleKey ? settings?.readerTitleScrollPageSpacing?.[titleKey] : undefined,
+    ),
+    setGlobalSpacing,
+    setTitleSpacing,
+  };
 }
 
 export function useReadingMode(): {

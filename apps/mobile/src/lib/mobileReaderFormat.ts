@@ -15,7 +15,7 @@ export function mobileReaderSettingsActionStateFromAction(
 ): MobileReaderSettingsActionState {
   return {
     changingReadingMode: action === "reading-mode",
-    changingScrollWidth: action === "scroll-width",
+    changingScrollWidth: action === "scroll-width" || action === "page-spacing",
     changingTwoPageMode: action === "two-page-mode",
     changingPagePairingMode: action === "page-pairing-mode",
     changingPageImageProcessing: action === "page-image-processing",
