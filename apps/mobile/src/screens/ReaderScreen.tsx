@@ -317,6 +317,11 @@ import {
   readerSideBarColumnRect,
 } from "@/components/reader/readerTapZones";
 import {
+  ReaderBrightnessIndicator,
+  useReaderBrightnessSwipe,
+  type ReaderBrightnessIndicatorHandle,
+} from "@/components/reader/ReaderBrightnessSwipe";
+import {
   ReaderPairingShiftToast,
   type ReaderPairingShiftToastState,
 } from "@/components/reader/ReaderPairingShiftToast";
@@ -1658,6 +1663,8 @@ export function ReaderScreen() {
     setKeepAwake: setReaderKeepAwake,
     pageTurnHaptics: readerPageTurnHaptics,
     setPageTurnHaptics: setReaderPageTurnHaptics,
+    brightnessSwipe: readerBrightnessSwipe,
+    setBrightnessSwipe: setReaderBrightnessSwipe,
     outerDisplayView: readerOuterDisplayView,
     outerDisplayViewKnown: readerOuterDisplayViewKnown,
     setOuterDisplayView: setReaderOuterDisplayView,
@@ -3617,6 +3624,20 @@ export function ReaderScreen() {
         .runOnJS(true)
         .onStart(() => readerTwoFingerDoubleTapRef.current()),
     [],
+  );
+  const readerBrightnessIndicatorRef = useRef<ReaderBrightnessIndicatorHandle | null>(null);
+  const readerBrightnessPan = useReaderBrightnessSwipe({
+    enabled: readerBrightnessSwipe && !readerCoverViewShown,
+    leftInset: insets.left,
+    height: readerStageHeight,
+    indicatorRef: readerBrightnessIndicatorRef,
+  });
+  const readerStageGesture = useMemo(
+    () =>
+      readerBrightnessPan
+        ? Gesture.Simultaneous(readerTwoFingerDoubleTap, readerBrightnessPan)
+        : readerTwoFingerDoubleTap,
+    [readerBrightnessPan, readerTwoFingerDoubleTap],
   );
   // What the user chose: changing it re-pairs the whole chapter around the
   // page they are on (that page leads, Komikku-style).
@@ -13647,7 +13668,7 @@ export function ReaderScreen() {
           zoomedReaderPageId === currentDisplayedPageKey
         }
         tapGesturesEnabled={!readerStageTapOwned && !readerCoverViewShown}
-        stageGesture={readerTwoFingerDoubleTap}
+        stageGesture={readerStageGesture}
         pagedMode={galleryPagedMode}
         fitClip={readerFitClip}
         pageTurnAccessibilityEnabled={
@@ -13919,6 +13940,12 @@ export function ReaderScreen() {
               setReaderPageTurnHaptics(!readerPageTurnHaptics),
             );
           }}
+          brightnessSwipe={readerBrightnessSwipe}
+          onToggleBrightnessSwipe={() => {
+            void runReaderSettingsAction("brightness-swipe", () =>
+              setReaderBrightnessSwipe(!readerBrightnessSwipe),
+            );
+          }}
           showOrientationLock={readerOrientationLockAvailable}
           lockPortrait={readerLockPortrait}
           onToggleLockPortrait={() => {
@@ -14018,6 +14045,12 @@ export function ReaderScreen() {
           onTogglePageTurnHaptics={() => {
             void runReaderSettingsAction("page-turn-haptics", () =>
               setReaderPageTurnHaptics(!readerPageTurnHaptics),
+            );
+          }}
+          brightnessSwipe={readerBrightnessSwipe}
+          onToggleBrightnessSwipe={() => {
+            void runReaderSettingsAction("brightness-swipe", () =>
+              setReaderBrightnessSwipe(!readerBrightnessSwipe),
             );
           }}
           showOrientationLock={readerOrientationLockAvailable}
@@ -14133,6 +14166,7 @@ export function ReaderScreen() {
         strings={strings}
         connectivity={readerConnectivity}
       />
+      <ReaderBrightnessIndicator ref={readerBrightnessIndicatorRef} leftInset={insets.left} />
       <ReaderPairingShiftToast
         toast={readerPairingShiftToast}
         onDone={dismissReaderPairingShiftToast}

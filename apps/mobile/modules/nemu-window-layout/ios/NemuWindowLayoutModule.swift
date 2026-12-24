@@ -145,6 +145,16 @@ public final class NemuWindowLayoutModule: Module {
       guard let view = self.appContext?.findView(withTag: viewTag, ofType: UIView.self) else { return }
       MainActor.assumeIsolated { NemuScrollRest.restAtAdjustedTop(view) }
     }.runOnQueue(.main)
+    // The reader's brightness swipe: the brightness of the screen the app is on.
+    Function("screenBrightness") { () -> Double in
+      if Thread.isMainThread {
+        return MainActor.assumeIsolated { NemuScreenBrightness.level }
+      }
+      return DispatchQueue.main.sync { MainActor.assumeIsolated { NemuScreenBrightness.level } }
+    }
+    AsyncFunction("setScreenBrightness") { (level: Double) in
+      MainActor.assumeIsolated { NemuScreenBrightness.level = level }
+    }.runOnQueue(.main)
     AsyncFunction("setAppAppearance") { (appearance: String) in
       MainActor.assumeIsolated { NemuAppAppearance.set(appearance) }
     }.runOnQueue(.main)

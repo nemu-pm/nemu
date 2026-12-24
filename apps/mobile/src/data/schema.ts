@@ -257,6 +257,8 @@ export type UserSettings = {
   readerOuterDisplayView?: "cover" | "pages";
   /** A tap with every page turn; `undefined` means disabled. */
   readerPageTurnHaptics?: boolean;
+  /** Swipe the left edge for brightness; `undefined` means disabled. */
+  readerBrightnessSwipe?: boolean;
   /** Lock the reader to portrait; `undefined` means disabled. */
   readerLockPortrait?: boolean;
   /** Outer foldable display: keep the physical camera clear (default false: full screen). */

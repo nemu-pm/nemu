@@ -1279,6 +1279,7 @@ export const mobileStringsZh: MobileStrings = {
     readerWaitingForNetwork: "等待网络",
     displayKeepAwake: "保持屏幕唤醒",
     displayPageTurnHaptics: "翻页触感",
+    displayBrightnessSwipe: "左边缘滑动调亮度",
     displayLockPortrait: "方向锁定",
     technicalDetails: "技术详情",
     viewAllInSource: "在 {{source}} 中查看全部",

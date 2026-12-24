@@ -196,6 +196,8 @@ export function ReaderSettingsNativePopover({
   onToggleKeepAwake,
   pageTurnHaptics,
   onTogglePageTurnHaptics,
+  brightnessSwipe,
+  onToggleBrightnessSwipe,
   showOrientationLock = true,
   lockPortrait,
   onToggleLockPortrait,
@@ -611,6 +613,13 @@ export function ReaderSettingsNativePopover({
             isOn={pageTurnHaptics}
             onIsOnChange={() => onTogglePageTurnHaptics()}
             modifiers={[formRowIcon("iphone.radiowaves.left.and.right", { toggle: true }), ...busyModifiers]}
+          />
+          <SwiftToggle
+            label={strings.feedback.displayBrightnessSwipe}
+            systemImage={axRows ? undefined : "sun.max"}
+            isOn={brightnessSwipe}
+            onIsOnChange={() => onToggleBrightnessSwipe()}
+            modifiers={[formRowIcon("sun.max", { toggle: true }), ...busyModifiers]}
           />
           {showCameraRow && onSetAvoidCamera ? (
           <SwiftToggle

@@ -30,7 +30,7 @@ import {
 } from "react-native";
 import Animated, { LayoutAnimationConfig, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { hapticSelection } from "@/lib/haptics";
-import { GestureDetector, type GestureType } from "react-native-gesture-handler";
+import { GestureDetector, type GestureType, type LegacyComposedGesture } from "react-native-gesture-handler";
 import { DuoBookSpineShade } from "@/components/duo/DuoBookSpineShade";
 import { mobileDuoSpreadPageRects } from "@/lib/mobileDuoSpine";
 import { READER_CAPSULE_COLORS } from "@/components/reader/ReaderCapsule";
@@ -322,7 +322,7 @@ type MobileReaderGalleryProps = {
    * A gesture the whole stage recognises across pages and spreads (the
    * two-finger double tap for 错开一页). Fixed for the gallery's lifetime.
    */
-  stageGesture?: GestureType;
+  stageGesture?: GestureType | LegacyComposedGesture;
   pagedMode: boolean;
   /**
    * Keeps page-turn screen-reader actions when a paged chapter uses a

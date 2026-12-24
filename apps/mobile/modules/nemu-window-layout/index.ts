@@ -6,6 +6,12 @@ export {
   BarAxisVisibility,
   barAxisViewsAvailable,
 } from "./src/VerticalBarOnlyLeadingItems";
+export {
+  getScreenBrightness,
+  releaseScreenBrightness,
+  screenBrightnessAvailable,
+  setScreenBrightness,
+} from "./src/ScreenBrightness";
 export { setAppAppearance, type AppAppearance } from "./src/AppAppearance";
 export { scrollToAdjustedTop } from "./src/ScrollRest";
 export {

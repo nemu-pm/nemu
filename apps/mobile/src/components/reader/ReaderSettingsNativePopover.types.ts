@@ -90,6 +90,8 @@ export type ReaderSettingsNativePopoverProps = {
   /** Page Turn Haptics (More). */
   pageTurnHaptics: boolean;
   onTogglePageTurnHaptics: () => void;
+  brightnessSwipe: boolean;
+  onToggleBrightnessSwipe: () => void;
   /** Orientation Lock row: only where the reader can rotate (Duo inner display, iPad, Android). */
   showOrientationLock?: boolean;
   lockPortrait: boolean;

@@ -101,6 +101,8 @@ type ReaderDisplaySettingsPopoverProps = {
   onToggleKeepAwake: () => void;
   pageTurnHaptics: boolean;
   onTogglePageTurnHaptics: () => void;
+  brightnessSwipe: boolean;
+  onToggleBrightnessSwipe: () => void;
   /** Orientation Lock row: only where the reader can rotate (Duo inner display, iPad, Android). */
   showOrientationLock?: boolean;
   lockPortrait: boolean;
@@ -220,6 +222,8 @@ export function ReaderDisplaySettingsPopover({
   onToggleKeepAwake,
   pageTurnHaptics,
   onTogglePageTurnHaptics,
+  brightnessSwipe,
+  onToggleBrightnessSwipe,
   showOrientationLock = true,
   lockPortrait,
   onToggleLockPortrait,
@@ -575,6 +579,19 @@ export function ReaderDisplaySettingsPopover({
                 disabled={busy}
                 value={pageTurnHaptics}
                 onValueChange={onTogglePageTurnHaptics}
+              />
+            }
+          />
+
+          <ReaderSettingRow
+            icon="sunny-outline"
+            title={strings.feedback.displayBrightnessSwipe}
+            control={
+              <NemuNativeSwitch
+                accessibilityLabel={strings.feedback.displayBrightnessSwipe}
+                disabled={busy}
+                value={brightnessSwipe}
+                onValueChange={onToggleBrightnessSwipe}
               />
             }
           />

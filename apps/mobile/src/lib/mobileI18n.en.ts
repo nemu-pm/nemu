@@ -1352,6 +1352,7 @@ export const mobileStringsEn: MobileStrings = {
     readerWaitingForNetwork: "Waiting for network",
     displayKeepAwake: "Keep screen awake",
     displayPageTurnHaptics: "Page Turn Haptics",
+    displayBrightnessSwipe: "Brightness Swipe on Left Edge",
     displayLockPortrait: "Orientation Lock",
     technicalDetails: "Technical details",
     viewAllInSource: "View all in {{source}}",

@@ -1363,6 +1363,7 @@ export const mobileStringsJa: MobileStrings = {
     readerWaitingForNetwork: "ネットワークを待機中",
     displayKeepAwake: "画面を常に点灯",
     displayPageTurnHaptics: "ページめくりの触覚",
+    displayBrightnessSwipe: "左端スワイプで明るさ調整",
     displayLockPortrait: "画面の向きをロック",
     technicalDetails: "技術的な詳細",
     viewAllInSource: "{{source}}ですべて表示",

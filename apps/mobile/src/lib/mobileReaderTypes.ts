@@ -30,6 +30,7 @@ export type ReaderSettingsAction =
   | "page-image-processing"
   | "keep-awake"
   | "page-turn-haptics"
+  | "brightness-swipe"
   | "lock-portrait"
   | "page-fit"
   | "page-background"
