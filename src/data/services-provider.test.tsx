@@ -50,6 +50,7 @@ mock.module("@/lib/auth-client", () => ({
   authClient: {
     useSession: () => ({ data: { user: { id: SIGNED_IN_USER_ID } } }),
   },
+  isSessionExpired: async () => false,
   getAuthHeaders: () => ({}),
 }));
 
