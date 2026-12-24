@@ -8,6 +8,7 @@ import {
   type UserOwnedTable,
 } from "./accountDeletionPlan";
 import { runAccountDeletion, type AccountDeletionResult } from "./accountDeletionRun";
+import { appleSigningEnv, resolveAppleClientSecret } from "./appleClientSecret";
 import { revokeAppleAccount } from "./appleRevoke";
 import { r2 } from "./r2";
 
@@ -110,7 +111,7 @@ export const deleteMyAccount = action({
         revokeApple: async (tokens, code) => {
           const result = await revokeAppleAccount(tokens, code, {
             APPLE_CLIENT_ID: process.env.APPLE_CLIENT_ID,
-            APPLE_CLIENT_SECRET: process.env.APPLE_CLIENT_SECRET,
+            APPLE_CLIENT_SECRET: await resolveAppleClientSecret(appleSigningEnv()),
             APPLE_APP_BUNDLE_ID: process.env.APPLE_APP_BUNDLE_ID,
             APPLE_NATIVE_CLIENT_SECRET: process.env.APPLE_NATIVE_CLIENT_SECRET,
           });
