@@ -14166,7 +14166,9 @@ export function ReaderScreen() {
         strings={strings}
         connectivity={readerConnectivity}
       />
-      <ReaderBrightnessIndicator ref={readerBrightnessIndicatorRef} leftInset={insets.left} />
+      <ReaderDarkThemeScope>
+        <ReaderBrightnessIndicator ref={readerBrightnessIndicatorRef} leftInset={insets.left} />
+      </ReaderDarkThemeScope>
       <ReaderPairingShiftToast
         toast={readerPairingShiftToast}
         onDone={dismissReaderPairingShiftToast}

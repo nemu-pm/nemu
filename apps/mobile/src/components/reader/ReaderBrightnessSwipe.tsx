@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { Gesture, type LegacyPanGesture } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useNemuTheme } from "@/design-system";
-import { READER_CHROME_GLASS_BORDER } from "@/components/reader/readerChromeGlass";
+import { READER_CHROME_GLASS_BORDER, READER_CHROME_GLASS_TINT } from "@/components/reader/readerChromeGlass";
 import {
   mobileReaderSwipeBrightness,
   READER_BRIGHTNESS_ACTIVATE_DISTANCE,
@@ -72,7 +72,7 @@ export function useReaderBrightnessSwipe({
   );
 }
 
-/** The level while the edge is swiped. It keeps its own state: a swipe never renders the reader. */
+/** The level while the edge is swiped, dark like the reader's capsules. It keeps its own state: a swipe never renders the reader. */
 export function ReaderBrightnessIndicator({
   ref,
   leftInset,
@@ -124,7 +124,7 @@ export function ReaderBrightnessIndicator({
       <View
         style={[
           styles.surface,
-          { backgroundColor: tokens.card, borderColor: READER_CHROME_GLASS_BORDER[scheme] },
+          { backgroundColor: READER_CHROME_GLASS_TINT[scheme], borderColor: READER_CHROME_GLASS_BORDER[scheme] },
         ]}
       >
         <View style={[styles.track, { backgroundColor: tokens.muted }]}>
