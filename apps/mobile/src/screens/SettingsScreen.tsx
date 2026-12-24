@@ -64,6 +64,8 @@ import { MobileCloudSyncCard } from "@/components/MobileCloudSyncCard";
 import { AccountScreen } from "./AccountScreen";
 import { ExploreSettingsActionGroup, ExploreSettingsFootnote } from "@/components/explore/ExploreSettingsActionGroup";
 import { MobileConfirmationSheet } from "@/components/MobileConfirmationSheet";
+import { MobileAidokuBackupImportSheet } from "@/components/MobileAidokuBackupImportSheet";
+import { useMobileAidokuBackupImport } from "@/components/useMobileAidokuBackupImport";
 import { MobileInlineErrorBanner } from "@/components/MobileInlineErrorBanner";
 import { MobileSettingsSkeleton } from "@/components/MobileSettingsSkeleton";
 import {
@@ -2115,6 +2117,7 @@ function SettingsScreenContent({
     [strings],
   );
   const dataManagement = useMobileDataManagement();
+  const aidokuBackupImport = useMobileAidokuBackupImport(strings);
   const readerPlugins = useMobileReaderPlugins();
   const store = useMobileDataStore();
   const sources = useInstalledSources();
@@ -3950,6 +3953,33 @@ function SettingsScreenContent({
                     strings={strings}
                     onClearAllCache={confirmClearCache}
                   />
+                  {mobileDesignExploreFlag ? (
+                    <ExploreSettingsActionGroup
+                      actions={[
+                        {
+                          key: "import-aidoku-backup",
+                          label: strings.aidokuBackup.action,
+                          busy: aidokuBackupImport.busy,
+                          disabled: settingsActionBusy || aidokuBackupImport.busy,
+                          onPress: aidokuBackupImport.start,
+                        },
+                      ]}
+                      footer={strings.aidokuBackup.footer}
+                    />
+                  ) : (
+                    <SettingsSurface style={styles.rowShell}>
+                      <DataActionRow
+                        icon="download-outline"
+                        title={strings.aidokuBackup.title}
+                        subtitle={strings.aidokuBackup.footer}
+                        actionLabel={strings.settings.importSourceChooseFile}
+                        busy={aidokuBackupImport.busy}
+                        disabled={settingsActionBusy || aidokuBackupImport.busy}
+                        onPress={aidokuBackupImport.start}
+                      />
+                    </SettingsSurface>
+                  )}
+
                   {/* The storage breakdown above owns every cache action;
                       this card is only the full local reset. */}
                   {mobileDesignExploreFlag ? (
@@ -4049,6 +4079,12 @@ function SettingsScreenContent({
               />
             ) : null}
           </MobileConfirmationSheet>
+        ) : null}
+        {activeSection === "data" ? (
+          <MobileAidokuBackupImportSheet
+            strings={strings}
+            controller={aidokuBackupImport.sheet}
+          />
         ) : null}
         {quickActionSource ? (
           <QuickActionSheet

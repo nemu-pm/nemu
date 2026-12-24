@@ -1,0 +1,201 @@
+{
+  "categories" : [
+    "Reading",
+    {
+      "group" : false,
+      "sort" : 1,
+      "title" : "Favorites"
+    },
+    "Empty Shelf",
+    "中文"
+  ],
+  "chapters" : [
+    {
+      "chapter" : 1,
+      "id" : "c1",
+      "lang" : "en",
+      "mangaId" : "md-1",
+      "scanlator" : "Group A",
+      "sourceId" : "en.mangadex",
+      "sourceOrder" : 2,
+      "title" : "Departure",
+      "volume" : 1
+    },
+    {
+      "chapter" : 2,
+      "id" : "c2",
+      "lang" : "en",
+      "mangaId" : "md-1",
+      "sourceId" : "en.mangadex",
+      "sourceOrder" : 1
+    },
+    {
+      "chapter" : 2.5,
+      "id" : "c3",
+      "lang" : "en",
+      "mangaId" : "md-1",
+      "sourceId" : "en.mangadex",
+      "sourceOrder" : 0,
+      "title" : "Extra"
+    }
+  ],
+  "date" : 1735862400,
+  "history" : [
+    {
+      "chapterId" : "c1",
+      "completed" : true,
+      "dateRead" : 1735732800,
+      "mangaId" : "md-1",
+      "progress" : 20,
+      "sourceId" : "en.mangadex",
+      "total" : 20
+    },
+    {
+      "chapterId" : "c2",
+      "completed" : false,
+      "dateRead" : 1735812000,
+      "mangaId" : "md-1",
+      "progress" : 5,
+      "sourceId" : "en.mangadex",
+      "total" : 18
+    },
+    {
+      "chapterId" : "c9",
+      "completed" : true,
+      "dateRead" : 1733040000,
+      "mangaId" : "md-3",
+      "sourceId" : "en.mangadex"
+    },
+    {
+      "chapterId" : "g-c1",
+      "completed" : false,
+      "dateRead" : 1730448000,
+      "mangaId" : "g-1",
+      "progress" : 3,
+      "sourceId" : "en.gone",
+      "total" : 10
+    }
+  ],
+  "library" : [
+    {
+      "categories" : [
+        "Reading",
+        "Favorites"
+      ],
+      "dateAdded" : 1717200000,
+      "lastOpened" : 1735812000,
+      "lastRead" : 1735812000,
+      "lastUpdated" : 1735812000,
+      "mangaId" : "md-1",
+      "sourceId" : "en.mangadex"
+    },
+    {
+      "categories" : [
+        "Favorites"
+      ],
+      "dateAdded" : 1719792000,
+      "lastOpened" : 1719792000,
+      "lastUpdated" : 1719792000,
+      "mangaId" : "md-2",
+      "sourceId" : "en.mangadex"
+    },
+    {
+      "categories" : [
+        "中文"
+      ],
+      "dateAdded" : 1722470400,
+      "lastOpened" : 1722470400,
+      "lastUpdated" : 1722470400,
+      "mangaId" : "cm-1",
+      "sourceId" : "zh.copymanga"
+    },
+    {
+      "dateAdded" : 1725148800,
+      "lastOpened" : 1725148800,
+      "lastUpdated" : 1725148800,
+      "mangaId" : "rk-1",
+      "sourceId" : "ja.rawkuma"
+    },
+    {
+      "categories" : [
+        "Reading"
+      ],
+      "dateAdded" : 1727740800,
+      "lastOpened" : 1727740800,
+      "lastUpdated" : 1727740800,
+      "mangaId" : "g-1",
+      "sourceId" : "en.gone"
+    }
+  ],
+  "manga" : [
+    {
+      "artist" : "Tsukasa Abe",
+      "author" : "Kanehito Yamada",
+      "cover" : "https:\/\/example.test\/md-1.jpg",
+      "desc" : "After the journey.",
+      "id" : "md-1",
+      "nsfw" : 0,
+      "sourceId" : "en.mangadex",
+      "status" : 1,
+      "tags" : [
+        "Fantasy",
+        "Adventure"
+      ],
+      "title" : "Frieren",
+      "url" : "https:\/\/mangadex.org\/title\/md-1",
+      "viewer" : 1
+    },
+    {
+      "artist" : "Ryoko Kui",
+      "author" : "Ryoko Kui",
+      "id" : "md-2",
+      "nsfw" : 0,
+      "sourceId" : "en.mangadex",
+      "status" : 2,
+      "title" : "Dungeon Meshi",
+      "viewer" : 1
+    },
+    {
+      "cover" : "https:\/\/example.test\/cm-1.jpg",
+      "id" : "cm-1",
+      "nsfw" : 0,
+      "sourceId" : "zh.copymanga",
+      "status" : 0,
+      "tags" : [
+        "奇幻"
+      ],
+      "title" : "葬送的芙莉莲",
+      "viewer" : 0
+    },
+    {
+      "id" : "rk-1",
+      "nsfw" : 0,
+      "sourceId" : "ja.rawkuma",
+      "status" : 2,
+      "title" : "ダンジョン飯",
+      "viewer" : 0
+    },
+    {
+      "id" : "g-1",
+      "nsfw" : 0,
+      "sourceId" : "en.gone",
+      "status" : 0,
+      "title" : "Gone Title",
+      "viewer" : 0
+    }
+  ],
+  "name" : "Aidoku Backup",
+  "sourceLists" : [
+    "https:\/\/lists.example.test\/index.min.json"
+  ],
+  "sources" : [
+    "en.mangadex",
+    "zh.copymanga",
+    "ja.rawkuma",
+    "en.gone"
+  ],
+  "trackItems" : [
+
+  ],
+  "version" : "0.7.12"
+}
