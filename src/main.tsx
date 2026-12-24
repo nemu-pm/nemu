@@ -1,4 +1,5 @@
 /* @refresh skip */
+import "./lib/browser-compat" // Before anything that needs what it adds
 import { rememberAuthReturn } from "./lib/auth-resume" // First: restores the URL before the router reads it
 import { StrictMode, useEffect, useState, useMemo, memo } from "react"
 import { createRoot } from "react-dom/client"
