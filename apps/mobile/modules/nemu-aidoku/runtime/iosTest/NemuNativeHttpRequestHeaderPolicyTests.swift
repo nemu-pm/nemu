@@ -4,6 +4,7 @@ import Foundation
 enum NemuNativeHttpRequestHeaderPolicyTests {
   static func main() throws {
     testUserAgentDefaults()
+    testClearanceUserAgent()
     let unicodeHeaders = [
       "Referer":
         "https://mangamura.me/manga/\u{5f8c}\u{5bae}\u{771f}\u{8d0b}\u{5224}\u{5b9a}\u{4eba}/ja/chapter-6-raw/",
@@ -267,6 +268,27 @@ enum NemuNativeHttpRequestHeaderPolicyTests {
         ) == headers
       )
     }
+  }
+
+  /// A stored clearance rides with the User-Agent that solved it, on every
+  /// request of a source that names none; nothing else changes a request.
+  private static func testClearanceUserAgent() {
+    let solver = "Solver-UA/17"
+    func resolve(_ cookie: String?, _ userAgent: String? = nil) -> String? {
+      NemuNativeHttpRequestHeaderPolicy.clearanceUserAgent(
+        cookieHeader: cookie,
+        requestUserAgent: userAgent,
+        solverUserAgent: solver
+      )
+    }
+    let clearance = "cf_clearance" + "=" + "value-1"
+    precondition(resolve(clearance) == solver)
+    precondition(resolve("lang=en; " + clearance + "; theme=dark") == solver)
+    precondition(resolve(clearance, "Custom/1") == nil)
+    precondition(resolve(nil) == nil)
+    precondition(resolve("lang=en") == nil)
+    precondition(resolve("cf_clearance=") == nil)
+    precondition(resolve("x_cf_clearance=1; note=cf_clearance") == nil)
   }
 
   private static func expectFailure(

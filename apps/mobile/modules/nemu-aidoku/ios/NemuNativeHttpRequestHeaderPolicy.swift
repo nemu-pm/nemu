@@ -127,6 +127,32 @@ enum NemuNativeHttpRequestHeaderPolicy {
     return scope.isEmpty ? platformDefault : nil
   }
 
+  /// The User-Agent a source's request must carry once its stored cookies are
+  /// attached, or nil to leave the request alone.
+  ///
+  /// A `cf_clearance` is only honoured next to the User-Agent that solved the
+  /// challenge. A source that names its own UA was solved with that one and
+  /// sends it itself; otherwise the solver presented `solverUserAgent`. The
+  /// runtime's own memory of a challenged host cannot be relied on here: the
+  /// sandbox loads the source afresh for every operation, so a retry after a
+  /// solve went out with the clearance and the HTTP client's UA, was challenged
+  /// again, and the solve looped. The Kotlin twin of this rule is
+  /// `NemuCloudflareUserAgentBindings`.
+  static func clearanceUserAgent(
+    cookieHeader: String?,
+    requestUserAgent: String?,
+    solverUserAgent: String
+  ) -> String? {
+    guard requestUserAgent == nil, let cookieHeader else { return nil }
+    let carriesClearance = cookieHeader.split(separator: ";").contains { pair in
+      let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+      return parts.count == 2
+        && parts[0].trimmingCharacters(in: .whitespaces) == "cf_clearance"
+        && !parts[1].trimmingCharacters(in: .whitespaces).isEmpty
+    }
+    return carriesClearance ? solverUserAgent : nil
+  }
+
   static func apply(
     _ headers: [String: String],
     to request: inout URLRequest

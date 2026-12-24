@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { hapticConfirm, hapticError, hapticSelection } from "@/lib/haptics";
 import { markMobilePerformance } from "@/lib/mobilePerformance";
 import {
+  extractMobileCloudflareSolveUrl,
   isMobileCloudflareError,
   validateMobileCloudflareOperationalUrl,
 } from "@/lib/mobileSourceErrors";
@@ -11,6 +12,7 @@ import {
   reduceNemuAgentSheet,
   resolveNemuAgentAutoSolveUrl,
   resolveNemuAgentSolveCookieScope,
+  resolveNemuAgentSolveKey,
   shouldRetryAfterNemuAgentDismiss,
   type NemuAgentSheetAction,
   type NemuAgentSheetContext,
@@ -60,7 +62,22 @@ export type UseNemuAgentSheetOptions = {
   onSuccess?: () => void;
   /** ms to hold the success state before auto-dismiss + `onSuccess`. */
   successHoldMs?: number;
+  /**
+   * Whether the screen that owns this sheet is the one the user is looking at.
+   * A covered screen stays mounted and its slow requests still fail; it keeps
+   * its inline error and opens nothing over the screen on top. Defaults to true.
+   */
+  focused?: boolean;
 };
+
+/**
+ * How long a solved check stays answered for its source and host. The caller's
+ * retry follows a solve at once, so a challenge inside this window means the
+ * site refused the clearance it had just issued: solving again gives the same
+ * answer, and doing it unasked would solve, retry and reopen without end. The
+ * screen shows its own error and Retry instead.
+ */
+export const NEMU_AGENT_SOLVED_WINDOW_MS = 60_000;
 
 export type NemuAgentSheetController = {
   visible: boolean;
@@ -98,7 +115,22 @@ export function supportsNemuAgentSolver(module: NemuAgentSolverModule): boolean 
   }
 }
 
-export function createUseNemuAgentSheet(module: NemuAgentSolverModule) {
+export function createUseNemuAgentSheet(
+  module: NemuAgentSolverModule,
+  now: () => number = Date.now,
+) {
+  // Shared by every screen's sheet: the clearance a solve adopts belongs to the
+  // source, not to the screen that asked for it.
+  const solvedAt = new Map<string, number>();
+  const wasJustSolved = (key: string | null): boolean => {
+    if (key === null) return false;
+    const at = solvedAt.get(key);
+    if (at === undefined) return false;
+    if (now() - at < NEMU_AGENT_SOLVED_WINDOW_MS) return true;
+    solvedAt.delete(key);
+    return false;
+  };
+
   function useSolverEvent<EventName extends keyof NemuAidokuCfEventsMap>(
     eventName: EventName,
     listener: NemuAidokuCfEventsMap[EventName],
@@ -128,6 +160,13 @@ export function createUseNemuAgentSheet(module: NemuAgentSolverModule) {
       stateRef.current = next;
       setState(next);
     }, []);
+
+    // The source and host the running solve is for.
+    const solveKeyRef = useRef<string | null>(null);
+    const focusedRef = useRef(options.focused !== false);
+    useEffect(() => {
+      focusedRef.current = options.focused !== false;
+    });
 
     // Keep the latest onSuccess in a ref (synced in an effect, not during
     // render) so the stable success-timeout effect always calls the current
@@ -159,7 +198,9 @@ export function createUseNemuAgentSheet(module: NemuAgentSolverModule) {
       "nemuAidokuCfCaptcha",
       useCallback(
         (payload: { url?: string } | undefined) => {
-          void hapticSelection();
+          // Native events reach every mounted screen's sheet; only the one
+          // showing the solve speaks for it.
+          if (stateRef.current.visible) void hapticSelection();
           dispatch({ type: "event", event: "nemuAidokuCfCaptcha", url: payload?.url });
         },
         [dispatch],
@@ -169,7 +210,10 @@ export function createUseNemuAgentSheet(module: NemuAgentSolverModule) {
       "nemuAidokuCfSuccess",
       useCallback(
         (payload: { url?: string } | undefined) => {
-          void hapticConfirm();
+          if (stateRef.current.visible) {
+            void hapticConfirm();
+            if (solveKeyRef.current !== null) solvedAt.set(solveKeyRef.current, now());
+          }
           dispatch({ type: "event", event: "nemuAidokuCfSuccess", url: payload?.url });
         },
         [dispatch],
@@ -179,6 +223,7 @@ export function createUseNemuAgentSheet(module: NemuAgentSolverModule) {
       "nemuAidokuCfFailed",
       useCallback(
         (payload: { url?: string; reason?: string } | undefined) => {
+          if (!stateRef.current.visible) return;
           void hapticError();
           // The sheet localizes only a few reasons; keep the raw code in the
           // diagnostics stream so a live failure can be traced.
@@ -220,6 +265,7 @@ export function createUseNemuAgentSheet(module: NemuAgentSolverModule) {
     const startSolve = useCallback(
       (url: string, context: NemuAgentSheetContext | undefined) => {
         dispatch({ type: "start" });
+        solveKeyRef.current = resolveNemuAgentSolveKey(url, context?.sourceKey);
         // Fire-and-forget: native events drive the rest. A rejection (web
         // shim, missing native module) and a synchronous throw (a native build
         // without the method) both surface as failed instead of escaping
@@ -248,6 +294,15 @@ export function createUseNemuAgentSheet(module: NemuAgentSolverModule) {
     const reportError = useCallback(
       (error: unknown, context?: NemuAgentSheetContext) => {
         if (!isMobileCloudflareError(error)) return false;
+        if (!focusedRef.current) return false;
+        const reportedUrl = extractMobileCloudflareSolveUrl(error);
+        if (
+          reportedUrl !== undefined &&
+          wasJustSolved(resolveNemuAgentSolveKey(reportedUrl, context?.sourceKey))
+        ) {
+          markMobilePerformance("mobile.cloudflare.solve.refused", {});
+          return false;
+        }
         // Where the solver exists the sheet is progress UI, not a prompt: start
         // immediately rather than waiting for a tap. Every reason not to — a
         // report the reducer itself ignores (including one landing mid-solve

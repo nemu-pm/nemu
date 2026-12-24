@@ -179,6 +179,19 @@ export function resolveNemuAgentSolveCookieScope(
   }
 }
 
+/**
+ * What one solve answers for: a host, in one source's cookie jar. Null when
+ * the url names no host.
+ */
+export function resolveNemuAgentSolveKey(
+  url: string,
+  sourceKey: string | undefined,
+): string | null {
+  const host = /^https:\/\/([^/?#]+)/i.exec(url)?.[1]?.toLowerCase();
+  if (!host) return null;
+  return `${resolveNemuAgentSolveCookieScope(sourceKey) ?? ""}|${host}`;
+}
+
 export function shouldOfferNemuAgentVerificationAction(
   status: NemuAgentSheetStatus,
   secureVerificationAvailable: boolean,

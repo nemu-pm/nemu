@@ -2653,6 +2653,13 @@ public class NemuAidokuModule: Module {
       url: url,
       cookieStorage: cookieStorage
     )
+    if let userAgent = NemuNativeHttpRequestHeaderPolicy.clearanceUserAgent(
+      cookieHeader: urlRequest.value(forHTTPHeaderField: "Cookie"),
+      requestUserAgent: urlRequest.value(forHTTPHeaderField: "User-Agent"),
+      solverUserAgent: nemuAidokuDefaultUserAgent
+    ) {
+      urlRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+    }
 
     if let body = request.body, let bodyData = body.data(using: .utf8) {
       urlRequest.httpBody = bodyData

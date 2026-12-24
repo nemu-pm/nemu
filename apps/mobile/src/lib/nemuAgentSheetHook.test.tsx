@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { Window } from "happy-dom";
 import {
   createUseNemuAgentSheet,
+  NEMU_AGENT_SOLVED_WINDOW_MS,
   type NemuAgentSolverModule,
 } from "./nemuAgentSheetHook";
 import type {
@@ -257,5 +258,104 @@ describe("useNemuAgentSheet", () => {
     expect(fake.solves).toHaveLength(2);
     await flush();
     expect(result.current.status).toBe("failed");
+  });
+
+  test("a site that refuses its own clearance does not reopen the sheet", async () => {
+    // The endless popup: solve, retry, challenged again, solve…
+    const fake = makeModule();
+    let clock = 1_000;
+    const useSheet = createUseNemuAgentSheet(fake.module, () => clock);
+    const context = { sourceKey: "aidoku-community:multi.example" };
+    let retries = 0;
+    let sheet: ReturnType<typeof useSheet> | null = null;
+    const { result } = renderHook(() => {
+      sheet = useSheet({
+        successHoldMs: 5,
+        onSuccess: () => {
+          retries += 1;
+          sheet?.reportError(cloudflareError(URL_A), context);
+        },
+      });
+      return sheet;
+    });
+
+    act(() => {
+      result.current.reportError(cloudflareError(URL_A), context);
+    });
+    fake.emit("nemuAidokuCfSuccess", { url: URL_A });
+    await wait(40);
+
+    expect(retries).toBe(1);
+    expect(fake.solves).toHaveLength(1);
+    expect(result.current.visible).toBe(false);
+
+    // Another source's challenge on the same host is its own check.
+    act(() => {
+      result.current.reportError(cloudflareError(URL_A), { sourceKey: "aidoku-community:multi.other" });
+    });
+    expect(fake.solves).toHaveLength(2);
+    act(() => result.current.dismiss());
+
+    // Later the clearance may simply have expired: ask again.
+    clock += NEMU_AGENT_SOLVED_WINDOW_MS;
+    act(() => {
+      result.current.reportError(cloudflareError(URL_A), context);
+    });
+    expect(fake.solves).toHaveLength(3);
+  });
+
+  test("the solved window is shared between screens", () => {
+    const fake = makeModule();
+    const useSheet = createUseNemuAgentSheet(fake.module);
+    const search = renderHook(() => useSheet({ successHoldMs: 10_000 }));
+    const detail = renderHook(() => useSheet());
+
+    act(() => {
+      search.result.current.reportError(cloudflareError(URL_A));
+    });
+    fake.emit("nemuAidokuCfSuccess", { url: URL_A });
+    act(() => {
+      detail.result.current.reportError(cloudflareError(URL_A));
+    });
+
+    expect(detail.result.current.visible).toBe(false);
+    expect(fake.solves).toHaveLength(1);
+  });
+
+  test("a cancelled solve can be asked for again at once", () => {
+    const fake = makeModule();
+    const useSheet = createUseNemuAgentSheet(fake.module);
+    const { result } = renderHook(() => useSheet());
+
+    act(() => {
+      result.current.reportError(cloudflareError(URL_A));
+    });
+    act(() => result.current.dismiss());
+    act(() => {
+      result.current.reportError(cloudflareError(URL_A));
+    });
+
+    expect(fake.solves).toHaveLength(2);
+    expect(result.current.visible).toBe(true);
+  });
+
+  test("a screen the user has left opens no sheet", () => {
+    const fake = makeModule();
+    const useSheet = createUseNemuAgentSheet(fake.module);
+    const { result, rerender } = renderHook(({ focused }) => useSheet({ focused }), {
+      initialProps: { focused: false },
+    });
+
+    act(() => {
+      expect(result.current.reportError(cloudflareError(URL_A))).toBe(false);
+    });
+    expect(result.current.visible).toBe(false);
+    expect(fake.solves).toHaveLength(0);
+
+    rerender({ focused: true });
+    act(() => {
+      expect(result.current.reportError(cloudflareError(URL_A))).toBe(true);
+    });
+    expect(fake.solves).toHaveLength(1);
   });
 });

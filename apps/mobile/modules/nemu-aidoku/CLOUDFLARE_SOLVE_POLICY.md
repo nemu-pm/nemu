@@ -45,6 +45,14 @@ document is on screen": a mitigated main-frame response or the `_cf_chl_opt` mar
 The fixture's `challengeNeedsUser` column maps to `needsInteraction` on iOS and to
 `documentChallenged = probeInterstitial = true` on Android.
 
+**User-Agent of a solved source's requests.** A clearance only works next to the UA that
+solved it. The iOS solver presents the source's own UA or the Aidoku default, so native adds
+the default to any scoped request that carries `cf_clearance` and names no UA
+(`NemuNativeHttpRequestHeaderPolicy.clearanceUserAgent`). Android solves with a Chrome UA and
+binds it to the clearance value (`NemuCloudflareUserAgentBindings`). Neither relies on the
+runtime's own list of challenged hosts: the sandbox reloads the source for every operation,
+so that list is empty on the retry.
+
 **`not-challenged` (Android only).** Android ends a solve early, after
 `NOT_CHALLENGED_GRACE_MS` (4 s), when the challenge host served the WebView its
 real page without ever challenging it (`isUnchallengedLoad`; rows under
