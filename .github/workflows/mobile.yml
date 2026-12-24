@@ -575,6 +575,8 @@ jobs:
             modules/nemu-japanese-learning/iosTest/NemuMangaOcrPostprocessTests.swift \
             -o "$test_dir/ocr-postprocess-tests"
           "$test_dir/ocr-postprocess-tests"
+      - name: Test the JSC runtime's object lifetimes
+        run: bun test ./apps/mobile/src/lib/jscRuntimeLifetime.test.ts
       - name: Build iOS Release device app
         working-directory: apps/mobile/ios
         run: |
