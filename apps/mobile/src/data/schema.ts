@@ -267,7 +267,7 @@ export type UserSettings = {
   libraryBlurNsfwCovers?: boolean;
   /**
    * Library: the reader's own blur choice per library item (true: blurred),
-   * which wins over `libraryBlurNsfwCovers`. Absent when it matches the setting.
+   * used while `libraryBlurNsfwCovers` is on. Absent when it matches the setting.
    */
   libraryCoverBlurChoices?: Record<string, boolean>;
   mobileChapterListPreferences?: Record<

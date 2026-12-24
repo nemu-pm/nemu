@@ -51,10 +51,16 @@ describe("getMobileLibraryCoverBlur", () => {
 
   test("the title's own choice wins", () => {
     expect(
-      getMobileLibraryCoverBlur(entry("en.safe"), sources, { blurNsfwCovers: false, choices: { item: true } }),
+      getMobileLibraryCoverBlur(entry("en.safe"), sources, { blurNsfwCovers: true, choices: { item: true } }),
     ).toEqual({ blurred: true, blurredBySetting: false });
     expect(
       getMobileLibraryCoverBlur(entry("en.explicit"), sources, { blurNsfwCovers: true, choices: { item: false } }),
     ).toEqual({ blurred: false, blurredBySetting: true });
+  });
+
+  test("with the setting off, a title chosen for blurring shows its cover", () => {
+    expect(
+      getMobileLibraryCoverBlur(entry("en.safe"), sources, { blurNsfwCovers: false, choices: { item: true } }),
+    ).toEqual({ blurred: false, blurredBySetting: false });
   });
 });

@@ -2,10 +2,11 @@
 export const NSFW_SOURCE_CONTENT_RATING = 2;
 
 /**
- * Whether the Library shows a title's cover blurred. The reader's own choice
- * for the title wins; otherwise, with "Blur NSFW Covers" on, a title from a
- * source rated NSFW is blurred. Suggestive sources (MangaDex and other mixed
- * catalogs) are not: their rating says little about one title.
+ * Whether the Library shows a title's cover blurred. Never with "Blur NSFW
+ * Covers" off. With it on, the reader's own choice for the title wins, and
+ * otherwise a title from a source rated NSFW is blurred. Suggestive sources
+ * (MangaDex and other mixed catalogs) are not: their rating says little about
+ * one title.
  */
 export function isLibraryCoverBlurred({
   choice,
@@ -18,9 +19,9 @@ export function isLibraryCoverBlurred({
   /** The content ratings of the title's installed sources. */
   sourceContentRatings: readonly (number | undefined)[];
 }): boolean {
-  if (choice !== undefined) return choice;
+  if (!blurNsfwSources) return false;
   return (
-    blurNsfwSources &&
+    choice ??
     sourceContentRatings.some((rating) => (rating ?? 0) >= NSFW_SOURCE_CONTENT_RATING)
   );
 }

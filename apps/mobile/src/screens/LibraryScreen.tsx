@@ -2213,18 +2213,21 @@ export function LibraryScreen({
         },
       });
     }
-    const coverBlur = getEntryCoverBlur(entry);
-    actions.push({
-      id: coverBlur.blurred ? "showCover" : "blurCover",
-      label: coverBlur.blurred ? strings.feedback.quickMenuShowCover : strings.feedback.quickMenuBlurCover,
-      icon: coverBlur.blurred ? "eye-outline" : "eye-off-outline",
-      onPress: () => {
-        setQuickActionEntry(null);
-        void setCoverBlurChoice(entry.item.libraryItemId, libraryCoverBlurChoiceAfterToggle(coverBlur)).catch(
-          () => undefined,
-        );
-      },
-    });
+    // Part of the cover blur setting: with it off, the menu has no blur item.
+    if (blurNsfwCovers) {
+      const coverBlur = getEntryCoverBlur(entry);
+      actions.push({
+        id: coverBlur.blurred ? "showCover" : "blurCover",
+        label: coverBlur.blurred ? strings.feedback.quickMenuShowCover : strings.feedback.quickMenuBlurCover,
+        icon: coverBlur.blurred ? "eye-outline" : "eye-off-outline",
+        onPress: () => {
+          setQuickActionEntry(null);
+          void setCoverBlurChoice(entry.item.libraryItemId, libraryCoverBlurChoiceAfterToggle(coverBlur)).catch(
+            () => undefined,
+          );
+        },
+      });
+    }
     actions.push({
       id: "remove",
       label: strings.mangaDetail.removeFromLibrary,
@@ -2239,6 +2242,7 @@ export function LibraryScreen({
   }, [
     installedSources.data,
     strings,
+    blurNsfwCovers,
     getEntryCoverBlur,
     handleQuickActionMarkAllRead,
     handleQuickActionRemove,
