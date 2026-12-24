@@ -332,6 +332,15 @@ describe("native HTTP SSRF policy", () => {
     expect(proxy).not.toContain("allowFailover = true");
   });
 
+  test("iOS 17 answers the loopback proxy's challenge itself (#46)", () => {
+    const proxy = read("ios/NemuNativeHttpLoopbackProxy.swift");
+    // ProxyConfiguration on early iOS 17 drops the applied credential and the
+    // system asks the user for it: harden and the plain-HTTP header must both
+    // start at iOS 18, or one of the two paths runs without a credential.
+    expect(proxy.match(/#available\(iOS 18\.0, tvOS 18\.0, macOS 15\.0, \*\)/g)).toHaveLength(2);
+    expect(proxy).not.toContain("#available(iOS 17");
+  });
+
   test("the iOS Cloudflare solver never evaluates script in the challenge page", () => {
     // Every public WKWebView script-evaluation API runs with a forced user
     // gesture, which hands the page sticky user activation before anyone

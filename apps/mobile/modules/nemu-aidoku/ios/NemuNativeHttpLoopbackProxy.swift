@@ -43,9 +43,9 @@ enum NemuNativeHttpProxyRequestError: Error {
 /**
  * One authenticated request accepted by Nemu's process-local HTTP proxy.
  *
- * iOS 17+ uses an HTTP CONNECT ProxyConfiguration for every TCP origin. The
- * legacy iOS 16 URL loading stack uses CONNECT for HTTPS and absolute-form HTTP
- * requests, so both forms are parsed. Plain HTTP is deliberately made
+ * iOS 18+ uses an HTTP CONNECT ProxyConfiguration for every TCP origin. The
+ * proxy dictionary of iOS 16 and 17 uses CONNECT for HTTPS and absolute-form
+ * HTTP requests, so both forms are parsed. Plain HTTP is deliberately made
  * single-request (`Connection: close`) to ensure every destination is resolved
  * and pinned independently.
  */
@@ -630,10 +630,16 @@ final class NemuNativeHttpLoopbackProxy: @unchecked Sendable {
   }
 
   /** Applies an explicit, no-failover proxy. A listener startup failure points
-   * at the closed loopback port 1, failing source networking closed. */
+   * at the closed loopback port 1, failing source networking closed.
+   *
+   * iOS 17 has ProxyConfiguration, but its first releases never send the
+   * applied credential (r. 113346270): the 407 went to the system, which
+   * asked the user for the password of "HTTP proxy 127.0.0.1" (#46), and
+   * every source request failed. The session delegate is not asked on that
+   * path, so iOS 17 keeps the proxy dictionary, whose challenge it answers. */
   func harden(_ configuration: URLSessionConfiguration, scope: String? = nil) {
     let configuredPort = port ?? 1
-    if #available(iOS 17.0, tvOS 17.0, macOS 14.0, *) {
+    if #available(iOS 18.0, tvOS 18.0, macOS 15.0, *) {
       guard let endpointPort = NWEndpoint.Port(rawValue: configuredPort) else {
         return
       }
@@ -678,13 +684,13 @@ final class NemuNativeHttpLoopbackProxy: @unchecked Sendable {
     ]
   }
 
-  /// iOS 16 surfaces HTTPS proxy authentication challenges but returns a 407
+  /// The proxy dictionary surfaces HTTPS authentication challenges but returns a 407
   /// as an ordinary response for absolute-form HTTP. Authenticate that one
   /// legacy form preemptively; the loopback proxy strips the hop-by-hop field
-  /// before forwarding it. iOS 17+ applies credentials to its CONNECT proxy.
+  /// before forwarding it. iOS 18+ applies credentials to its CONNECT proxy.
   func authorizeLegacyPlainHttp(_ request: inout URLRequest, scope: String? = nil) {
     guard request.url?.scheme?.lowercased() == "http" else { return }
-    if #available(iOS 17.0, tvOS 17.0, macOS 14.0, *) { return }
+    if #available(iOS 18.0, tvOS 18.0, macOS 15.0, *) { return }
     request.setValue(
       "Basic \(basicToken(forScope: scope))",
       forHTTPHeaderField: "Proxy-Authorization"
