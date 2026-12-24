@@ -18,12 +18,15 @@ export function ExploreMenuPill({
   actions,
   onPressAction,
   accent = false,
+  accessibilityLabel = label,
 }: {
   label: string;
   actions: MenuActions;
   onPressAction: PressAction;
   /** Selected look: the label in the accent colour (a menu that holds a value). */
   accent?: boolean;
+  /** Spoken instead of `label` (a value whose name stands beside the pill). */
+  accessibilityLabel?: string;
 }) {
   const { tokens } = useNemuTheme();
   const content = (
@@ -45,13 +48,13 @@ export function ExploreMenuPill({
     <MenuView actions={actions} onPressAction={onPressAction} style={styles.menu}>
       {glassViewAvailable ? (
         <ExploreGlass interactive style={styles.glass}>
-          <View accessibilityLabel={label} accessibilityRole="button" style={styles.pill}>
+          <View accessibilityLabel={accessibilityLabel} accessibilityRole="button" style={styles.pill}>
             {content}
           </View>
         </ExploreGlass>
       ) : (
         <View
-          accessibilityLabel={label}
+          accessibilityLabel={accessibilityLabel}
           accessibilityRole="button"
           style={[styles.pill, { backgroundColor: nemuColorWithAlpha(tokens.foreground, 0.07) }]}
         >

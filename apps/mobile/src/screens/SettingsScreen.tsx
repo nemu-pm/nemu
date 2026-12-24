@@ -12,6 +12,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { ExploreMenuPill } from "@/components/explore/ExploreMenuPill";
 import { ExploreSettingsGroup } from "@/components/explore/ExploreSettingsGroup";
 import { ExploreSettingsGlyph } from "@/components/explore/ExploreSettingsGlyph";
 import { mobileDesignExploreFlag } from "@/lib/mobileDesignExplore";
@@ -3599,39 +3600,38 @@ function SettingsScreenContent({
                           }}
                         />
                       </View>
+                      <View style={[styles.pageSpacingRow, { borderTopColor: tokens.border }]}>
+                        <NemuText style={[styles.pageSpacingTitle, { color: tokens.foreground }]}>
+                          {strings.reader.defaultPageSpacing}
+                        </NemuText>
+                        <ExploreMenuPill
+                          accent
+                          label={strings.reader.pageSpacingOptions[globalPageSpacing]}
+                          accessibilityLabel={`${strings.reader.defaultPageSpacing}, ${strings.reader.pageSpacingOptions[globalPageSpacing]}`}
+                          actions={MOBILE_READER_PAGE_SPACING_OPTIONS.map((value) => ({
+                            id: value,
+                            title: strings.reader.pageSpacingOptions[value],
+                            state: value === globalPageSpacing ? ("on" as const) : ("off" as const),
+                          }))}
+                          onPressAction={({ nativeEvent }) => {
+                            const value = MOBILE_READER_PAGE_SPACING_OPTIONS.find(
+                              (option) => option === nativeEvent.event,
+                            );
+                            if (!value || value === globalPageSpacing || settingsActionBusy) return;
+                            void hapticSelection();
+                            void runSettingsMutation("page-spacing", async () => {
+                              try {
+                                await setGlobalSpacing(value);
+                              } catch (error) {
+                                await reportSettingsError(error);
+                              }
+                            });
+                          }}
+                        />
+                      </View>
                     </SettingsSurface>
                     <ExploreSettingsFootnote>{strings.reader.readingModeFooter}</ExploreSettingsFootnote>
                   </View>
-
-                  <SettingsSurface style={styles.rowShell} contentStyle={styles.readerRow}>
-                    <SettingsGroupHeader
-                      icon="reorder-two-outline"
-                      title={strings.reader.defaultPageSpacing}
-                      description={strings.reader.defaultPageSpacingDescription}
-                      pageTitle={shownPageTitle}
-                    />
-                    <View style={styles.nativeSegmentedShell}>
-                      <SettingsSegmentedPicker
-                        accessibilityLabel={strings.reader.defaultPageSpacing}
-                        disabled={settingsActionBusy}
-                        options={MOBILE_READER_PAGE_SPACING_OPTIONS.map((value) => ({
-                          value,
-                          label: strings.reader.pageSpacingOptions[value],
-                        }))}
-                        value={globalPageSpacing}
-                        onSelect={(value) => {
-                          if (value === globalPageSpacing || settingsActionBusy) return;
-                          void runSettingsMutation("page-spacing", async () => {
-                            try {
-                              await setGlobalSpacing(value);
-                            } catch (error) {
-                              await reportSettingsError(error);
-                            }
-                          });
-                        }}
-                      />
-                    </View>
-                  </SettingsSurface>
 
                   <SettingsSurface
                     style={styles.pluginSectionShell}
@@ -4784,6 +4784,21 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: MOBILE_SETTINGS_GROUP_INSET,
     paddingVertical: 12,
+  },
+  pageSpacingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginHorizontal: -MOBILE_SETTINGS_GROUP_INSET,
+    paddingHorizontal: MOBILE_SETTINGS_GROUP_INSET,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  pageSpacingTitle: {
+    flex: 1,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: nemuFontWeight.semibold,
   },
   appearanceRow: {
     gap: 14,

@@ -600,7 +600,6 @@ export type MobileStrings = {
     pageWidth: string;
     pageSpacing: string;
     defaultPageSpacing: string;
-    defaultPageSpacingDescription: string;
     pageSpacingOptions: Record<"auto" | "global" | "0" | "8" | "16", string>;
     /** Reader settings: the secondary section below the layout controls. */
     moreSettings: string;
