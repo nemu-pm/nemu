@@ -1,4 +1,8 @@
 import { StyleSheet, View } from "react-native";
+import {
+  MobileAidokuBackupImportNativeSheet,
+  mobileAidokuBackupImportNativeSheetAvailable,
+} from "@/components/MobileAidokuBackupImportNativeSheet";
 import { MobileConfirmationSheet } from "@/components/MobileConfirmationSheet";
 import { MobileSheetSelectionIndicator } from "@/components/MobileSheetSelectionIndicator";
 import {
@@ -62,6 +66,9 @@ export function MobileAidokuBackupImportSheet({
       : null,
   ].filter((note): note is string => note !== null);
 
+  if (mobileAidokuBackupImportNativeSheetAvailable) {
+    return <MobileAidokuBackupImportNativeSheet strings={strings} controller={controller} notes={notes} />;
+  }
   return (
     <MobileConfirmationSheet
       visible={controller.visible}

@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { MobileAidokuBackupImportProvider } from "@/components/MobileAidokuBackupImportProvider";
 import { MobileTabBarInsetReporter } from "@/components/MobileTabBarInsetReporter";
 import { createNemuNativeStackScreenOptions, useNemuTheme } from "@/design-system";
 import { renderMobileScreenLayout } from "@/lib/MobileWindowLayoutContext";
@@ -23,7 +24,7 @@ export default function SettingsLayout() {
   const { tokens } = useNemuTheme();
 
   return (
-    <>
+    <MobileAidokuBackupImportProvider>
       {/* Measures the native tab bar for app-wide overlays (toast). */}
       <MobileTabBarInsetReporter />
       <Stack
@@ -51,6 +52,6 @@ export default function SettingsLayout() {
               : {}}
         />
       </Stack>
-    </>
+    </MobileAidokuBackupImportProvider>
   );
 }

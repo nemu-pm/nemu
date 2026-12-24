@@ -64,8 +64,7 @@ import { MobileCloudSyncCard } from "@/components/MobileCloudSyncCard";
 import { AccountScreen } from "./AccountScreen";
 import { ExploreSettingsActionGroup, ExploreSettingsFootnote } from "@/components/explore/ExploreSettingsActionGroup";
 import { MobileConfirmationSheet } from "@/components/MobileConfirmationSheet";
-import { MobileAidokuBackupImportSheet } from "@/components/MobileAidokuBackupImportSheet";
-import { useMobileAidokuBackupImport } from "@/components/useMobileAidokuBackupImport";
+import { useAidokuBackupImport } from "@/components/MobileAidokuBackupImportProvider";
 import { MobileInlineErrorBanner } from "@/components/MobileInlineErrorBanner";
 import { MobileSettingsSkeleton } from "@/components/MobileSettingsSkeleton";
 import {
@@ -2117,7 +2116,7 @@ function SettingsScreenContent({
     [strings],
   );
   const dataManagement = useMobileDataManagement();
-  const aidokuBackupImport = useMobileAidokuBackupImport(strings);
+  const aidokuBackupImport = useAidokuBackupImport();
   const readerPlugins = useMobileReaderPlugins();
   const store = useMobileDataStore();
   const sources = useInstalledSources();
@@ -4079,12 +4078,6 @@ function SettingsScreenContent({
               />
             ) : null}
           </MobileConfirmationSheet>
-        ) : null}
-        {activeSection === "data" ? (
-          <MobileAidokuBackupImportSheet
-            strings={strings}
-            controller={aidokuBackupImport.sheet}
-          />
         ) : null}
         {quickActionSource ? (
           <QuickActionSheet
