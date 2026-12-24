@@ -1198,6 +1198,7 @@ export type MobileStrings = {
     /** Reader settings, More: a tap with every page turn. */
     displayPageTurnHaptics: string;
     displayBrightnessSwipe: string;
+    displayBrightnessSwipeFootnote: string;
     displayLockPortrait: string;
     viewAllInSource: string;
   };

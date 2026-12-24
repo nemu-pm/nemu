@@ -586,6 +586,7 @@ export function ReaderDisplaySettingsPopover({
           <ReaderSettingRow
             icon="sunny-outline"
             title={strings.feedback.displayBrightnessSwipe}
+            description={strings.feedback.displayBrightnessSwipeFootnote}
             control={
               <NemuNativeSwitch
                 accessibilityLabel={strings.feedback.displayBrightnessSwipe}

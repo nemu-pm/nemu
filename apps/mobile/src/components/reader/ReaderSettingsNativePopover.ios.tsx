@@ -614,13 +614,6 @@ export function ReaderSettingsNativePopover({
             onIsOnChange={() => onTogglePageTurnHaptics()}
             modifiers={[formRowIcon("iphone.radiowaves.left.and.right", { toggle: true }), ...busyModifiers]}
           />
-          <SwiftToggle
-            label={strings.feedback.displayBrightnessSwipe}
-            systemImage={axRows ? undefined : "sun.max"}
-            isOn={brightnessSwipe}
-            onIsOnChange={() => onToggleBrightnessSwipe()}
-            modifiers={[formRowIcon("sun.max", { toggle: true }), ...busyModifiers]}
-          />
           {showCameraRow && onSetAvoidCamera ? (
           <SwiftToggle
             label={strings.reader.avoidCamera}
@@ -658,6 +651,16 @@ export function ReaderSettingsNativePopover({
                 modifiers={[formRowIcon("checkmark.circle"), ...(saving ? [swiftDisabled(true)] : [])]}
               />
             ) : null}
+        </SwiftSection>
+        {/* On its own: the footer says where to swipe, for this row alone. */}
+        <SwiftSection footer={<SwiftText>{strings.feedback.displayBrightnessSwipeFootnote}</SwiftText>}>
+          <SwiftToggle
+            label={strings.feedback.displayBrightnessSwipe}
+            systemImage={axRows ? undefined : "sun.max"}
+            isOn={brightnessSwipe}
+            onIsOnChange={() => onToggleBrightnessSwipe()}
+            modifiers={[formRowIcon("sun.max", { toggle: true }), ...busyModifiers]}
+          />
         </SwiftSection>
       </>
   );
@@ -698,6 +701,7 @@ export function ReaderSettingsNativePopover({
         strings.reader.markComplete,
         pageFootnote,
         strings.reader.spreadPairingFootnote,
+        strings.feedback.displayBrightnessSwipeFootnote,
         axRows,
       ])}
       modifiers={[
