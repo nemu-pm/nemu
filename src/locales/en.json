@@ -263,6 +263,7 @@
     "dataManagement": "Data Management",
     "clearCache": "Clear Cache",
     "clearCacheDescription": "Remove downloaded source files and cached data",
+    "privacy": "Privacy",
     "shareCrashReports": "Share crash reports",
     "shareCrashReportsDescription": "Sends an anonymous report when nemu crashes.",
     "clear": "Clear",

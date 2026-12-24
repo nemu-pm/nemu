@@ -5,7 +5,7 @@ import { z } from "zod"
 import { buildPromptConfig } from "./prompts/nemu_chat"
 import { getHttpSession } from "./auth"
 
-const MODEL = "anthropic/claude-sonnet-4-5"
+const MODEL = "anthropic/claude-sonnet-4-6"
 const MAX_INPUT_TOKENS_BUDGET = 80_000
 const CTX_SNAPSHOT_PREFIX = "NEMU_CTX_SNAPSHOT_V1"
 const EPHEMERAL_PREFIX = "NEMU_EPHEMERAL_V1"

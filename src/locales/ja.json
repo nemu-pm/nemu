@@ -263,6 +263,7 @@
     "dataManagement": "データ管理",
     "clearCache": "キャッシュをクリア",
     "clearCacheDescription": "ダウンロードしたソースファイルとキャッシュデータを削除します",
+    "privacy": "プライバシー",
     "shareCrashReports": "クラッシュレポートを共有",
     "shareCrashReportsDescription": "nemu がクラッシュしたときに匿名のレポートを送信します",
     "clear": "クリア",
