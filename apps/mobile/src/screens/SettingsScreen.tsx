@@ -63,7 +63,7 @@ import { MobileAboutSheet } from "@/components/MobileAboutSheet";
 import { MobileAgentStatusCard } from "@/components/MobileAgentStatusCard";
 import { MobileCloudSyncCard } from "@/components/MobileCloudSyncCard";
 import { AccountScreen } from "./AccountScreen";
-import { ExploreSettingsActionGroup, ExploreSettingsFootnote } from "@/components/explore/ExploreSettingsActionGroup";
+import { ExploreSettingsActionGroup } from "@/components/explore/ExploreSettingsActionGroup";
 import { MobileConfirmationSheet } from "@/components/MobileConfirmationSheet";
 import { useAidokuBackupImport } from "@/components/MobileAidokuBackupImportProvider";
 import { MobileInlineErrorBanner } from "@/components/MobileInlineErrorBanner";
@@ -3600,6 +3600,11 @@ function SettingsScreenContent({
                           }}
                         />
                       </View>
+                      {/* In the card, under the picker it explains: Page Spacing
+                          below has an Auto of its own. */}
+                      <NemuText color={tokens.mutedForeground} variant="caption">
+                        {strings.reader.readingModeFooter}
+                      </NemuText>
                       <View style={[styles.pageSpacingRow, { borderTopColor: tokens.border }]}>
                         <NemuText style={[styles.pageSpacingTitle, { color: tokens.foreground }]}>
                           {strings.reader.defaultPageSpacing}
@@ -3630,7 +3635,6 @@ function SettingsScreenContent({
                         />
                       </View>
                     </SettingsSurface>
-                    <ExploreSettingsFootnote>{strings.reader.readingModeFooter}</ExploreSettingsFootnote>
                   </View>
 
                   <SettingsSurface
