@@ -1,5 +1,5 @@
-import { MOBILE_READER_TITLE_SPACING_OPTIONS } from "@/lib/mobileReaderPageSpacing";
-import type { MobileReaderTitleSpacing } from "@/lib/mobileReaderPageSpacing";
+import { MOBILE_READER_PAGE_SPACING_OPTIONS } from "@/lib/mobileReaderPageSpacing";
+import type { MobileReaderPageSpacing } from "@/lib/mobileReaderPageSpacing";
 import { WindowLayoutObserver } from "../../../modules/nemu-window-layout";
 import { mobileWindowReaderLayout, mobileWindowPopoverFrame, type MobileWindowLayout, type WindowLayoutRect } from "@/lib/mobileWindowLayout";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -64,8 +64,8 @@ type ReaderDisplaySettingsPopoverProps = {
   visible: boolean;
   mode: ReadingMode;
   activeScrollWidthPct: number;
-  titlePageSpacing: MobileReaderTitleSpacing;
-  onSetTitlePageSpacing: (value: MobileReaderTitleSpacing) => void;
+  pageSpacing: MobileReaderPageSpacing;
+  onSetPageSpacing: (value: MobileReaderPageSpacing) => void;
   isTwoPageMode: boolean;
   /** Paged reading: the page layout and page fit choices apply (not scroll / long strip). */
   twoPageSupported: boolean;
@@ -187,8 +187,8 @@ export function ReaderDisplaySettingsPopover({
   visible,
   mode,
   activeScrollWidthPct,
-  titlePageSpacing,
-  onSetTitlePageSpacing,
+  pageSpacing,
+  onSetPageSpacing,
   isTwoPageMode,
   twoPageSupported,
   spreadMode,
@@ -546,12 +546,12 @@ export function ReaderDisplaySettingsPopover({
                 <ReaderSegmentedChipRow
                   accessibilityLabel={strings.reader.pageSpacing}
                   disabled={busy}
-                  options={MOBILE_READER_TITLE_SPACING_OPTIONS.map((value) => ({
+                  options={MOBILE_READER_PAGE_SPACING_OPTIONS.map((value) => ({
                     value,
                     label: strings.reader.pageSpacingOptions[value],
                   }))}
-                  value={titlePageSpacing}
-                  onChange={onSetTitlePageSpacing}
+                  value={pageSpacing}
+                  onChange={onSetPageSpacing}
                 />
               }
             />

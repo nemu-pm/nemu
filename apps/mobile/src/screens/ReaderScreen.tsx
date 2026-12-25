@@ -1649,9 +1649,8 @@ export function ReaderScreen() {
   } = useReadingMode();
   const readerSourceViewerKey = makeMobileSourceDetailCacheKey(registryId, sourceId, mangaId);
   const {
-    title: titlePageSpacing,
-    effective: effectivePageSpacing,
-    setTitleSpacing,
+    spacing: readerPageSpacing,
+    setSpacing: setReaderPageSpacing,
   } = useMobileReaderPageSpacing(readerSourceViewerKey);
   const { mode, setMode } = useMobileReaderTitleReadingMode(
     readerSourceViewerKey,
@@ -4001,12 +4000,12 @@ export function ReaderScreen() {
             readerSourceViewer?.key === readerSourceViewerKey
               ? readerSourceViewer.viewer
               : null,
-            pagedMode ? "auto" : effectivePageSpacing,
+            pagedMode ? "auto" : readerPageSpacing,
             readerScrollPageSpacing,
           ),
     [
       displayedPages.length,
-      effectivePageSpacing,
+      readerPageSpacing,
       galleryPagedMode,
       pagedMode,
       readerPageSizeAt,
@@ -4281,7 +4280,7 @@ export function ReaderScreen() {
           count,
           sizeAt,
           readerStripViewer,
-          effectivePageSpacing,
+          readerPageSpacing,
           readerScrollPageSpacing,
         ),
         readerScrollPageSpacing,
@@ -4293,7 +4292,7 @@ export function ReaderScreen() {
     });
     return combineMobileReaderStripLayouts(readerStripRows, layouts);
   }, [
-    effectivePageSpacing,
+    readerPageSpacing,
     readerImageSizes,
     readerImageWidth,
     readerPageIdentityForChapter,
@@ -13688,7 +13687,7 @@ export function ReaderScreen() {
         renderScrollRow={readerStrip ? renderReaderStripRow : undefined}
         renderImageSegment={renderReaderImageSegment}
         scrollPageGaps={readerStripLayout?.gaps ?? readerScrollPageGaps}
-        scrollSpacing={pagedMode ? undefined : effectivePageSpacing}
+        scrollSpacing={pagedMode ? undefined : readerPageSpacing}
         scrollPageRenderEpoch={readerScrollPageRenderEpoch}
         scrollPageRenderKeys={readerStripRenderKeys ?? readerScrollPageRenderKeys}
         scrollSideMargin={readerScrollSideMargin}
@@ -13880,9 +13879,9 @@ export function ReaderScreen() {
           visible={readerDisplaySettingsOpen && !endOfChapterPromptVisible}
           mode={mode}
           activeScrollWidthPct={activeScrollWidthPct}
-          titlePageSpacing={titlePageSpacing}
-          onSetTitlePageSpacing={(value) => {
-            void runReaderSettingsAction("page-spacing", () => setTitleSpacing(value));
+          pageSpacing={readerPageSpacing}
+          onSetPageSpacing={(value) => {
+            void runReaderSettingsAction("page-spacing", () => setReaderPageSpacing(value));
           }}
           isTwoPageMode={readerSettingsTwoPage}
           twoPageSupported={readerPageLayoutVisible}
@@ -14015,9 +14014,9 @@ export function ReaderScreen() {
           visible={readerDisplaySettingsOpen && !endOfChapterPromptVisible}
           mode={mode}
           activeScrollWidthPct={activeScrollWidthPct}
-          titlePageSpacing={titlePageSpacing}
-          onSetTitlePageSpacing={(value) => {
-            void runReaderSettingsAction("page-spacing", () => setTitleSpacing(value));
+          pageSpacing={readerPageSpacing}
+          onSetPageSpacing={(value) => {
+            void runReaderSettingsAction("page-spacing", () => setReaderPageSpacing(value));
           }}
           isTwoPageMode={readerSettingsTwoPage}
           twoPageSupported={readerPageLayoutVisible}

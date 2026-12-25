@@ -1,4 +1,4 @@
-import { MOBILE_READER_TITLE_SPACING_OPTIONS } from "@/lib/mobileReaderPageSpacing";
+import { MOBILE_READER_PAGE_SPACING_OPTIONS } from "@/lib/mobileReaderPageSpacing";
 import {
   memo,
   useEffect,
@@ -161,8 +161,8 @@ export function ReaderSettingsNativePopover({
   availableHeight,
   mode,
   activeScrollWidthPct,
-  titlePageSpacing,
-  onSetTitlePageSpacing,
+  pageSpacing,
+  onSetPageSpacing,
   isTwoPageMode,
   twoPageSupported,
   spreadMode,
@@ -584,16 +584,16 @@ export function ReaderSettingsNativePopover({
             <SwiftPicker
               {...menuRowLabel(strings.reader.pageSpacing, "line.3.horizontal")}
               modifiers={[formRowIcon("line.3.horizontal", { menu: true }), pickerStyle("menu"), ...busyModifiers]}
-              selection={titlePageSpacing}
+              selection={pageSpacing}
               onSelectionChange={(selection) => {
-                const option = MOBILE_READER_TITLE_SPACING_OPTIONS.find((value) => value === selection);
-                if (!busy && option && option !== titlePageSpacing) {
+                const option = MOBILE_READER_PAGE_SPACING_OPTIONS.find((value) => value === selection);
+                if (!busy && option && option !== pageSpacing) {
                   void hapticSelection();
-                  onSetTitlePageSpacing(option);
+                  onSetPageSpacing(option);
                 }
               }}
             >
-              {MOBILE_READER_TITLE_SPACING_OPTIONS.map((option) => (
+              {MOBILE_READER_PAGE_SPACING_OPTIONS.map((option) => (
                 <SwiftText key={option} modifiers={[tag(option)]}>
                   {strings.reader.pageSpacingOptions[option]}
                 </SwiftText>

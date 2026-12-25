@@ -1,4 +1,3 @@
-import { MOBILE_READER_PAGE_SPACING_OPTIONS } from "@/lib/mobileReaderPageSpacing";
 import { MobileQuickActionMenu, mobileNativeQuickMenuAvailable } from "@/components/MobileQuickActionMenu";
 import { isMobileReloadCancellation } from "@/data/mobileReloadHandover";
 import { FlatList, type ViewInstance } from "react-native";
@@ -12,7 +11,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ExploreMenuPill } from "@/components/explore/ExploreMenuPill";
 import { ExploreSettingsGroup } from "@/components/explore/ExploreSettingsGroup";
 import { ExploreSettingsGlyph } from "@/components/explore/ExploreSettingsGlyph";
 import { mobileDesignExploreFlag } from "@/lib/mobileDesignExplore";
@@ -63,7 +61,7 @@ import { MobileAboutSheet } from "@/components/MobileAboutSheet";
 import { MobileAgentStatusCard } from "@/components/MobileAgentStatusCard";
 import { MobileCloudSyncCard } from "@/components/MobileCloudSyncCard";
 import { AccountScreen } from "./AccountScreen";
-import { ExploreSettingsActionGroup } from "@/components/explore/ExploreSettingsActionGroup";
+import { ExploreSettingsActionGroup, ExploreSettingsFootnote } from "@/components/explore/ExploreSettingsActionGroup";
 import { MobileConfirmationSheet } from "@/components/MobileConfirmationSheet";
 import { useAidokuBackupImport } from "@/components/MobileAidokuBackupImportProvider";
 import { MobileInlineErrorBanner } from "@/components/MobileInlineErrorBanner";
@@ -115,7 +113,6 @@ import {
   useMobileLibraryCoverBlur,
   useMobileReaderPlugins,
   useReadingMode,
-  useMobileReaderPageSpacing,
   useSourceSettings,
 } from "@/data/mobileHooks";
 import type {
@@ -2098,7 +2095,6 @@ function SettingsScreenContent({
   }>();
   const { tokens, themePreference, setThemePreference } = useNemuTheme();
   const { mode, setMode } = useReadingMode();
-  const { global: globalPageSpacing, setGlobalSpacing } = useMobileReaderPageSpacing();
   const {
     appLanguage,
     effectiveMetadataLanguage,
@@ -3600,41 +3596,8 @@ function SettingsScreenContent({
                           }}
                         />
                       </View>
-                      {/* In the card, under the picker it explains: Page Spacing
-                          below has an Auto of its own. */}
-                      <NemuText color={tokens.mutedForeground} variant="caption">
-                        {strings.reader.readingModeFooter}
-                      </NemuText>
-                      <View style={[styles.pageSpacingRow, { borderTopColor: tokens.border }]}>
-                        <NemuText style={[styles.pageSpacingTitle, { color: tokens.foreground }]}>
-                          {strings.reader.defaultPageSpacing}
-                        </NemuText>
-                        <ExploreMenuPill
-                          accent
-                          label={strings.reader.pageSpacingOptions[globalPageSpacing]}
-                          accessibilityLabel={`${strings.reader.defaultPageSpacing}, ${strings.reader.pageSpacingOptions[globalPageSpacing]}`}
-                          actions={MOBILE_READER_PAGE_SPACING_OPTIONS.map((value) => ({
-                            id: value,
-                            title: strings.reader.pageSpacingOptions[value],
-                            state: value === globalPageSpacing ? ("on" as const) : ("off" as const),
-                          }))}
-                          onPressAction={({ nativeEvent }) => {
-                            const value = MOBILE_READER_PAGE_SPACING_OPTIONS.find(
-                              (option) => option === nativeEvent.event,
-                            );
-                            if (!value || value === globalPageSpacing || settingsActionBusy) return;
-                            void hapticSelection();
-                            void runSettingsMutation("page-spacing", async () => {
-                              try {
-                                await setGlobalSpacing(value);
-                              } catch (error) {
-                                await reportSettingsError(error);
-                              }
-                            });
-                          }}
-                        />
-                      </View>
                     </SettingsSurface>
+                    <ExploreSettingsFootnote>{strings.reader.readingModeFooter}</ExploreSettingsFootnote>
                   </View>
 
                   <SettingsSurface
@@ -4788,21 +4751,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: MOBILE_SETTINGS_GROUP_INSET,
     paddingVertical: 12,
-  },
-  pageSpacingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginHorizontal: -MOBILE_SETTINGS_GROUP_INSET,
-    paddingHorizontal: MOBILE_SETTINGS_GROUP_INSET,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  pageSpacingTitle: {
-    flex: 1,
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: nemuFontWeight.semibold,
   },
   appearanceRow: {
     gap: 14,

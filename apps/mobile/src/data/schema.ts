@@ -196,7 +196,7 @@ export type UserSettings = {
   readingMode?: ReadingMode;
   readerReadingMode?: ReadingModeSetting;
   readerScrollWidthPct?: number;
-  readerScrollPageSpacing?: MobileReaderPageSpacing;
+  /** Space between pages when scrolling, per title (set in the reader). Absent titles use "auto". */
   readerTitleScrollPageSpacing?: Record<string, MobileReaderPageSpacing>;
   readerTwoPageMode?: boolean;
   /**

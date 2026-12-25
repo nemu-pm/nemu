@@ -13,17 +13,11 @@ const manga = { width: 1000, height: 1440 };
 const strip = { width: 800, height: 2400 };
 
 describe("scroll reader spacing preferences", () => {
-  test("missing and invalid settings preserve automatic detection", () => {
-    expect(resolveMobileReaderPageSpacing(undefined, undefined)).toEqual({
-      global: "auto", title: "global", effective: "auto",
-    });
-    expect(resolveMobileReaderPageSpacing("unknown", 16).effective).toBe("auto");
-  });
-
-  test("a title can inherit or explicitly override the global spacing", () => {
-    expect(resolveMobileReaderPageSpacing("16", "global").effective).toBe("16");
-    expect(resolveMobileReaderPageSpacing("16", "auto").effective).toBe("auto");
-    expect(resolveMobileReaderPageSpacing("16", "0").effective).toBe("0");
+  test("a title without a known choice uses automatic detection", () => {
+    expect(resolveMobileReaderPageSpacing(undefined)).toBe("auto");
+    expect(resolveMobileReaderPageSpacing("global")).toBe("auto");
+    expect(resolveMobileReaderPageSpacing(16)).toBe("auto");
+    expect(resolveMobileReaderPageSpacing("0")).toBe("0");
   });
 
   test.each(["0", "8", "16"] as const)("fixed %s pt spacing overrides webtoon detection", (spacing) => {

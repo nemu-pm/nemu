@@ -1,4 +1,4 @@
-import type { MobileReaderTitleSpacing } from "@/lib/mobileReaderPageSpacing";
+import type { MobileReaderPageSpacing } from "@/lib/mobileReaderPageSpacing";
 import type { ReadingMode } from "@/data/schema";
 import type { MobileReaderSpreadPairing } from "@/lib/mobileReaderPairing";
 import type { MobileReaderPageBackground } from "@/lib/mobileReaderPageBackground";
@@ -45,8 +45,8 @@ export type ReaderSettingsNativePopoverProps = {
   pageInteractive?: boolean;
   mode: ReadingMode;
   activeScrollWidthPct: number;
-  titlePageSpacing: MobileReaderTitleSpacing;
-  onSetTitlePageSpacing: (value: MobileReaderTitleSpacing) => void;
+  pageSpacing: MobileReaderPageSpacing;
+  onSetPageSpacing: (value: MobileReaderPageSpacing) => void;
   isTwoPageMode: boolean;
   /** Paged reading: the page layout and page fit choices apply (not scroll / long strip). */
   twoPageSupported: boolean;

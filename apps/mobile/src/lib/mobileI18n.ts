@@ -599,8 +599,7 @@ export type MobileStrings = {
     pageSlider: string;
     pageWidth: string;
     pageSpacing: string;
-    defaultPageSpacing: string;
-    pageSpacingOptions: Record<"auto" | "global" | "0" | "8" | "16", string>;
+    pageSpacingOptions: Record<"auto" | "0" | "8" | "16", string>;
     /** Reader settings: the secondary section below the layout controls. */
     moreSettings: string;
     pageWidthValue: string;
