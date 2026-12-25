@@ -8,20 +8,33 @@ const read = (file: string) => readFileSync(path.join(import.meta.dir, "../scree
 describe("account page: sign out vs delete", () => {
   const page = read("AccountScreen.ios.tsx");
 
-  test("Sign Out is a tinted door-and-arrow row with its footer, before Delete", () => {
-    const signOut = page.indexOf('systemImage="rectangle.portrait.and.arrow.right"');
-    const del = page.lastIndexOf("<SwiftSection");
+  test("Sign Out is an accent action row with its footer, before Delete", () => {
+    const signOut = page.indexOf('key: "sign-out"');
+    const del = page.lastIndexOf("<ExploreSettingsActionGroup");
     expect(signOut).toBeGreaterThan(0);
-    expect(page).toMatch(/tint\(tokens\.primary\),\s+foregroundStyle\(tokens\.primary\),/);
-    expect(page).toContain("strings.account.signOutFooter");
-    // Delete Account is the last section of the Form.
-    expect(page.slice(del)).toContain("strings.account.deleteFooter");
+    expect(signOut).toBeLessThan(del);
+    const signOutGroup = page.slice(signOut, del);
+    expect(signOutGroup).toContain("label: strings.settings.cloudSyncSignOut");
+    // An accent row: the action group draws red only for `destructive`.
+    expect(signOutGroup).not.toContain("destructive");
+    expect(signOutGroup).toContain("footer={strings.account.signOutFooter}");
+    // Delete Account is the last group of the page.
+    expect(page.slice(del)).toContain("footer={strings.account.deleteFooter}");
     expect(page.slice(del)).not.toContain("cloudSyncSignOut");
-    expect(page.indexOf("strings.account.signOutFooter")).toBeLessThan(page.indexOf("strings.account.deleteFooter"));
   });
 
-  test("Delete Account is a destructive trash row", () => {
-    expect(page).toMatch(/label=\{strings\.account\.deleteAccount\}\s+systemImage="trash"\s+role="destructive"/);
+  test("Delete Account is a red row that confirms first", () => {
+    const del = page.slice(page.indexOf('key: "delete-account"'));
+    expect(del).toMatch(/label: page\.deleting \? strings\.account\.deleting : strings\.account\.deleteAccount,\s+destructive: true,/);
+    expect(del).toContain("onPress: confirmDelete");
+    expect(page).toMatch(/Alert\.alert\(strings\.account\.deleteAlertTitle, strings\.account\.deleteAlertMessage/);
+    expect(page).toMatch(/text: strings\.account\.deleteConfirm, style: "destructive", onPress: \(\) => void page\.deleteAccount\(\)/);
+  });
+
+  test("the page uses the Data Management cards, not a SwiftUI Form", () => {
+    expect(page).not.toContain("@expo/ui/swift-ui");
+    expect(page).toContain("<PageScaffold nativeHeader");
+    expect(page).toContain("<ExploreSettingsCard>");
   });
 
   test("no red anywhere in the sign-out sheet", () => {

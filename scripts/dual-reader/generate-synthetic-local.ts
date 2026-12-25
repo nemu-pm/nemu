@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { computeDhash, dhashDistance } from '../../src/lib/dual-reader/hash';
+import { computeDhash, dhashDistance } from '@nemu/core/dual-reader';
 
 type BaseMeta = {
   caseId: string;

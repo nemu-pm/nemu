@@ -20,45 +20,24 @@ import {
 import { makeMobileImageCacheStorageKey } from "./mobileImageCacheKey";
 import { registerMobileAppLocalImageUri } from "./mobileAppLocalImageUris";
 import { parseNativeSegmentedImageCacheManifest } from "@/data/nativeSegmentedImageCache";
+import { downloadMobileNativeHttpFile, releaseMobileNativeHttpFile } from "@/sources/mobileNativeHttpFile";
 import { hasMobileUserAgentHeader } from "@/sources/mobileAidokuUserAgent";
 import {
   isMobileHotlinkGuardedImageUrl,
   isMobileKnownPlaceholderImageResponse,
 } from "./mobileCoverPlaceholder";
+import type {
+  MobileCachedImageAsset,
+  MobileImageCacheSource,
+} from "./mobileImageCacheTypes";
+import { findMobileDownloadedCoverFileUri } from "./downloads/mobileDownloadedCovers";
 
-export type MobileImageCacheSource = {
-  uri?: string | null;
-  headers?: Record<string, string>;
-  cacheKind?: "cover" | "page";
-};
-
-export type MobileCachedImageFileAsset = Readonly<{
-  kind: "file";
-  uri: string;
-}>;
-
-export type MobileCachedImageSegment = Readonly<{
-  uri: string;
-  byteLength: number;
-  width: number;
-  height: number;
-  mimeType: "image/jpeg" | "image/png";
-}>;
-
-export type MobileCachedSegmentedImageAsset = Readonly<{
-  kind: "segmented-image";
-  manifestVersion: 1;
-  generation: string;
-  manifestUri: string;
-  byteLength: number;
-  width: number;
-  height: number;
-  segments: ReadonlyArray<MobileCachedImageSegment>;
-}>;
-
-export type MobileCachedImageAsset =
-  | MobileCachedImageFileAsset
-  | MobileCachedSegmentedImageAsset;
+export type {
+  MobileCachedImageAsset,
+  MobileCachedImageSegment,
+  MobileCachedSegmentedImageAsset,
+  MobileImageCacheSource,
+} from "./mobileImageCacheTypes";
 
 export function retainCachedMobileImageAsset(
   asset: MobileCachedImageAsset | null | undefined,
@@ -291,18 +270,6 @@ export function getCachedMobileImageUriSync(
   );
 }
 
-export function getCachedMobileImageAssetSync(
-  source: MobileImageCacheSource | null | undefined,
-  cacheKey?: string,
-  executionScope = getActiveMobileSourceProfileScope(),
-): MobileCachedImageAsset | null {
-  source = normalizeMobileImageCacheSource(source);
-  if (!source?.uri || !isCacheableMobileImageUri(source.uri)) return null;
-  return getCachedMobileImageAssetByStorageKeySync(
-    mobileImageCacheStorageKey(source, cacheKey, executionScope),
-  );
-}
-
 /** Avoid re-reading a segmented manifest when its exact storage identity is unchanged. */
 export function getCachedMobileImageAssetByStorageKeySync(
   storageKey: string,
@@ -321,22 +288,44 @@ export function getCachedMobileImageAssetByStorageKeySync(
   return locator ? readCachedMobileImageAsset(locator) : null;
 }
 
-export async function resolveCachedMobileImageUri(
-  source: MobileImageCacheSource | null | undefined,
-  cacheKey?: string,
-  executionScope = getActiveMobileSourceProfileScope(),
-  options: MobileImageCacheResolveOptions = {},
+/**
+ * A cover saved with a downloaded title, copied into the cover cache under
+ * `key`: the cover shows with no network (and without a request when online).
+ * Null when the title has none or its file cannot be read.
+ */
+async function storeDownloadedCover(
+  source: MobileImageCacheSource,
+  key: string,
 ): Promise<string | null> {
-  source = normalizeMobileImageCacheSource(source);
-  if (!source?.uri || !isCacheableMobileImageUri(source.uri)) return null;
-  const key = mobileImageCacheStorageKey(source, cacheKey, executionScope);
-  const locator = await coordinatorForSource(source).resolve(
+  if (source.cacheKind === "page") return null;
+  const saved = await findMobileDownloadedCoverFileUri(source.uri);
+  if (!saved) return null;
+  try {
+    const bytes = await new File(saved).bytes();
+    return await mobileCoverImageCache.setBytes(key, bytes, imageContentTypeForUri(saved));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The cached file for `source` under `key`, downloaded first when missing
+ * (a cover saved with a downloaded title is used instead of a download).
+ */
+function resolveMobileImageLocator(
+  source: MobileImageCacheSource,
+  key: string,
+  options: MobileImageCacheResolveOptions,
+  allowLongStripSegments: boolean,
+): Promise<string | null> {
+  return coordinatorForSource(source).resolve(
     key,
-    async (signal) => {
-      // The native SSRF-protected file seam streams directly to disk. Keeping
-      // cover bytes out of both the bridge response and JS avoids several
-      // simultaneous 20 MiB copies while still validating every redirect/peer.
-      return cacheForSource(source).downloadFile(
+    // The native SSRF-protected file seam streams directly to disk. Keeping
+    // cover bytes out of both the bridge response and JS avoids several
+    // simultaneous 20 MiB copies while still validating every redirect/peer.
+    async (signal) =>
+      (await storeDownloadedCover(source, key)) ??
+      cacheForSource(source).downloadFile(
         key,
         source.uri!,
         imageContentTypeForUri(source.uri!),
@@ -346,12 +335,24 @@ export async function resolveCachedMobileImageUri(
           maxBytes: MOBILE_REMOTE_IMAGE_MAX_BYTES,
           maxImageDimension: MOBILE_IMAGE_MAX_DIMENSION,
           maxImagePixels: MOBILE_IMAGE_MAX_DECODED_PIXELS,
+          allowLongStripSegments,
           signal,
         },
-      );
-    },
+      ),
     options,
   );
+}
+
+export async function resolveCachedMobileImageUri(
+  source: MobileImageCacheSource | null | undefined,
+  cacheKey?: string,
+  executionScope = getActiveMobileSourceProfileScope(),
+  options: MobileImageCacheResolveOptions = {},
+): Promise<string | null> {
+  source = normalizeMobileImageCacheSource(source);
+  if (!source?.uri || !isCacheableMobileImageUri(source.uri)) return null;
+  const key = mobileImageCacheStorageKey(source, cacheKey, executionScope);
+  const locator = await resolveMobileImageLocator(source, key, options, false);
   if (locator) await rejectKnownPlaceholderImage(source, key, locator);
   return locator;
 }
@@ -365,25 +366,7 @@ export async function resolveCachedMobileImageAsset(
   source = normalizeMobileImageCacheSource(source);
   if (!source?.uri || !isCacheableMobileImageUri(source.uri)) return null;
   const key = mobileImageCacheStorageKey(source, cacheKey, executionScope);
-  const locator = await coordinatorForSource(source).resolve(
-    key,
-    (signal) =>
-      cacheForSource(source).downloadFile(
-        key,
-        source.uri!,
-        imageContentTypeForUri(source.uri!),
-        {
-          headers: imageDownloadHeaders(source.headers),
-          cookieScope: selfHostedImageCookieScope(source.uri),
-          maxBytes: MOBILE_REMOTE_IMAGE_MAX_BYTES,
-          maxImageDimension: MOBILE_IMAGE_MAX_DIMENSION,
-          maxImagePixels: MOBILE_IMAGE_MAX_DECODED_PIXELS,
-          allowLongStripSegments: true,
-          signal,
-        },
-      ),
-    options,
-  );
+  const locator = await resolveMobileImageLocator(source, key, options, true);
   if (!locator) return null;
   const asset = readCachedMobileImageAsset(locator);
   if (asset?.kind === "file") {
@@ -478,6 +461,39 @@ export function isProcessedMobileReaderPageStored(uri: string): boolean {
   }
 }
 
+/**
+ * A reader page fetched for a chapter download: the same request the page
+ * cache makes (scheme upgrade, hotlink-safe headers, default User-Agent,
+ * self-hosted cookie scope, byte cap, native SSRF policy), streamed into an
+ * app-owned temporary file the caller then moves into the download. No
+ * dimension policy and so never segmented: the saved page is painted from its
+ * file, as an imported archive's pages are.
+ */
+export async function downloadMobileReaderPageToTemporaryFile(
+  request: { uri: string; headers?: Record<string, string> },
+  signal?: AbortSignal,
+): Promise<{ fileUri: string }> {
+  const source = normalizeMobileImageCacheSource({ ...request, cacheKind: "page" as const });
+  if (!source.uri || !isCacheableMobileImageUri(source.uri)) {
+    throw new Error("Only HTTP(S) page images can be downloaded.");
+  }
+  const result = await downloadMobileNativeHttpFile(
+    {
+      url: source.uri,
+      headers: imageDownloadHeaders(source.headers) ?? {},
+      cookieScope: selfHostedImageCookieScope(source.uri),
+      maxResponseBytes: MOBILE_REMOTE_IMAGE_MAX_BYTES,
+      requireHttps: false,
+    },
+    signal,
+  );
+  if (result.kind !== "file") {
+    for (const segment of result.imageSegments) releaseMobileNativeHttpFile(segment.fileUri);
+    throw new Error("The page download returned an unexpected segmented image.");
+  }
+  return { fileUri: result.fileUri };
+}
+
 export async function prefetchCachedMobileImages(
   sources: Array<MobileImageCacheSource | null | undefined>,
 ): Promise<void> {
@@ -517,7 +533,7 @@ export async function getMobileImageCacheStats(): Promise<{
   return { covers, pages };
 }
 
-export function clearMobileImageMemoryCacheForProfileTransition(): void {
+function clearMobileImageMemoryCacheForProfileTransition(): void {
   mobileCoverImageCacheCoordinator.clearMemory();
   mobileReaderPageImageCacheCoordinator.clearMemory();
 }

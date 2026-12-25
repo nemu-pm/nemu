@@ -17,6 +17,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, initialWindowMetrics } from "react-native-safe-area-context";
 import { FloatingTabBar } from "@/components/FloatingTabBar";
 import { MobileErrorBoundaryScreen } from "@/components/MobileErrorBoundaryScreen";
+import { MobileDownloadsBridge } from "@/components/MobileDownloadsBridge";
+import { MobileSourceLoginMigrationBridge } from "@/components/MobileSourceLoginMigrationBridge";
 import { MobileFeedbackSettingsBridge } from "@/components/MobileFeedbackSettingsBridge";
 import { MobileLocalNetworkAllowanceBridge } from "@/components/MobileLocalNetworkAllowanceBridge";
 import { MobileJapaneseLearningQaDemoLauncher } from "@/components/MobileJapaneseLearningQaDemoLauncher";
@@ -63,11 +65,16 @@ import {
 } from "@/lib/mobileSplashScreen";
 import { isMobileLibraryRoute } from "@/lib/mobileRootTabs";
 import { hideMobileLaunchScreenWithReveal } from "@/lib/mobileLaunchReveal";
+import { forceHideMobileLaunchScreen } from "@/lib/mobileLaunchSequence";
 import {
   markMobileLaunchSourceWorkRevealed,
   waitForMobileLaunchSourceWork,
 } from "@/lib/mobileLaunchSourceWork";
 import { scheduleMobileIdleTask } from "@/lib/mobileIdleTask";
+import {
+  wrapMobileErrorBoundaryWithCrashReporting,
+  wrapMobileRootWithCrashReporting,
+} from "@/lib/mobileCrashReporting";
 import { endNativeBinaryCacheLaunchIndexDeferral } from "@/data/nativeCache";
 import {
   MOBILE_PERFORMANCE_MARKS,
@@ -79,13 +86,11 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 markMobilePerformance(MOBILE_PERFORMANCE_MARKS.bootRootModule);
 // The entry already started the cap (a no-op here unless it did not). When it
 // expires before the root stack has taken over the hide (the providers above
-// it are still loading), the launch screen lifts without the reveal.
+// it are still loading), the launch screen lifts without the reveal
+// (mobileLaunchSequence.ts has the order).
 startMobileSplashSafetyCap();
 registerMobileSplashForceHide(() => {
-  markMobilePerformance(MOBILE_PERFORMANCE_MARKS.bootSplashHidden, { forced: true });
-  void SplashScreen.hideAsync()
-    .catch(() => undefined)
-    .then(markMobileLaunchSourceWorkRevealed);
+  void forceHideMobileLaunchScreen(() => SplashScreen.hideAsync());
 });
 // The cover cache's first directory index waits until the launch has settled
 // (nativeCache.native.ts), then runs at the next idle period.
@@ -96,9 +101,11 @@ markMobilePerformance(MOBILE_PERFORMANCE_MARKS.bootFontsReady, {
   status: Platform.OS === "web" ? "system-fallback" : "native-embedded",
 });
 
-export function ErrorBoundary(props: ErrorBoundaryProps) {
-  return <MobileErrorBoundaryScreen {...props} />;
-}
+export const ErrorBoundary = wrapMobileErrorBoundaryWithCrashReporting(
+  function RootErrorBoundary(props: ErrorBoundaryProps) {
+    return <MobileErrorBoundaryScreen {...props} />;
+  },
+);
 
 function ConfiguredBackgroundSyncRegistrar() {
   useMobileBackgroundSync();
@@ -267,7 +274,7 @@ function RootStack({
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   const [welcomeBlocksAccessibility, setWelcomeBlocksAccessibility] =
     useState(false);
 
@@ -280,6 +287,8 @@ export default function RootLayout() {
               <MobileSyncBridge />
               <MobileFeedbackSettingsBridge />
               <MobileLocalNetworkAllowanceBridge />
+              <MobileDownloadsBridge />
+              <MobileSourceLoginMigrationBridge />
               <MobileBackgroundSyncRegistrar />
               <NemuThemeProvider>
                 <MobileWindowLayoutProvider>
@@ -313,3 +322,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 });
+
+// Wrapped for crash reporting (touch breadcrumbs, React error capture) only
+// when it started with this launch.
+const RootLayoutWithCrashReporting = wrapMobileRootWithCrashReporting(RootLayout);
+export default RootLayoutWithCrashReporting;

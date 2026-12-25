@@ -40,20 +40,3 @@ export function getMobileTextFieldTrailingAccessoryMargin(
   return -trailingInset;
 }
 
-/**
- * Keep the native-style clear glyph pinned to the trailing edge. Transient
- * progress belongs immediately before it so loading never makes the X jump
- * away from the edge a user has learned to target.
- */
-export function getMobileSearchFieldTrailingAccessories({
-  loading,
-  canClear,
-}: {
-  loading: boolean;
-  canClear: boolean;
-}): MobileSearchFieldTrailingAccessory[] {
-  const accessories: MobileSearchFieldTrailingAccessory[] = [];
-  if (loading) accessories.push("loading");
-  if (canClear) accessories.push("clear");
-  return accessories;
-}

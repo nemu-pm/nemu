@@ -10,7 +10,6 @@ import type {
 import { makeMangaProgressId } from "@/data/schema";
 import {
   addMobileSourceLinkToEntry,
-  canRunMobileSourceAddSearch,
   canRunMobileSourceManagerSearch,
   canSelectMobileSourceManagerAddMode,
   canSelectMobileSourceManagerSourceRow,
@@ -616,14 +615,6 @@ describe("mobile source link helpers", () => {
     expect(
       getMobileSourceAddResultSourceKey("aidoku-community:%E0%A4%A:series")
     ).toBeNull();
-  });
-
-  test("enables add-source searches only for nonblank idle queries", () => {
-    expect(canRunMobileSourceAddSearch("Blue Lock", false)).toBe(true);
-    expect(canRunMobileSourceAddSearch("  Blue Lock  ", false)).toBe(true);
-    expect(canRunMobileSourceAddSearch("", false)).toBe(false);
-    expect(canRunMobileSourceAddSearch("   ", false)).toBe(false);
-    expect(canRunMobileSourceAddSearch("Blue Lock", true)).toBe(false);
   });
 
   test("gates source manager actions while any native mutation is active", () => {

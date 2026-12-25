@@ -54,31 +54,3 @@ export function normalizeSourceLangs(langs: string[] | undefined | null): string
   
   return Array.from(normalized);
 }
-
-/**
- * Check if a language code indicates multi-language content.
- */
-export function isMultiLang(lang: string | undefined | null): boolean {
-  return lang === "multi";
-}
-
-/**
- * Check if a language code is a specific language (not multi/unknown).
- */
-export function isSpecificLang(lang: string | undefined | null): boolean {
-  return !!lang && lang !== "multi";
-}
-
-/**
- * Check if a language matches a target (handles "multi" as wildcard).
- * 
- * @param lang - Language to check
- * @param target - Target language to match against
- * @returns true if lang matches target or either is "multi"
- */
-export function langMatches(lang: string | undefined, target: string): boolean {
-  if (!lang) return false;
-  if (lang === "multi" || target === "multi") return true;
-  return lang === target;
-}
-

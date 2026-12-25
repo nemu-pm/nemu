@@ -302,13 +302,13 @@ export function ReaderPluginProvider({
   }, [plugins, sessionKey])
 
   // Page change hook
-  const prevPageRef = useMemo(() => ({ current: currentPageIndex }), [])
+  const prevPageRef = useRef(currentPageIndex)
   useEffect(() => {
     if (prevPageRef.current !== currentPageIndex) {
       plugins.forEach((p) => p.hooks?.onPageChange?.(currentPageIndex, ctx))
       prevPageRef.current = currentPageIndex
     }
-  }, [currentPageIndex, plugins, ctx, prevPageRef])
+  }, [currentPageIndex, plugins, ctx])
 
   // Visible page image availability hook
   // Some plugins (e.g. OCR auto-detect) need to react when the *current* page's image URL
@@ -352,13 +352,13 @@ export function ReaderPluginProvider({
   }, [sessionKey, chapterId, currentPageIndex, ctx, plugins])
 
   // Chapter change hook
-  const prevChapterRef = useMemo(() => ({ current: chapterId }), [])
+  const prevChapterRef = useRef(chapterId)
   useEffect(() => {
     if (prevChapterRef.current !== chapterId) {
       plugins.forEach((p) => p.hooks?.onChapterChange?.(chapterId, ctx))
       prevChapterRef.current = chapterId
     }
-  }, [chapterId, plugins, ctx, prevChapterRef])
+  }, [chapterId, plugins, ctx])
 
   const value: PluginContextValue = useMemo(
     () => ({

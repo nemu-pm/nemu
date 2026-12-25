@@ -1,5 +1,3 @@
-const isDev = import.meta.env.DEV;
-
 export const DEFAULT_SERVICE_URL = "https://service.nemu.pm";
 
 /**
@@ -43,6 +41,3 @@ export const convexProxyUrl = (url: string) => {
   const siteUrl = CONVEX_URL.replace(".convex.cloud", ".convex.site");
   return `${siteUrl}/proxy?url=${encodeURIComponent(url)}`;
 };
-
-// Bypass page base URL
-export const BYPASS_BASE = isDev ? "http://localhost:5662" : "https://nemu.pm";

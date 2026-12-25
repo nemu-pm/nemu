@@ -172,7 +172,7 @@ describe("mobile i18n helpers", () => {
     for (const [language, phrase] of [
       ["en", "Read manga from the sources and servers you add."],
       ["zh", "阅读你自行添加的来源和服务器中的漫画。"],
-      ["ja", "追加したソースやサーバーの漫画を読"],
+      ["ja", "追加したソースやサーバーのマンガを読"],
     ] as const) {
       const strings = getMobileStrings(language);
       expect(strings.welcome.introLines.join(" ")).toContain(phrase);
@@ -194,13 +194,13 @@ describe("mobile i18n helpers", () => {
       "基于 Web",
     );
     expect(getMobileStrings("ja").welcome.introLines.join("")).toBe(
-      "追加したソースやサーバーの漫画を読める、クロスプラットフォームの漫画リーダーです。セットアップを始めましょう！",
+      "追加したソースやサーバーのマンガを読める、クロスプラットフォームのマンガリーダーです。セットアップを始めましょう！",
     );
     expect(getMobileStrings("ja").welcome.introLines.join("")).not.toContain(
       "ウェブベース",
     );
     expect(getMobileStrings("ja").welcome.doneDescription).toBe(
-      "インストールしたソースから漫画を探索しましょう。",
+      "インストールしたソースからマンガを探索しましょう。",
     );
   });
 
@@ -364,7 +364,7 @@ describe("mobile i18n helpers", () => {
       formatMobileString(getMobileStrings("ja").search.noSavedMatchesForQuery, {
         query: "Blue Lock",
       }),
-    ).toBe("「Blue Lock」に一致する保存済み漫画はありません。");
+    ).toBe("「Blue Lock」に一致する保存済みマンガはありません。");
     expect(
       formatMobileString(getMobileStrings("zh").sourceManager.position, {
         position: 2,

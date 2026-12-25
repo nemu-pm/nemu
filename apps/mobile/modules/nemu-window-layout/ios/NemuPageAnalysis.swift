@@ -43,7 +43,13 @@ enum NemuPageAnalysis {
       return nil
     }
     let h = analysisHeight
-    let w = max(1, Int((Double(thumbnail.width) * Double(h) / Double(max(1, thumbnail.height))).rounded()))
+    // Never wider than the thumbnail: a strip 36 times as wide as tall came to
+    // 17,432 columns, 33 MB that a phone short of memory could not give
+    // (NEMU-MOBILE-11). Every measurement is a share of the width.
+    let w = min(
+      thumbnail.width,
+      max(1, Int((Double(thumbnail.width) * Double(h) / Double(max(1, thumbnail.height))).rounded()))
+    )
     var rgba = [UInt8](repeating: 0, count: w * h * 4)
     let drawn: Bool = rgba.withUnsafeMutableBytes { buffer in
       guard let context = CGContext(

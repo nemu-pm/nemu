@@ -8,6 +8,8 @@ import {
   MOBILE_SOURCE_DISABLED_MARKER,
   MOBILE_TACHIYOMI_UNSUPPORTED_MARKER,
   describeMobileErrorDetail,
+  describeMobileSourceLoginFailure,
+  describeMobileSourceLoginRejection,
   extractMobileCloudflareDisplayUrl,
   extractMobileCloudflareSolveUrl,
   getMobileClassifiedSourceErrorCopy,
@@ -523,6 +525,72 @@ describe("native exception text never headlines a source error", () => {
   });
 });
 
+describe("a source operation that failed on the network", () => {
+  // iOS URLError descriptions as a zh or ja iPhone words them (CFNetwork's
+  // own tables), as native rethrows them from a browse, search or page load.
+  const native = (message: string) =>
+    new Error(`NemuAidokuSandboxException: ${message} (at NemuAidoku/NemuAidokuModule.swift:42)`);
+  const localizedMessages = [
+    "The Internet connection appears to be offline.",
+    "A server with the specified hostname could not be found.",
+    "The network connection was lost.",
+    "Could not connect to the server.",
+    "请求超时。",
+    "似乎已断开与互联网的连接。",
+    "未能找到使用指定主机名的服务器。",
+    "网络连接已中断。",
+    "无法连接服务器。",
+    "TLS错误导致安全连接失败。",
+    "リクエストがタイムアウトになりました。",
+    "インターネット接続がオフラインのようです。",
+    "指定されたホスト名のサーバが見つかりませんでした。",
+    "ネットワーク接続が切れました。",
+    "サーバに接続できませんでした。",
+  ];
+
+  test("gets the network copy whatever language the platform used", () => {
+    for (const language of ["en", "zh", "ja"] as const) {
+      const strings = getMobileStrings(language);
+      for (const message of localizedMessages) {
+        expect(isMobileNetworkSourceError(native(message))).toBe(true);
+        expect(
+          getMobileSourceOperationErrorCopy(
+            native(message),
+            strings.sourceBrowse.sourceSearchFailed,
+            strings,
+          ),
+        ).toEqual({
+          title: strings.common.sourceNetworkError,
+          detail: strings.common.sourceNetworkErrorDescription,
+        });
+        expect(getMobileSourceErrorSummary(native(message), strings)).toBe(
+          strings.common.sourceNetworkError,
+        );
+      }
+    }
+  });
+
+  test("a request the sandbox reports failed in transport is a network failure", () => {
+    expect(
+      isMobileNetworkSourceError(
+        Object.assign(new Error("Socket closed by peer"), {
+          name: "AidokuReplayTransportError",
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  test("a cancellation or the source's own failure is not", () => {
+    expect(
+      isMobileNetworkSourceError(
+        Object.assign(new Error("请求超时。"), { name: "AbortError" }),
+      ),
+    ).toBe(false);
+    expect(isMobileNetworkSourceError(new Error("Chapter not found"))).toBe(false);
+    expect(isMobileNetworkSourceError(new Error("找不到章节"))).toBe(false);
+  });
+});
+
 describe("source failures that mention WebAssembly", () => {
   // Captured from the iOS sandbox's engine (JSC) loading Raw FREE v11, whose
   // package imports `net.get_url`, a host function aidoku-runtime gained only
@@ -633,3 +701,76 @@ describe("formatMobileInlineErrorAnnouncement", () => {
     expect(formatMobileInlineErrorAnnouncement("Failed.", "Failed.\nboom")).toBe("Failed. boom");
   });
 });
+
+describe("a failed source login", () => {
+  const strings = getMobileStrings("zh");
+  const copy = strings.settings.sourceLoginErrors;
+  const transportFailure = (message: string) =>
+    Object.assign(new Error(message), { name: "AidokuReplayTransportError" });
+
+  test("names the network cause in one sentence, whatever language the platform used", () => {
+    // iOS URLError descriptions (CFNetwork's en, zh_CN and ja tables), then
+    // Android's.
+    for (const [message, expected] of [
+      ["The request timed out.", copy.timeout],
+      ["请求超时。", copy.timeout],
+      ["リクエストがタイムアウトになりました。", copy.timeout],
+      ["The Internet connection appears to be offline.", copy.offline],
+      ["似乎已断开与互联网的连接。", copy.offline],
+      ["インターネット接続がオフラインのようです。", copy.offline],
+      ["A server with the specified hostname could not be found.", copy.hostNotFound],
+      ["未能找到使用指定主机名的服务器。", copy.hostNotFound],
+      ["指定されたホスト名のサーバが見つかりませんでした。", copy.hostNotFound],
+      ["DNS查找错误", copy.hostNotFound],
+      ["The network connection was lost.", copy.connectionLost],
+      ["网络连接已中断。", copy.connectionLost],
+      ["ネットワーク接続が切れました。", copy.connectionLost],
+      ["Could not connect to the server.", copy.cannotConnect],
+      ["无法连接服务器。", copy.cannotConnect],
+      ["サーバに接続できませんでした。", copy.cannotConnect],
+      ["A TLS error caused the secure connection to fail.", copy.secureConnection],
+      ["TLS错误导致安全连接失败。", copy.secureConnection],
+      ["TLSエラーが起きたため、セキュリティ保護された接続を確立できませんでした。", copy.secureConnection],
+      ['Unable to resolve host "picaapi.picacomic.com": No address associated with hostname', copy.hostNotFound],
+      ["timeout", copy.timeout],
+      ["Failed to connect to /104.21.3.4:443", copy.cannotConnect],
+    ] as const) {
+      expect(describeMobileSourceLoginFailure(transportFailure(message), strings)).toBe(expected);
+    }
+  });
+
+  test("a network failure it cannot name keeps the platform's words under the plain sentence", () => {
+    expect(
+      describeMobileSourceLoginFailure(transportFailure("Socket closed by peer"), strings),
+    ).toBe(`${copy.network}\nSocket closed by peer`);
+  });
+
+  test("a reply the source could not read is said plainly", () => {
+    const error = Object.assign(new Error("JSON parse error"), {
+      name: "AidokuResultError",
+      code: -8,
+    });
+    expect(describeMobileSourceLoginFailure(error, strings)).toBe(copy.unreadableReply);
+  });
+
+  test("anything else is the login failure with its sanitized cause", () => {
+    const error = new Error(
+      "Aidoku source did not consume every recorded replay response.",
+    );
+    expect(describeMobileSourceLoginFailure(error, strings)).toBe(
+      `${copy.failed}\nAidoku source did not consume every recorded replay response.`,
+    );
+    expect(describeMobileSourceLoginFailure(new Error(""), strings)).toBe(copy.failed);
+  });
+
+  test("a refusal is wrong credentials for a password login, the source's own reason otherwise", () => {
+    expect(describeMobileSourceLoginRejection(undefined, "basic", strings)).toBe(
+      copy.wrongCredentials,
+    );
+    expect(describeMobileSourceLoginRejection(undefined, "web", strings)).toBe(copy.refused);
+    expect(describeMobileSourceLoginRejection("账号已被封禁", "basic", strings)).toBe(
+      `${copy.refused}\n账号已被封禁`,
+    );
+  });
+});
+

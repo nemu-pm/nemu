@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { writeMobileReaderResumeText } from "./mobileReaderResumePositionStorage";
 import {
   chooseMobileReaderResumePosition,
   clearMobileReaderResumePositions,
@@ -195,6 +196,45 @@ describe("resume position store", () => {
     flushMobileReaderResumePositions();
     clearMobileReaderResumePositions(["k"]);
     expect(await loadMobileReaderResumePosition("k")).toBeNull();
+  });
+});
+
+describe("resume position store load and flush order", () => {
+  afterEach(() => resetMobileReaderResumePositionsForTests());
+  // The stub storage is module state shared with the tests below.
+  afterAll(async () => {
+    await writeMobileReaderResumeText("");
+    resetMobileReaderResumePositionsForTests();
+  });
+
+  test("a flush before the store loaded makes the save that lands after the load write at once", async () => {
+    // Leaving the reader right after a cold open: the save is deferred until
+    // the file is read, the flush arrives before that. The save then writes
+    // without the 400 ms debounce, so the app can go to the background.
+    saveMobileReaderResumePosition("k", { sourceIndex: 5, fraction: 0.2, total: 9, savedAt: 1 });
+    flushMobileReaderResumePositions();
+    expect(peekMobileReaderResumePosition("k")).toBeNull();
+    await loadMobileReaderResumePosition("k");
+    // Let the deferred save and its immediate write settle (no timer involved).
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    resetMobileReaderResumePositionsForTests();
+    // The write reached storage: a fresh load reads it back.
+    expect((await loadMobileReaderResumePosition("k"))?.sourceIndex).toBe(5);
+  });
+
+  test("a save after the load is debounced until the flush", async () => {
+    await loadMobileReaderResumePosition("k");
+    saveMobileReaderResumePosition("k", { sourceIndex: 6, fraction: 0, total: 9, savedAt: 2 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Not written yet: the store on a reload has nothing (the in-memory map
+    // is reset, the stub storage keeps what was written).
+    resetMobileReaderResumePositionsForTests();
+    expect((await loadMobileReaderResumePosition("k"))?.sourceIndex).toBe(5);
+    saveMobileReaderResumePosition("k", { sourceIndex: 7, fraction: 0, total: 9, savedAt: 3 });
+    flushMobileReaderResumePositions();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    resetMobileReaderResumePositionsForTests();
+    expect((await loadMobileReaderResumePosition("k"))?.sourceIndex).toBe(7);
   });
 });
 

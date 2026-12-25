@@ -106,7 +106,41 @@ enum NemuPageCurlLeaves {
   }
 }
 
+/** What the curl's data source answers UIKit (`NemuPageCurlLeaves.answer`). */
+enum NemuPageCurlAnswer: Equatable {
+  case leaf(NemuPageCurlLeaf)
+  /** No leaf that way: UIKit lifts nothing. */
+  case none
+  /** A blank leaf UIKit turns for the moment its pan is cancelled. */
+  case standIn
+}
+
 extension NemuPageCurlLeaves {
+  /**
+   * The data source's answer from `leaf` (nil: a stand-in, or a controller
+   * of a pager since rebuilt), toward the slot on the right (`after`) or
+   * the left.
+   *
+   * UIKit asks twice per drag. Before its pan begins it asks the way the
+   * finger is going, and a missing leaf keeps the pan from beginning. As the
+   * pan begins it asks again, the way the finger is going *then*, and takes
+   * whatever it gets: no leaf raises "The number of view controllers
+   * provided (0) doesn't match the number required (2)". The two differ when
+   * the pan waited between them (for another recognizer to fail) and the
+   * finger turned round meanwhile, at the first or last page, or the page
+   * zoomed: so once the pan has begun (`panBegan`), a missing leaf is a
+   * stand-in, and the pan is cancelled.
+   */
+  static func answer(from leaf: NemuPageCurlLeaf?, after: Bool, slotCount: Int, spine: NemuPageCurlSpine, turning: Bool, panBegan: Bool) -> NemuPageCurlAnswer {
+    if turning, let leaf {
+      let next = after
+        ? Self.after(leaf, slotCount: slotCount, spine: spine)
+        : before(leaf, slotCount: slotCount, spine: spine)
+      if let next { return .leaf(next) }
+    }
+    return panBegan ? .standIn : .none
+  }
+
   /**
    * Whether the curl frame's change needs the page on screen set again (so
    * UIKit lays its controllers out at the new size): only a new size, by half

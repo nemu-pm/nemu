@@ -6,12 +6,9 @@ import {
   type MobileSourceExecutorRuntime,
 } from "./mobileSourceExecutor";
 import {
-  defaultMobileSourceSessionCache,
   type MobileSourceSessionCache,
+  prepareMobileSourceSession,
 } from "./mobileSourceExecutorCache";
-import {
-  defaultMobileSourceSettings, makeMobileRuntimeSourceKey, normalizeInstalledSource,
-} from "./mobileSourceRuntime";
 
 export type MobileSourceFiltersResult =
   | {
@@ -38,10 +35,10 @@ export async function fetchMobileSourceFilters(
   options: MobileSourceFiltersOptions = {}
 ): Promise<MobileSourceFiltersResult> {
   const display = toSearchSourceDisplay(source);
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (options.getSourceSettings ?? defaultMobileSourceSettings)(sourceKey, source);
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
+  const { normalized, settings, cache } = await prepareMobileSourceSession(
+    source,
+    options,
+  );
 
   return cache.withSession(
     normalized,

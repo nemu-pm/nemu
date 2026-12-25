@@ -106,6 +106,21 @@ internal val AIDOKU_SANDBOX_PROPAGATED_ERROR_NAMES: Set<String> =
  * expired sessions — keeps throwing so [aidokuSandboxResetScope] and the retry
  * paths that key on those exceptions are untouched.
  */
+/**
+ * Operations whose failed requests (timeout, reset, unreachable host) go back
+ * to the source as a request error, as in Aidoku, instead of ending the
+ * operation. In a login the source's own fallback decides the outcome: JM walks
+ * its domain list. Content operations keep failing natively so the
+ * network-error copy and the backgrounding retry (`mobileNativeHttpRetry.ts`)
+ * still see the transport error. Mirrors the Swift
+ * `NemuAidokuSandboxSessionPolicy.handsTransportFailureToSource`.
+ */
+private val AIDOKU_SANDBOX_TRANSPORT_FAILURE_HANDLING_OPERATIONS =
+  setOf("handle-basic-login", "handle-web-login")
+
+internal fun aidokuSandboxHandsTransportFailureToSource(operationKind: String): Boolean =
+  operationKind in AIDOKU_SANDBOX_TRANSPORT_FAILURE_HANDLING_OPERATIONS
+
 internal fun aidokuSandboxPropagatedErrorEnvelope(parsed: JSONObject): JSONObject? {
   if (parsed.optString("status") != "error") return null
   val name = parsed.optString("errorName", "")

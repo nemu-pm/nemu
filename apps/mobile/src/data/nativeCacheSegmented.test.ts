@@ -135,6 +135,7 @@ let nextNativeResponse: {
 };
 
 mock.module("@/sources/mobileNativeHttpFile", () => ({
+  releaseMobileNativeHttpFile: () => undefined,
   downloadMobileNativeHttpFile: async () => nextNativeResponse,
 }));
 

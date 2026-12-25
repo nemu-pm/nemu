@@ -63,12 +63,14 @@ import { pushLocalArchiveVolume } from "@/sync/mobileSyncDataStore";
 import { importLocalArchive } from "@/lib/localArchives/importArchive";
 import { deviceArchiveFs } from "@/lib/localArchives/fileSystem";
 import { useMobileDataStore } from "@/data/mobileDataContext";
+import { isMobileDatabaseRetiredError } from "@/data/mobileDatabaseLifetime";
 import { emitMobileDataChanged, emitMobileLibraryDataChanged } from "@/data/mobileDataEvents";
 import {
   useCollections,
   useInstalledSources,
   useLibraryEntries,
   useMobileLanguageSettings,
+  useMobileLibraryCoverBlur,
   useCompletedChapters,
   useMangaProgress,
 } from "@/data/mobileHooks";
@@ -181,10 +183,11 @@ import {
 } from "@/lib/mobileLibrarySheetLayout";
 import {
   MOBILE_LIBRARY_REFRESH_INTERVAL_MS,
-  getMobileLibraryRefreshLifecycleDecision,
   hasMobileLibraryStaleSourceLinks,
+  initialMobileLibraryRefreshState,
   isMobileLibraryRefreshAppActive,
   findInstalledSourceForLink,
+  dispatchMobileLibraryRefresh,
   refreshMobileLibraryLatestChapters,
 } from "@/lib/mobileLibraryRefresh";
 import { resolveMobileSheetHeaderMetrics } from "@/lib/mobileNativeSheet";
@@ -216,6 +219,11 @@ import {
   type MobileIdleTaskHandle,
 } from "@/lib/mobileIdleTask";
 import { useMobileSourceImageRequest } from "@/lib/useMobileSourceImageRequest";
+import { libraryCoverBlurChoiceAfterToggle } from "@nemu/core/library";
+import {
+  getMobileLibraryCoverBlur,
+  MOBILE_LIBRARY_COVER_BLUR_RADIUS,
+} from "@/lib/mobileLibraryCoverBlur";
 import {
   resolveMobileEntryCoverSources,
   resolveMobileEntryDisplayCover,
@@ -233,6 +241,7 @@ function toMangaCard(
   cardProgress: MobileLibraryCardProgress | undefined,
   strings: MobileStrings,
   coverRequest: MobileSourceImageRequest | null = null,
+  coverBlurred = false,
 ): MangaCardModel {
   const cover = resolveMobileEntryDisplayCover(entry);
   return {
@@ -242,6 +251,7 @@ function toMangaCard(
     badge: cardProgress?.badge,
     cover: coverRequest?.url ?? cover,
     coverHeaders: coverRequest?.headers,
+    coverBlurred,
   };
 }
 
@@ -289,8 +299,10 @@ const LibraryGridItem = memo(function LibraryGridItem({
   getActions,
   onLongPress,
   placeholderWidth,
+  coverBlurred,
 }: {
   entry: LibraryEntry;
+  coverBlurred: boolean;
   /** Design-explore: draws the cloth-book placeholder at this width. */
   placeholderWidth?: number;
   /** Kept per title while its card reads the same (stabilizeMobileLibraryCardProgress). */
@@ -318,8 +330,8 @@ const LibraryGridItem = memo(function LibraryGridItem({
   );
   const coverRequest = useMobileSourceImageRequest(installedSource, cover);
   const item = useMemo(
-    () => toMangaCard(entry, cardProgress, strings, coverRequest),
-    [cardProgress, coverRequest, entry, strings],
+    () => toMangaCard(entry, cardProgress, strings, coverRequest, coverBlurred),
+    [cardProgress, coverBlurred, coverRequest, entry, strings],
   );
   const quickActionSource = cardProgress?.quickActionSource;
   const actions = useMemo(
@@ -874,6 +886,15 @@ export function LibraryScreen({
     reload: reloadLibrary,
   } = useLibraryEntries();
   const installedSources = useInstalledSources({ includeLocalArchive: true });
+  const { blurNsfwCovers, choices: coverBlurChoices, setCoverBlurChoice } = useMobileLibraryCoverBlur();
+  const getEntryCoverBlur = useCallback(
+    (entry: LibraryEntry) =>
+      getMobileLibraryCoverBlur(entry, installedSources.data, {
+        blurNsfwCovers,
+        choices: coverBlurChoices,
+      }),
+    [blurNsfwCovers, coverBlurChoices, installedSources.data],
+  );
   const progress = useMangaProgress();
   const collections = useCollections();
   const { appLanguage } = useMobileLanguageSettings();
@@ -925,16 +946,19 @@ export function LibraryScreen({
   const [membershipSheetEntry, setMembershipSheetEntry] = useState<LibraryEntry | null>(null);
   const toast = useMobileToast();
   const pendingSheetTransitionRef = useRef<PendingLibrarySheetTransition | null>(null);
-  const refreshInFlightRef = useRef(false);
   const retryDataGuardRef = useRef(false);
-  const appStateRef = useRef((AppState.currentState ?? "unknown"));
-  const foregroundCatchupPendingRef = useRef(false);
+  // The latest-chapter refresh's lifecycle: one run at a time, the launch
+  // check that waited for the rows, the foreground catch-up, focus, app
+  // state and the spinner. The reducer (mobileLibraryRefresh.ts) decides;
+  // `dispatchMobileLibraryRefresh` on this ref hands back what to do here.
+  const libraryRefreshRef = useRef(
+    initialMobileLibraryRefreshState(AppState.currentState ?? "unknown"),
+  );
   // Abort flag for the background latest-chapter refresh. Its operations run
   // at `background` priority, so a tap's requests already go first on the
   // shared source runtime; flipping `aborted` (on blur) also stops the sweep
   // from queueing more work while the user is elsewhere.
   const libraryRefreshAbortRef = useRef<{ aborted: boolean }>({ aborted: false });
-  const libraryFocusedRef = useRef(true);
   const gridScrollRef = useRef<FlatList<LibraryEntry[]> | null>(null);
   // The library grid adapts exactly like browse and search: columns come from
   // the list's measured width minus the scaffold's safe-area gutters (an even
@@ -1122,7 +1146,7 @@ export function LibraryScreen({
     drawnGrid.entries === visibleEntries || drawnGrid.scope !== gridScope || isMobileGridGlideWindowOpen()
       ? null
       : getMobileListOrderChange(gridIds(drawnGrid.entries), gridIds(visibleEntries));
-  const holdDrawnGrid = gridOrderChange !== null && libraryFocusedRef.current;
+  const holdDrawnGrid = gridOrderChange !== null && libraryRefreshRef.current.focused;
   if (!holdDrawnGrid && drawnGrid.entries !== visibleEntries) {
     setDrawnGrid({ entries: visibleEntries, scope: gridScope });
   }
@@ -1402,38 +1426,30 @@ export function LibraryScreen({
     options: { force?: boolean; interactive?: boolean } = {}
   ) => {
     const force = options.force ?? false;
-    if (libraryLoading || installedSources.loading) {
-      // The launch sweep fires on the first idle frame, usually before the
-      // library rows have loaded; run it once they have (see below) instead
-      // of skipping the launch check entirely.
-      if (!options.interactive) launchRefreshPendingRef.current = true;
-      return;
-    }
-    if (
-      !isMobileLibraryRefreshAppActive((AppState.currentState ?? "unknown")) ||
-      refreshInFlightRef.current ||
-      libraryEntries.length === 0 ||
-      !libraryFocusedRef.current ||
-      (!force &&
-        !hasMobileLibraryStaleSourceLinks(
+    const effects = dispatchMobileLibraryRefresh(libraryRefreshRef, {
+      type: "refresh-requested",
+      interactive: options.interactive ?? false,
+      force,
+      // A launch check that finds the rows still loading waits for them (the
+      // idle task below) instead of being skipped.
+      loading: libraryLoading || installedSources.loading,
+      hasEntries: libraryEntries.length > 0,
+      stale: () =>
+        hasMobileLibraryStaleSourceLinks(
           libraryEntries,
           Date.now(),
           MOBILE_LIBRARY_REFRESH_INTERVAL_MS,
           installedSources.data,
-        ))
-    ) {
-      return;
-    }
+        ),
+    });
+    if (!effects.includes("start")) return;
 
-    // Give each run its own signal. Reusing and clearing the prior object on
+    // Each run gets its own signal. Reusing and clearing the prior object on
     // foreground could revive a native request that was already cancelled
     // while the app was backgrounding.
-    const refreshSignal = {
-      aborted: !isMobileLibraryRefreshAppActive((AppState.currentState ?? "unknown")),
-    };
-    if (refreshSignal.aborted) return;
+    const refreshSignal = { aborted: false };
+    const run = libraryRefreshRef.current.run;
     libraryRefreshAbortRef.current = refreshSignal;
-    refreshInFlightRef.current = true;
     setRefreshingLibrary(true);
     try {
       const result = await refreshMobileLibraryLatestChapters({
@@ -1473,15 +1489,16 @@ export function LibraryScreen({
           });
         }
       }
+    } catch (error) {
+      // The profile switched under the sweep (its database closed with the
+      // old tree); the remounted library sweeps its own profile.
+      if (!isMobileDatabaseRetiredError(error)) throw error;
     } finally {
-      refreshInFlightRef.current = false;
-      setRefreshingLibrary(false);
-      if (
-        foregroundCatchupPendingRef.current &&
-        AppState.currentState === "active" &&
-        libraryFocusedRef.current
-      ) {
-        foregroundCatchupPendingRef.current = false;
+      // An aborted run's spinner ended with its abort; its return (half a
+      // minute later on a rate-limited source) leaves the spinner alone.
+      const effects = dispatchMobileLibraryRefresh(libraryRefreshRef, { type: "finished", run });
+      if (effects.includes("spinner-off")) setRefreshingLibrary(false);
+      if (effects.includes("catch-up")) {
         setTimeout(() => {
           void refreshLatestChapters();
         }, 0);
@@ -1501,15 +1518,16 @@ export function LibraryScreen({
   ]);
 
   // Blur-abort: when the user taps a manga (which navigates away and blurs
-  // this screen) or otherwise leaves the library, flip the abort flag so the
-  // in-flight sweep yields the shared runtime queue to the foreground screen.
-  // On re-focus, clear the flag so the next sweep can proceed.
+  // this screen) or otherwise leaves the library, abort the in-flight sweep so
+  // it yields the shared runtime queue to the foreground screen, and end its
+  // spinner now (see MobileLibraryRefreshState) while the run unwinds.
   useFocusEffect(
     useCallback(() => {
-      libraryFocusedRef.current = true;
+      dispatchMobileLibraryRefresh(libraryRefreshRef, { type: "focused" });
       return () => {
-        libraryRefreshAbortRef.current.aborted = true;
-        libraryFocusedRef.current = false;
+        const effects = dispatchMobileLibraryRefresh(libraryRefreshRef, { type: "blurred" });
+        if (effects.includes("abort")) libraryRefreshAbortRef.current.aborted = true;
+        if (effects.includes("spinner-off")) setRefreshingLibrary(false);
       };
     }, []),
   );
@@ -1518,11 +1536,11 @@ export function LibraryScreen({
   // re-creates on every library/source write (including the reload its own
   // sweep triggers), and re-arming the schedule on each one restarted the
   // interval and queued redundant initial sweeps.
-  // Set when the launch update check found the library still loading.
-  const launchRefreshPendingRef = useRef(false);
+  // The launch update check that found the library still loading runs once
+  // the rows are there.
   useEffect(() => {
     if (
-      !launchRefreshPendingRef.current ||
+      !libraryRefreshRef.current.launchPending ||
       libraryLoading ||
       installedSources.loading
     ) {
@@ -1532,8 +1550,13 @@ export function LibraryScreen({
     // keep every title's chapter list cached, so opening a title from the
     // library paints at once instead of waiting on its source.
     const task = scheduleMobileIdleTask(() => {
-      launchRefreshPendingRef.current = false;
-      void refreshLatestChapters();
+      if (
+        dispatchMobileLibraryRefresh(libraryRefreshRef, { type: "launch-refresh" }).includes(
+          "refresh",
+        )
+      ) {
+        void refreshLatestChapters();
+      }
     });
     return () => task.cancel();
   }, [installedSources.loading, libraryLoading, refreshLatestChapters]);
@@ -1557,10 +1580,7 @@ export function LibraryScreen({
     };
 
     const startRefreshSchedule = (scheduleInitial: boolean) => {
-      if (
-        interval ||
-        !isMobileLibraryRefreshAppActive((AppState.currentState ?? "unknown"))
-      ) {
+      if (interval || !isMobileLibraryRefreshAppActive(libraryRefreshRef.current.appState)) {
         return;
       }
       // Defer only the first mounted sweep until render and any in-flight
@@ -1579,24 +1599,15 @@ export function LibraryScreen({
 
     startRefreshSchedule(true);
     const subscription = AppState.addEventListener("change", (nextAppState) => {
-      const decision = getMobileLibraryRefreshLifecycleDecision({
-        previous: appStateRef.current,
+      const effects = dispatchMobileLibraryRefresh(libraryRefreshRef, {
+        type: "app-state",
         next: nextAppState,
-        inFlight: refreshInFlightRef.current,
       });
-      if (decision.abortCurrent) {
-        libraryRefreshAbortRef.current.aborted = true;
-        stopRefreshSchedule();
-      }
-      if (decision.refreshAfterInFlight) {
-        foregroundCatchupPendingRef.current = true;
-      } else if (decision.refreshNow) {
-        void refreshLatestChapters();
-      }
-      appStateRef.current = nextAppState;
-      if (isMobileLibraryRefreshAppActive(nextAppState)) {
-        startRefreshSchedule(false);
-      }
+      if (effects.includes("abort")) libraryRefreshAbortRef.current.aborted = true;
+      if (effects.includes("spinner-off")) setRefreshingLibrary(false);
+      if (effects.includes("stop-schedule")) stopRefreshSchedule();
+      if (effects.includes("refresh")) void refreshLatestChapters();
+      if (effects.includes("start-schedule")) startRefreshSchedule(false);
     });
 
     return () => {
@@ -2202,6 +2213,21 @@ export function LibraryScreen({
         },
       });
     }
+    // Part of the cover blur setting: with it off, the menu has no blur item.
+    if (blurNsfwCovers) {
+      const coverBlur = getEntryCoverBlur(entry);
+      actions.push({
+        id: coverBlur.blurred ? "showCover" : "blurCover",
+        label: coverBlur.blurred ? strings.feedback.quickMenuShowCover : strings.feedback.quickMenuBlurCover,
+        icon: coverBlur.blurred ? "eye-outline" : "eye-off-outline",
+        onPress: () => {
+          setQuickActionEntry(null);
+          void setCoverBlurChoice(entry.item.libraryItemId, libraryCoverBlurChoiceAfterToggle(coverBlur)).catch(
+            () => undefined,
+          );
+        },
+      });
+    }
     actions.push({
       id: "remove",
       label: strings.mangaDetail.removeFromLibrary,
@@ -2213,7 +2239,16 @@ export function LibraryScreen({
       },
     });
     return mobileDesignExploreFlag ? orderMobileTitleQuickActions(actions) : actions;
-  }, [installedSources.data, strings, handleQuickActionMarkAllRead, handleQuickActionRemove, openEntryInSource]);
+  }, [
+    installedSources.data,
+    strings,
+    blurNsfwCovers,
+    getEntryCoverBlur,
+    handleQuickActionMarkAllRead,
+    handleQuickActionRemove,
+    openEntryInSource,
+    setCoverBlurChoice,
+  ]);
   const quickActions = useMemo(
     () => (quickActionEntry ? getEntryActions(quickActionEntry, quickActionLink ?? undefined) : []),
     [quickActionEntry, quickActionLink, getEntryActions],
@@ -2320,6 +2355,7 @@ export function LibraryScreen({
               getActions={getEntryActions}
               onLongPress={handleGridItemLongPress}
               placeholderWidth={gridItemWidth}
+              coverBlurred={getEntryCoverBlur(entry).blurred}
             />
           </ExploreDissolveTarget>
         ) : (
@@ -2330,6 +2366,7 @@ export function LibraryScreen({
             installedSources={installedSources.data}
             getActions={getEntryActions}
             onLongPress={handleGridItemLongPress}
+            coverBlurred={getEntryCoverBlur(entry).blurred}
           />
         )}
       </MobilePoseLayoutView>
@@ -2339,6 +2376,7 @@ export function LibraryScreen({
       cardProgress,
       designExplore,
       getEntryActions,
+      getEntryCoverBlur,
       gridColumnMargins,
       gridColumns,
       gridGlide,
@@ -2421,6 +2459,11 @@ export function LibraryScreen({
           quickActionCoverRequest?.url ?? quickActionCover ?? undefined
         }
         imageHeaders={quickActionCoverRequest?.headers}
+        imageBlurRadius={
+          quickActionEntry && getEntryCoverBlur(quickActionEntry).blurred
+            ? MOBILE_LIBRARY_COVER_BLUR_RADIUS
+            : undefined
+        }
         actions={quickActions}
         testID="MangaQuickActionSheet"
         onClose={() => setQuickActionEntry(null)}

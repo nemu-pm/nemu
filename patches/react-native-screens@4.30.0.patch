@@ -1,5 +1,5 @@
 diff --git a/ios/RNSBarButtonItem.mm b/ios/RNSBarButtonItem.mm
-index c435fdd..bd912c2 100644
+index c435fdd1dab11f39dc78367860e8f568c953ea8c..cbd8ce0e051341402ab04ced397152206f06b274 100644
 --- a/ios/RNSBarButtonItem.mm
 +++ b/ios/RNSBarButtonItem.mm
 @@ -28,7 +28,19 @@ - (instancetype)initWithConfig:(NSDictionary<NSString *, id> *)dict
@@ -23,11 +23,23 @@ index c435fdd..bd912c2 100644
      self.title = title;
  
      NSDictionary *titleStyle = dict[@"titleStyle"];
+@@ -92,8 +104,10 @@ - (instancetype)initWithConfig:(NSDictionary<NSString *, id> *)dict
+ // tvOS and visionOS are excluded on purpose: `visibilityPriority` exists there, but the only
+ // supported value is `standard`, which is already the default.
+ #if RNS_IPHONE_OS_VERSION_AVAILABLE(27_0) && !TARGET_OS_TV && !TARGET_OS_VISION
++  // Early iOS 27.0 betas pass the availability check without `visibilityPriority`.
+   if (@available(iOS 27.0, *)) {
+-    NSString *visibilityPriority = dict[@"visibilityPriority"];
++    NSString *visibilityPriority =
++        [self respondsToSelector:@selector(setVisibilityPriority:)] ? dict[@"visibilityPriority"] : nil;
+     if ([visibilityPriority isEqualToString:@"low"]) {
+       self.visibilityPriority = UIBarButtonItemVisibilityPriorityLow;
+     } else if ([visibilityPriority isEqualToString:@"high"]) {
 diff --git a/ios/RNSNavigationBar.mm b/ios/RNSNavigationBar.mm
-index 088deb8..c5935c6 100644
+index 088deb8e77a6a3eb10f73ccf218b8c8d7d2c7273..619a8fbf8671353b3796a6894b7cfff1d6f3a7b9 100644
 --- a/ios/RNSNavigationBar.mm
 +++ b/ios/RNSNavigationBar.mm
-@@ -10,6 +10,27 @@ - (void)layoutSubviews
+@@ -10,6 +10,29 @@ - (void)layoutSubviews
    [_layoutDelegate navigationBarDidLayoutSubviews:self];
  }
  
@@ -40,7 +52,9 @@ index 088deb8..c5935c6 100644
 +    // only a transparent band holding the title over the top of the screen, which lays its content
 +    // out from the safe area as if there were no bar. Its empty area (the content view) and the
 +    // title take no touches there: they reach the screen below. Bar items keep theirs.
-+    if (hit != nil && self.traitCollection.verticalBarEdge != UIVerticalBarEdgeUnspecified) {
++    // Guarded like the iOS 27.0 APIs: a beta can pass the availability check without the trait.
++    if (hit != nil && [self.traitCollection respondsToSelector:@selector(verticalBarEdge)] &&
++        self.traitCollection.verticalBarEdge != UIVerticalBarEdgeUnspecified) {
 +      UIView *titleView = self.topItem.titleView;
 +      if (hit == self || hit.superview == self ||
 +          (titleView != nil && ([hit isDescendantOfView:titleView] || [titleView isDescendantOfView:hit]))) {
@@ -56,7 +70,7 @@ index 088deb8..c5935c6 100644
  
  #endif // RNS_IPHONE_OS_VERSION_AVAILABLE(26_0) && !TARGET_OS_TV
 diff --git a/ios/RNSScreen.mm b/ios/RNSScreen.mm
-index 049fd22..0a948e5 100644
+index 049fd22427b2bde17fd7ca59b8de65d0ee07b4b5..0a948e59d5f48dd5a878da3a772d41d82c1babaf 100644
 --- a/ios/RNSScreen.mm
 +++ b/ios/RNSScreen.mm
 @@ -1,4 +1,5 @@
@@ -166,7 +180,7 @@ index 049fd22..0a948e5 100644
  
  #pragma mark - RNSSafeAreaProviding
 diff --git a/ios/RNSScreenStack.mm b/ios/RNSScreenStack.mm
-index 5da11964..5842534b 100644
+index 5da11964f5932cb44e1131c44a2480803c0a62b5..5842534bb3ce2f5917bacd16a677c5b9079ad571 100644
 --- a/ios/RNSScreenStack.mm
 +++ b/ios/RNSScreenStack.mm
 @@ -79,10 +79,47 @@ - (UIViewController *)childViewControllerForStatusBarHidden
@@ -217,8 +231,51 @@ index 5da11964..5842534b 100644
  #if RNS_IPHONE_OS_VERSION_AVAILABLE(26_0)
    if (@available(iOS 26.0, *)) {
      [self requestLayoutIfNavigationBarFrameChanged];
+diff --git a/ios/RNSScreenStackHeaderConfig.mm b/ios/RNSScreenStackHeaderConfig.mm
+index e217b2411d20c85db3ec84bb87765c1e9407fd3b..a84a926b3b460b53750a24359d89b1ecd388f6cc 100644
+--- a/ios/RNSScreenStackHeaderConfig.mm
++++ b/ios/RNSScreenStackHeaderConfig.mm
+@@ -563,12 +563,18 @@ + (void)updateViewController:(UIViewController *)vc
+       config.largeTitle ? UINavigationItemLargeTitleDisplayModeAlways : UINavigationItemLargeTitleDisplayModeNever;
+ 
+ #if RNS_IPHONE_OS_VERSION_AVAILABLE(27_0)
++  // Early iOS 27.0 betas (24A5370h) pass the availability check but have neither `UIBarMinimization` nor
++  // `-[UINavigationItem setNavigationBarMinimization:]`, and aborted on the first header.
+   if (@available(iOS 27.0, *)) {
+-    // Due to native limitations related to opaque header and minimization behavior, we disable it for opaque headers.
+-    UIBarMinimization *minimization = [UIBarMinimization new];
+-    minimization.minimizationBehavior =
+-        config.translucent ? UIBarMinimizationBehaviorAutomatic : UIBarMinimizationBehaviorNever;
+-    navitem.navigationBarMinimization = minimization;
++    if (NSClassFromString(@"UIBarMinimization") != nil &&
++        [navitem respondsToSelector:@selector(setNavigationBarMinimization:)]) {
++      // Due to native limitations related to opaque header and minimization behavior, we disable it for opaque
++      // headers.
++      UIBarMinimization *minimization = [UIBarMinimization new];
++      minimization.minimizationBehavior =
++          config.translucent ? UIBarMinimizationBehaviorAutomatic : UIBarMinimizationBehaviorNever;
++      navitem.navigationBarMinimization = minimization;
++    }
+   }
+ #endif // RNS_IPHONE_OS_VERSION_AVAILABLE(27_0)
+ #endif
+diff --git a/ios/RNSScreenStackHeaderSubview.mm b/ios/RNSScreenStackHeaderSubview.mm
+index 882761cf37bb1f6ee451297e124831efe0efae55..72bb7c0b96850c100d3e5da48d219978cdc02daa 100644
+--- a/ios/RNSScreenStackHeaderSubview.mm
++++ b/ios/RNSScreenStackHeaderSubview.mm
+@@ -287,8 +287,9 @@ - (void)configureBarButtonItem
+ // tvOS and visionOS are excluded on purpose: `visibilityPriority` exists there, but the only
+ // supported value is `standard`, which is already the default.
+ #if RNS_IPHONE_OS_VERSION_AVAILABLE(27_0) && !TARGET_OS_TV && !TARGET_OS_VISION
++  // Early iOS 27.0 betas pass the availability check without `visibilityPriority`.
+   if (@available(iOS 27.0, *)) {
+-    if (_barButtonItem != nil) {
++    if (_barButtonItem != nil && [_barButtonItem respondsToSelector:@selector(setVisibilityPriority:)]) {
+       _barButtonItem.visibilityPriority =
+           [RNSConvert UIBarButtonItemVisibilityPriorityFromCppEquivalent:_visibilityPriority];
+     }
 diff --git a/ios/UIViewController+RNScreens.mm b/ios/UIViewController+RNScreens.mm
-index 52850a9..c700973 100644
+index 52850a93fde26c753ba8f017bf193bb25aa96099..c700973970d8094e93394a80197059ce26983db1 100644
 --- a/ios/UIViewController+RNScreens.mm
 +++ b/ios/UIViewController+RNScreens.mm
 @@ -61,9 +61,12 @@ - (UIViewController *)reactNativeScreensChildViewControllerForHomeIndicatorAutoH
@@ -237,3 +294,40 @@ index 52850a9..c700973 100644
    }
    return nil;
  }
+diff --git a/ios/tabs/host/RNSTabBarController.mm b/ios/tabs/host/RNSTabBarController.mm
+index bc9c64436da76959ecdc22539b94ce459e1e4ed2..ae8c8eb4ebc36f729336e86a73b2851a1abc223c 100644
+--- a/ios/tabs/host/RNSTabBarController.mm
++++ b/ios/tabs/host/RNSTabBarController.mm
+@@ -1017,7 +1017,11 @@ - (void)updateProminentIdentifierIfNeeded
+   _needsUpdateOfProminentIdentifier = NO;
+ 
+ #if RNS_IPHONE_OS_VERSION_AVAILABLE(27_0) && !TARGET_OS_TV && !TARGET_OS_VISION
++  // Early iOS 27.0 betas pass the availability check without `prominentTabIdentifier`.
+   if (@available(iOS 27.0, *)) {
++    if (![self respondsToSelector:@selector(setProminentTabIdentifier:animated:)]) {
++      return;
++    }
+     NSString *_Nullable tabIdentifier = nil;
+ 
+     if (_prominentScreenKey != nil) {
+diff --git a/ios/tabs/host/RNSTabsHostComponentView.mm b/ios/tabs/host/RNSTabsHostComponentView.mm
+index 69bd2fc9cde3b064eda587703386bd98009e13d3..9d14681dcbf337a7d9aa6975d99c99d8e9c4c442 100644
+--- a/ios/tabs/host/RNSTabsHostComponentView.mm
++++ b/ios/tabs/host/RNSTabsHostComponentView.mm
+@@ -311,10 +311,13 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+ 
+   if (newComponentProps.tabBarSidebarPreferredPlacement != oldComponentProps.tabBarSidebarPreferredPlacement) {
+ #if RNS_IPHONE_OS_VERSION_AVAILABLE(27_0) && !TARGET_OS_TV
++    // Early iOS 27.0 betas pass the availability check without `preferredPlacement`.
+     if (@available(iOS 27.0, *)) {
+-      _controller.sidebar.preferredPlacement =
+-          rnscreens::conversion::UITabBarControllerSidebarPlacementFromRNSTabsHostTabBarSidebarPreferredPlacement(
+-              newComponentProps.tabBarSidebarPreferredPlacement);
++      if ([_controller.sidebar respondsToSelector:@selector(setPreferredPlacement:)]) {
++        _controller.sidebar.preferredPlacement =
++            rnscreens::conversion::UITabBarControllerSidebarPlacementFromRNSTabsHostTabBarSidebarPreferredPlacement(
++                newComponentProps.tabBarSidebarPreferredPlacement);
++      }
+     } else
+ #endif // Check for iOS >= 27 && !TARGET_OS_TV
+       if (newComponentProps.tabBarSidebarPreferredPlacement !=

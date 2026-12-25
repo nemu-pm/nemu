@@ -129,13 +129,6 @@ export function getSearchQueryForSource(
   }
 }
 
-/**
- * Check if title pool is empty (no matches found)
- */
-export function isTitlePoolEmpty(pool: TitlePool): boolean {
-  return pool.all.length === 0;
-}
-
 // =============================================================================
 // Title Matching & Similarity Utilities
 // =============================================================================
@@ -192,4 +185,3 @@ export function getBestSimilarityScore(
   }
   return bestScore;
 }
-

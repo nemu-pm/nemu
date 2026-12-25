@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { paginationOptsValidator } from "convex/server";
 import { requireAuth } from "./_lib";
 import {
@@ -268,6 +268,54 @@ export const getV2 = query({
   },
 });
 
+/**
+ * Merge installed-source records into the user's settings row with
+ * record-level LWW. Duplicate cleanup may have contributed records even when
+ * the input is stale, so the safely merged canonical array is always
+ * persisted.
+ */
+async function writeInstalledSources(
+  ctx: Pick<MutationCtx, "db">,
+  userId: string,
+  generation: number,
+  updatedAt: number,
+  incoming: (storedSources: InstalledSourceRecord[]) => InstalledSourceRecord[],
+): Promise<void> {
+  const matches = currentSyncGenerationRows(
+    await ctx.db
+      .query("settings")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect(),
+    generation,
+  );
+  const existing = newestLwwRecord(matches);
+  const storedSources = matches.flatMap((entry) => entry.installedSources);
+  const merged = mergeInstalledSources(storedSources, incoming(storedSources));
+  assertInstalledSourceSetAdmission(
+    canonicalInstalledSources(storedSources),
+    merged.sources,
+  );
+
+  await pruneDuplicateRows(ctx.db, matches, existing);
+
+  if (existing) {
+    const mergedClock = maxSourceClock(merged.sources);
+    await ctx.db.patch(existing._id, {
+      installedSources: merged.sources,
+      updatedAt: merged.accepted
+        ? maxAcceptableClock(existing.updatedAt, mergedClock, updatedAt)
+        : maxAcceptableClock(existing.updatedAt, mergedClock),
+    });
+  } else {
+    await ctx.db.insert("settings", {
+      userId,
+      syncGeneration: storedSyncGeneration(generation),
+      installedSources: merged.sources,
+      updatedAt,
+    });
+  }
+}
+
 export const save = mutation({
   args: {
     expectedUserId: v.optional(v.string()),
@@ -284,39 +332,13 @@ export const save = mutation({
       ...source,
       updatedAt: resolveClock(source.updatedAt, legacyNow),
     }));
-    const matches = currentSyncGenerationRows(
-      await ctx.db
-        .query("settings")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .collect(),
+    await writeInstalledSources(
+      ctx,
+      userId,
       generation,
+      updatedAt,
+      () => incomingSources,
     );
-    const existing = newestLwwRecord(matches);
-    const storedSources = matches.flatMap((entry) => entry.installedSources);
-    const merged = mergeInstalledSources(storedSources, incomingSources);
-    assertInstalledSourceSetAdmission(
-      canonicalInstalledSources(storedSources),
-      merged.sources,
-    );
-
-    await pruneDuplicateRows(ctx.db, matches, existing);
-
-    if (existing) {
-      const mergedClock = maxSourceClock(merged.sources);
-      await ctx.db.patch(existing._id, {
-        installedSources: merged.sources,
-        updatedAt: merged.accepted
-          ? maxAcceptableClock(existing.updatedAt, mergedClock, updatedAt)
-          : maxAcceptableClock(existing.updatedAt, mergedClock),
-      });
-    } else {
-      await ctx.db.insert("settings", {
-        userId,
-        syncGeneration: storedSyncGeneration(generation),
-        installedSources: merged.sources,
-        updatedAt,
-      });
-    }
   },
 });
 
@@ -335,45 +357,13 @@ export const saveInstalledSource = mutation({
       updatedAt: resolveClock(args.source.updatedAt, Date.now()),
       removed: false,
     };
-    const matches = currentSyncGenerationRows(
-      await ctx.db
-        .query("settings")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .collect(),
+    await writeInstalledSources(
+      ctx,
+      userId,
       generation,
+      source.updatedAt,
+      () => [source],
     );
-    const existing = newestLwwRecord(matches);
-    const storedSources = matches.flatMap((entry) => entry.installedSources);
-    const merged = mergeInstalledSources(storedSources, [source]);
-    assertInstalledSourceSetAdmission(
-      canonicalInstalledSources(storedSources),
-      merged.sources,
-    );
-
-    await pruneDuplicateRows(ctx.db, matches, existing);
-
-    if (existing) {
-      // Duplicate cleanup may have contributed records even when this input is
-      // stale, so always persist the safely merged canonical array.
-      const mergedClock = maxSourceClock(merged.sources);
-      await ctx.db.patch(existing._id, {
-        installedSources: merged.sources,
-        updatedAt: merged.accepted
-          ? maxAcceptableClock(
-              existing.updatedAt,
-              mergedClock,
-              source.updatedAt,
-            )
-          : maxAcceptableClock(existing.updatedAt, mergedClock),
-      });
-    } else {
-      await ctx.db.insert("settings", {
-        userId,
-        syncGeneration: storedSyncGeneration(generation),
-        installedSources: merged.sources,
-        updatedAt: source.updatedAt,
-      });
-    }
   },
 });
 
@@ -390,50 +380,26 @@ export const removeInstalledSource = mutation({
     const { userId, generation, resolveClock } =
       await requireSyncMutationContext(ctx, args);
     const updatedAt = resolveClock(args.updatedAt, Date.now());
-    const matches = currentSyncGenerationRows(
-      await ctx.db
-        .query("settings")
-        .withIndex("by_user", (q) => q.eq("userId", userId))
-        .collect(),
+    await writeInstalledSources(
+      ctx,
+      userId,
       generation,
-    );
-    const existing = newestLwwRecord(matches);
-    const storedSources = matches.flatMap((entry) => entry.installedSources);
-    const current = newestLwwRecord(
-      storedSources.filter((source) => source.id === args.id),
-      (source) => source.removed === true,
-    );
-    const tombstone: InstalledSourceRecord = {
-      id: args.id,
-      registryId: args.registryId,
-      version: current?.version ?? 0,
       updatedAt,
-      removed: true,
-    };
-    const merged = mergeInstalledSources(storedSources, [tombstone]);
-    assertInstalledSourceSetAdmission(
-      canonicalInstalledSources(storedSources),
-      merged.sources,
+      (storedSources) => {
+        const current = newestLwwRecord(
+          storedSources.filter((source) => source.id === args.id),
+          (source) => source.removed === true,
+        );
+        const tombstone: InstalledSourceRecord = {
+          id: args.id,
+          registryId: args.registryId,
+          version: current?.version ?? 0,
+          updatedAt,
+          removed: true,
+        };
+        return [tombstone];
+      },
     );
-
-    await pruneDuplicateRows(ctx.db, matches, existing);
-
-    if (existing) {
-      const mergedClock = maxSourceClock(merged.sources);
-      await ctx.db.patch(existing._id, {
-        installedSources: merged.sources,
-        updatedAt: merged.accepted
-          ? maxAcceptableClock(existing.updatedAt, mergedClock, updatedAt)
-          : maxAcceptableClock(existing.updatedAt, mergedClock),
-      });
-    } else {
-      await ctx.db.insert("settings", {
-        userId,
-        syncGeneration: storedSyncGeneration(generation),
-        installedSources: merged.sources,
-        updatedAt,
-      });
-    }
   },
 });
 

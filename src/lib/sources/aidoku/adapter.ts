@@ -36,6 +36,7 @@ import {
 } from "@/stores/source-settings";
 import { extractDefaults } from "@/lib/settings";
 import pMemoize, { pMemoizeClear } from "p-memoize";
+import { orderChaptersByNumber } from "@nemu/core/library";
 import { hasAgent, agentProxyFetch } from "@/lib/agent";
 import { handleSourceError, isCloudflareError } from "@/lib/sources/error-handler";
 import { safeErrorCategory } from "@/lib/error-diagnostic";
@@ -664,7 +665,9 @@ class AidokuMangaSourceAdapter implements MangaSource, MangaSourceSWR, Browsable
 
   async getChapters(mangaId: string): Promise<Chapter[]> {
     const chapters = await this.fetchChapters(mangaId);
-    const converted = chapters.map(this.convertChapter);
+    // Upload order puts a late upload among the newest; numbered chapters go
+    // in number order, in the list's own direction.
+    const converted = orderChaptersByNumber(chapters.map(this.convertChapter));
     // Keep SWR cache consistent: when this resolves, cached chapters should be updated too.
     await this.cacheChapters(mangaId, converted);
     return converted;

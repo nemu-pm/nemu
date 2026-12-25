@@ -9,6 +9,7 @@ import {
 } from "@/design-system";
 import { MobileMangaDetailDescriptionSheet } from "@/components/MobileMangaDetailDescriptionSheet";
 import type { MobileStrings } from "@/lib/mobileI18n";
+import { clipMobileCollapsedText } from "@/lib/mobileCollapsedText";
 import { getMobileDetailDescriptionPresentation } from "@/lib/mobileMangaDetailPaneLayout";
 
 export function MobileExpandableDescription({
@@ -24,15 +25,17 @@ export function MobileExpandableDescription({
   const { tokens } = useNemuTheme();
   const { collapsible, collapsedLines } = getMobileDetailDescriptionPresentation({ value, pane });
   const [sheetOpen, setSheetOpen] = useState(false);
+  const shown = collapsible ? clipMobileCollapsedText(value, collapsedLines) : value;
 
   return (
     <View style={styles.descriptionBlock}>
       <Text
         ellipsizeMode="tail"
         numberOfLines={collapsible ? collapsedLines : undefined}
+        accessibilityLabel={shown === value ? undefined : value}
         style={[styles.description, { color: tokens.mutedForeground }]}
       >
-        {value}
+        {shown}
       </Text>
       {collapsible ? (
         <>

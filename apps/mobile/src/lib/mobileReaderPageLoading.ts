@@ -25,6 +25,27 @@ export const MOBILE_READER_PAGE_STATUS_COLOR_DARK = "rgba(235,235,245,0.6)";
 export const MOBILE_READER_PAGE_ARRIVAL_PAINT_MS = 400;
 
 /**
+ * Offline, a page still waiting this long for its image is not going to get
+ * it (a page on disk paints well within it; a request waits out its timeouts,
+ * a minute and more): it shows the load failure with Retry instead, and the
+ * reader retries it when the network is back.
+ */
+export const MOBILE_READER_OFFLINE_PAGE_WAIT_MS = 2_000;
+
+/** What the page records as its failure when it gave up waiting offline. */
+export const MOBILE_READER_OFFLINE_PAGE_ERROR = "The device is offline.";
+
+/** Whether a page gives up waiting for its image after `MOBILE_READER_OFFLINE_PAGE_WAIT_MS`. */
+export function mobileReaderPageFailsOffline(state: {
+  offline: boolean;
+  loading: boolean;
+  failed: boolean;
+  withheld: boolean;
+}): boolean {
+  return state.offline && state.loading && !state.failed && !state.withheld;
+}
+
+/**
  * Whether a page's frame paints the page background under its image: while
  * there is no image to show (waiting, failed), in scroll reading always, and
  * while an image that was waited for fades in. Otherwise transparent, so a

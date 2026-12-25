@@ -9,6 +9,11 @@ export type SelfHostedKind = (typeof SELF_HOSTED_KINDS)[number];
 /** The kinds the Add Source sheet offers a setup form for. */
 export const SELF_HOSTED_SETUP_KINDS: readonly SelfHostedKind[] = ["komga", "kavita", "suwayomi"];
 
+/** Kinds with API keys. Suwayomi has none: its login is a username and password. */
+export function selfHostedKindTakesApiKey(kind: SelfHostedKind): boolean {
+  return kind !== "suwayomi";
+}
+
 /** Each server's out-of-the-box port, shown in the address field's placeholder. */
 export const SELF_HOSTED_DEFAULT_PORTS: Readonly<Record<SelfHostedKind, number>> = {
   komga: 25600,
@@ -44,10 +49,6 @@ export function isReservedSourceId(sourceId: string | null | undefined): boolean
 
 export function isSelfHostedKind(value: unknown): value is SelfHostedKind {
   return typeof value === "string" && (SELF_HOSTED_KINDS as readonly string[]).includes(value);
-}
-
-export function isSelfHostedRegistryId(registryId: string | null | undefined): boolean {
-  return registryId === SELF_HOSTED_REGISTRY_ID;
 }
 
 /** Canonical (`registry:source`) key of a server source, as the rest of the app keys sources. */
@@ -91,11 +92,6 @@ export function makeSelfHostedSourceId(
     if (!taken.has(candidate)) return candidate;
   }
   throw new Error("Could not find a free source key.");
-}
-
-export function selfHostedKindOfSourceId(sourceId: string): SelfHostedKind | null {
-  const kind = sourceId.split(".")[0]?.toLowerCase();
-  return isSelfHostedKind(kind) ? kind : null;
 }
 
 export type ServerUrlResult =

@@ -3,7 +3,6 @@ import * as Clipboard from "expo-clipboard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { usePathname, type ErrorBoundaryProps } from "expo-router";
 import {
-  Platform,
   ScrollView,
   StyleSheet,
   useColorScheme,
@@ -34,6 +33,7 @@ import {
   formatMobileErrorSummary,
   resolveMobileErrorBoundaryLanguage,
 } from "@/lib/mobileErrorBoundary";
+import { MOBILE_MONOSPACE_FONT_FAMILY } from "./MobileDiagnosticDisclosure";
 
 type CopyState = "copied" | "failed" | null;
 
@@ -208,12 +208,6 @@ export function MobileErrorBoundaryScreen({ error, retry }: ErrorBoundaryProps) 
   );
 }
 
-const MONOSPACE_FONT_FAMILY = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -257,7 +251,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
   },
   diagnosticMono: {
-    fontFamily: MONOSPACE_FONT_FAMILY,
+    fontFamily: MOBILE_MONOSPACE_FONT_FAMILY,
     fontSize: 11,
     lineHeight: 15,
   },

@@ -16,7 +16,6 @@ import {
   formatReaderStageAccessibilityLabel,
   firstParam,
   mobileReaderSettingsActionStateFromAction,
-  pluginValueText,
   japaneseLearningResponseModeLabel,
   readerSourceLinkReference,
 } from "./mobileReaderFormat";
@@ -82,6 +81,7 @@ describe("mobileReaderSettingsActionStateFromAction", () => {
   test.each([
     ["reading-mode", "changingReadingMode"],
     ["scroll-width", "changingScrollWidth"],
+    ["page-spacing", "changingScrollWidth"],
     ["two-page-mode", "changingTwoPageMode"],
     ["page-pairing-mode", "changingPagePairingMode"],
     ["page-image-processing", "changingPageImageProcessing"],
@@ -309,30 +309,3 @@ describe("japaneseLearningResponseModeLabel", () => {
   });
 });
 
-describe("pluginValueText", () => {
-  test("boolean true → On", () => {
-    expect(pluginValueText(true, strings)).toBe("On");
-  });
-  test("boolean false → Off", () => {
-    expect(pluginValueText(false, strings)).toBe("Off");
-  });
-  test("number → percent", () => {
-    expect(pluginValueText(42, strings)).toBe("42%");
-  });
-  test('"jlpt" → Simple Japanese', () => {
-    expect(pluginValueText("jlpt", strings)).toBe("Simple Japanese (N4-N3)");
-  });
-  test('"app" → App language', () => {
-    expect(pluginValueText("app", strings)).toBe("App language");
-  });
-  test("empty string → Default", () => {
-    expect(pluginValueText("   ", strings)).toBe("Default");
-  });
-  test("non-empty string → itself", () => {
-    expect(pluginValueText("custom", strings)).toBe("custom");
-  });
-  test("null/undefined → Default", () => {
-    expect(pluginValueText(null, strings)).toBe("Default");
-    expect(pluginValueText(undefined, strings)).toBe("Default");
-  });
-});

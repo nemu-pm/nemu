@@ -1,6 +1,6 @@
 {
   "name": "@nemu/mobile",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "private": true,
   "main": "index.ts",
   "expo": {
@@ -21,6 +21,8 @@
     "ocr:models": "bun modules/nemu-japanese-learning/scripts/fetch-ocr-models.ts",
     "preflight:release": "node preflightRelease.cjs",
     "lint": "expo lint",
+    "verify": "bun run typecheck && bun run lint && bun run test",
+    "test:timing": "NEMU_TIMING_ASSERTIONS=1 bun test ./src/lib/mobileDualReaderJsLane.test.ts ./src/lib/mobileDualReaderAlignThread.test.ts",
     "test": "bun test --test-name-pattern '^(?!.*(?:checked-in bundle reproducible|Swift native policy executables|sandbox bundle is listed)).*$' && bun test ./src/sources/mobileAidokuSandboxBundle.contract.test.ts ./src/sources/mobileNativeHttpSsrfPolicy.test.ts ./scripts/thirdPartyNotices.test.ts --test-name-pattern '(checked-in bundle reproducible|Swift native policy executables|sandbox bundle is listed)'"
   },
   "dependencies": {
@@ -29,10 +31,11 @@
     "@expo/material-symbols": "^0.1.1",
     "@expo/ui": "~58.0.24",
     "@expo/vector-icons": "^15.0.2",
-    "@nemu.pm/aidoku-runtime": "^0.15.0",
+    "@nemu.pm/aidoku-runtime": "^0.15.1",
     "@nemu/core": "workspace:*",
     "@react-native-community/javascriptcore": "^0.2.0",
     "@react-native-masked-view/masked-view": "0.3.2",
+    "@sentry/react-native": "~8.28.0",
     "@shopify/react-native-skia": "2.14.0",
     "better-auth": "1.6.23",
     "convex": "^1.31.2",

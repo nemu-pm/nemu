@@ -6,8 +6,8 @@ import { LibraryPageSkeleton } from "@/components/page-skeletons";
 import { PageHeader } from "@/components/page-header";
 import { LibraryEmpty } from "@/components/library-empty";
 import { SourceImageProvider } from "@/hooks/use-source-image";
-import type { ChapterSummary, LocalMangaProgress } from "@/data/schema";
-import { makeMangaProgressId } from "@/data/schema";
+import type { LocalMangaProgress } from "@/data/schema";
+import { buildProgressMap, findLatestChapter } from "@/lib/library-progress";
 import type { LibraryEntry } from "@/data/view";
 import {
   getEntryEffectiveMetadata,
@@ -18,46 +18,19 @@ import {
 } from "@/data/view";
 import { Keys } from "@/data/keys";
 import { formatChapterShort } from "@/lib/format-chapter";
-import type { Chapter } from "@/lib/sources";
+import { createLibraryRefreshClock } from "@/lib/library-refresh";
+import {
+  isLibraryCoverBlurred,
+  isLibraryRefreshStale,
+  LIBRARY_REFRESH_INTERVAL_MS,
+} from "@nemu/core/library";
+import { libraryCoverBlurStore } from "@/stores/library-cover-blur";
 import { CollectionsManagerDialog } from "@/components/collections/collections-manager-dialog";
 import { useLibraryTitleMenu } from "@/components/collections/library-title-menu";
 
-const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
-const REFRESH_STORAGE_KEY = "library_last_refresh";
 const MAX_CONCURRENT_REQUESTS = 5;
-
-/** Find the chapter with the highest chapter number */
-function findLatestChapter(chapters: Chapter[]): ChapterSummary | null {
-  if (chapters.length === 0) return null;
-  const latest = chapters.reduce((best, ch) => {
-    const bestNum = best.chapterNumber ?? -Infinity;
-    const chNum = ch.chapterNumber ?? -Infinity;
-    return chNum > bestNum ? ch : best;
-  }, chapters[0]);
-  return {
-    id: latest.id,
-    title: latest.title,
-    chapterNumber: latest.chapterNumber,
-    volumeNumber: latest.volumeNumber,
-    lang: latest.lang,
-  };
-}
-
-/** Build progress map from manga progress index */
-function buildProgressMap(
-  entry: LibraryEntry,
-  progressIndex: Map<string, LocalMangaProgress>
-): Map<string, LocalMangaProgress> {
-  const progress = new Map<string, LocalMangaProgress>();
-  for (const source of entry.sources) {
-    const key = makeMangaProgressId(source.registryId, source.sourceId, source.sourceMangaId);
-    const p = progressIndex.get(key);
-    if (p) {
-      progress.set(source.id, p);
-    }
-  }
-  return progress;
-}
+// One clock for the session: the page remounts on every navigation.
+const libraryRefreshClock = createLibraryRefreshClock(() => localStorage);
 
 /** Compute progress display info for a library entry */
 function useProgressInfo(
@@ -117,17 +90,20 @@ function useProgressInfo(
   }, [entry, progressIndex, t]);
 }
 
-let libraryPageRenders = 0;
-const libraryPagePrev = { entries: 0, sources: 0, libLoading: true, setLoading: true };
-
 export function LibraryPage() {
-  const renderNum = ++libraryPageRenders;
   const { t } = useTranslation();
   const { useLibraryStore, useSettingsStore, useCollectionsStore } = useStores();
   const progressIndex = useAllMangaProgress();
   const { entries, loading: libraryLoading, updateLatestChapter } = useLibraryStore();
   const { installedSources, enabledSources, loading: settingsLoading, getSource } = useSettingsStore();
   const { collections } = useCollectionsStore();
+  const blurExplicitCovers = libraryCoverBlurStore
+    ? libraryCoverBlurStore((state) => state.blurExplicitCovers)
+    : false;
+  const sourceContentRatings = useMemo(
+    () => new Map(installedSources.map((source) => [source.id, source.contentRating])),
+    [installedSources],
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [collectionsManagerOpen, setCollectionsManagerOpen] = useState(false);
   const refreshingRef = useRef(false);
@@ -135,18 +111,6 @@ export function LibraryPage() {
     collections,
     onManage: () => setCollectionsManagerOpen(true),
   });
-
-  // Debug: track what changed
-  const changes: string[] = [];
-  if (libraryPagePrev.entries !== entries.length) changes.push(`entries: ${libraryPagePrev.entries}→${entries.length}`);
-  if (libraryPagePrev.sources !== installedSources.length) changes.push(`sources: ${libraryPagePrev.sources}→${installedSources.length}`);
-  if (libraryPagePrev.libLoading !== libraryLoading) changes.push(`libLoading: ${libraryPagePrev.libLoading}→${libraryLoading}`);
-  if (libraryPagePrev.setLoading !== settingsLoading) changes.push(`setLoading: ${libraryPagePrev.setLoading}→${settingsLoading}`);
-  libraryPagePrev.entries = entries.length;
-  libraryPagePrev.sources = installedSources.length;
-  libraryPagePrev.libLoading = libraryLoading;
-  libraryPagePrev.setLoading = settingsLoading;
-  console.log(`[LibraryPage] render #${renderNum}`, changes.length > 0 ? `CHANGED: ${changes.join(", ")}` : "(no change)");
 
   // Refresh library: fetch chapters for ALL sources of each entry
   const refreshLibrary = useCallback(async () => {
@@ -199,8 +163,7 @@ export function LibraryPage() {
           })
         );
       }
-      // Save last refresh time
-      localStorage.setItem(REFRESH_STORAGE_KEY, Date.now().toString());
+      libraryRefreshClock.markRefreshed(Date.now());
     } finally {
       refreshingRef.current = false;
       setIsRefreshing(false);
@@ -209,17 +172,15 @@ export function LibraryPage() {
 
   // Check if refresh is needed (stale > 30 min)
   const checkAndRefresh = useCallback(() => {
-    const lastRefresh = localStorage.getItem(REFRESH_STORAGE_KEY);
-    const isStale = !lastRefresh || Date.now() - Number(lastRefresh) > REFRESH_INTERVAL_MS;
-    if (isStale) {
-      refreshLibrary();
+    if (isLibraryRefreshStale(libraryRefreshClock.lastRefreshedAt(), Date.now())) {
+      void refreshLibrary();
     }
   }, [refreshLibrary]);
 
   // On mount: check if stale and refresh
   useEffect(() => {
     checkAndRefresh();
-    const interval = setInterval(checkAndRefresh, REFRESH_INTERVAL_MS);
+    const interval = setInterval(checkAndRefresh, LIBRARY_REFRESH_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [checkAndRefresh]);
 
@@ -266,7 +227,17 @@ export function LibraryPage() {
       
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4 md:grid-cols-5 lg:grid-cols-6">
         {sortedEntries.map((entry) => (
-          <LibraryEntryCard key={entry.item.libraryItemId} entry={entry} progressIndex={progressIndex} />
+          <LibraryEntryCard
+            key={entry.item.libraryItemId}
+            entry={entry}
+            progressIndex={progressIndex}
+            coverBlurred={isLibraryCoverBlurred({
+              blurNsfwSources: blurExplicitCovers,
+              sourceContentRatings: entry.sources.map((link) =>
+                sourceContentRatings.get(Keys.source(link.registryId, link.sourceId)),
+              ),
+            })}
+          />
         ))}
       </div>
 
@@ -276,7 +247,15 @@ export function LibraryPage() {
 }
 
 /** Individual library entry card with progress info */
-function LibraryEntryCard({ entry, progressIndex }: { entry: LibraryEntry; progressIndex: Map<string, LocalMangaProgress> }) {
+function LibraryEntryCard({
+  entry,
+  progressIndex,
+  coverBlurred,
+}: {
+  entry: LibraryEntry;
+  progressIndex: Map<string, LocalMangaProgress>;
+  coverBlurred: boolean;
+}) {
   const { t } = useTranslation();
   const { badge, subtitle } = useProgressInfo(entry, progressIndex, t);
 
@@ -296,6 +275,7 @@ function LibraryEntryCard({ entry, progressIndex }: { entry: LibraryEntry; progr
         title={metadata.title}
         subtitle={subtitle}
         badge={badge}
+        coverBlurred={coverBlurred}
       />
     </SourceImageProvider>
   );

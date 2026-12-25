@@ -1,0 +1,50 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreWorkspaces": [
+    "apps/mobile"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/*.d.ts",
+        "src/**/*.test.{ts,tsx}",
+        "convex/*.ts",
+        "convex/prompts/**/*.ts",
+        "services/*/{dev,deploy,service}.ts",
+        "scripts/**/*.ts",
+        "tests/**/*.test.ts",
+        "services/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "convex/**/*.ts",
+        "services/**/*.ts",
+        "scripts/**/*.ts",
+        "tests/**/*.ts"
+      ],
+      "ignoreDependencies": [
+        "@fontsource-variable/inter",
+        "@fontsource-variable/noto-serif-jp",
+        "@radix-ui/react-dialog",
+        "@variegated-coffee/serde-postcard-ts",
+        "cheerio",
+        "comlink",
+        "esbuild",
+        "fflate",
+        "shadcn",
+        "tailwindcss",
+        "tw-animate-css",
+        "vaul"
+      ]
+    },
+    "packages/core": {
+      "entry": [
+        "src/{dual-reader,sources,library}/index.ts",
+        "src/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    }
+  }
+}

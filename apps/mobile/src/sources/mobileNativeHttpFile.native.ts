@@ -1,9 +1,5 @@
 import { Directory, File, Paths } from "expo-file-system";
 import NemuAidokuModule from "../../modules/nemu-aidoku/src/NemuAidokuModule";
-import type {
-  NemuAidokuHttpFileRequest,
-  NemuAidokuHttpFileResponse,
-} from "../../modules/nemu-aidoku/src/NemuAidoku.types";
 import {
   createMobileNativeHttpRequestId,
   runAbortableMobileNativeHttpRequest,
@@ -22,49 +18,11 @@ import {
 } from "@/data/nativeSegmentedImageCache";
 import { collectNativeSegmentTemporaryUrisForCleanup } from "./mobileNativeHttpFileCleanup";
 import { runMobileHttpRequestWithRetry } from "./mobileNativeHttpRetry";
-
-export type MobileNativeHttpFileRequest = Omit<
-  NemuAidokuHttpFileRequest,
-  "requestId"
->;
-type MobileNativeHttpResponseBase = Omit<
-  NemuAidokuHttpFileResponse,
-  | "kind"
-  | "fileUri"
-  | "byteLength"
-  | "manifestVersion"
-  | "imageWidth"
-  | "imageHeight"
-  | "imageSegments"
->;
-
-export type MobileNativeHttpFileResponse = MobileNativeHttpResponseBase & {
-  kind: "file";
-  fileUri: string;
-  byteLength: number;
-};
-
-export type MobileNativeHttpImageSegment = Readonly<{
-  fileUri: string;
-  byteLength: number;
-  width: number;
-  height: number;
-  mimeType: "image/jpeg" | "image/png";
-}>;
-
-export type MobileNativeHttpSegmentedImageResponse =
-  MobileNativeHttpResponseBase & {
-    kind: "segmented-image";
-    byteLength: number;
-    manifestVersion: 1;
-    imageWidth: number;
-    imageHeight: number;
-    imageSegments: MobileNativeHttpImageSegment[];
-  };
-
-export type MobileNativeHttpDownloadResponse =
-  | MobileNativeHttpFileResponse
-  | MobileNativeHttpSegmentedImageResponse;
+import type {
+  MobileNativeHttpDownloadResponse,
+  MobileNativeHttpFileRequest,
+  MobileNativeHttpImageSegment,
+} from "./mobileNativeHttpTypes";
 
 const MAX_SEGMENTED_IMAGE_PIXELS = 64 * 1024 * 1024;
 const MAX_SEGMENTED_IMAGE_LONG_SIDE = 65_535;

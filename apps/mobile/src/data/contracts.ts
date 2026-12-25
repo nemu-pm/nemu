@@ -12,17 +12,3 @@ export type NativeBinaryCache = {
   clearAll(): Promise<void>;
 };
 
-export type MobileSourceRuntimeStatus =
-  | "unchecked"
-  | "package-missing"
-  | "package-cached"
-  | "native-compatible"
-  | "requires-runtime-port"
-  | "unsupported";
-
-export type MobileSourceRuntimeProbe = {
-  sourceKind: "aidoku" | "tachiyomi";
-  status: MobileSourceRuntimeStatus;
-  detail: string;
-  packageUri?: string | null;
-};

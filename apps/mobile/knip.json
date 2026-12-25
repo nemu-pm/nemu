@@ -1,0 +1,28 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "app/**/*.{ts,tsx}",
+    "{src,modules}/**/*.{ios,android,native,web}.{ts,tsx}",
+    "modules/*/index.ts",
+    "modules/nemu-aidoku/runtime/aidokuSandboxRuntime.ts",
+    "src/lib/nemuPortraitHalo.ts",
+    "plugins/*.cjs",
+    "{loadRootEnv,preflightRelease,workletsBundleMode}.cjs",
+    "{metro,babel,react-native}.config.js",
+    "test-setup/*.ts",
+    "**/*.test.{ts,tsx}"
+  ],
+  "project": [
+    "**/*.{ts,tsx,cjs}",
+    "*.js"
+  ],
+  "ignoreDependencies": [
+    "@nemu/core",
+    "expo-constants",
+    "react-dom",
+    "react-native-web"
+  ],
+  "ignoreBinaries": [
+    "expo"
+  ]
+}

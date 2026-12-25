@@ -1,7 +1,6 @@
 {
   "common": {
     "current": "当前",
-    "new": "新",
     "noChange": "保持原样",
     "expand": "展开",
     "collapse": "收起",
@@ -12,24 +11,19 @@
     "close": "关闭",
     "back": "返回",
     "next": "下一步",
-    "previous": "上一步",
     "search": "搜索",
     "select": "选择",
     "apply": "应用",
     "settings": "设置",
-    "multiLanguage": "多语言",
     "done": "完成",
     "install": "安装",
     "installed": "已安装",
     "loading": "加载中...",
     "error": "错误",
     "retry": "重试",
-    "confirm": "确认",
-    "continue": "继续",
     "goBack": "返回",
     "noImage": "无图片",
     "reset": "重置",
-    "ok": "确定",
     "add": "添加",
     "create": "创建",
     "saving": "保存中...",
@@ -37,7 +31,6 @@
     "copy": "复制",
     "ask": "问",
     "none": "无",
-    "results": "个结果",
     "remove": "移除",
     "removing": "移除中..."
   },
@@ -77,7 +70,7 @@
   },
   "sync": {
     "syncing": "同步中",
-    "syncingDescription": "正在同步您的库和设置...",
+    "syncingDescription": "正在同步你的库和设置...",
     "clockInvalid": {
       "title": "请检查设备日期和时间",
       "description": "同步时间仍超出允许范围。请开启设备的自动日期、时间和时区设置，然后刷新 nemu。",
@@ -112,7 +105,6 @@
     "unread": "未读",
     "caughtUp": "已读至最新话",
     "updated": "更新",
-    "fetchMetadata": "获取元数据",
     "editMetadata": "编辑信息"
   },
   "collections": {
@@ -147,19 +139,14 @@
   },
   "metadata": {
     "editTitle": "编辑信息",
-    "fetchTitle": "获取元数据",
-    "fetchDescription": "从外部数据库搜索并获取该漫画的详细信息",
     "searchPlaceholder": "搜索漫画标题...",
     "searchPrompt": "输入标题并搜索以获取元数据",
     "noResults": "未找到结果",
-    "apply": "应用元数据",
-    "applying": "应用中...",
     "smartMatch": {
       "title": "智能匹配",
       "searching": "搜索中...",
       "aiLookup": "AI 查询中...",
       "aiRetry": "使用 AI 建议重试...",
-      "manualDescription": "搜索漫画标题以获取元数据",
       "noChanges": "无可应用的更改",
       "searchManually": "手动搜索"
     },
@@ -172,9 +159,6 @@
     "addTag": "添加标签...",
     "authors": "作者",
     "addAuthor": "添加作者...",
-    "artists": "作画",
-    "addArtist": "添加作画...",
-    "viewOriginal": "查看原图",
     "saveFailed": "保存失败",
     "fromSource": "从来源获取",
     "fetchFromSource": "从来源获取元数据",
@@ -183,15 +167,10 @@
     "sourceNotFound": "未找到来源"
   },
   "browse": {
-    "loading": "加载来源中...",
-    "loadingSource": "加载来源中...",
     "noSources": "未安装来源",
     "noSourcesDescription": "添加来源以开始浏览漫画",
     "addSource": "添加来源",
-    "error": "错误",
-    "results": "个结果",
     "searchPlaceholder": "在此来源中搜索...",
-    "enterSearch": "输入搜索词或选择列表",
     "noResults": "未找到结果",
     "filters": "筛选",
     "applyFilters": "应用",
@@ -241,29 +220,7 @@
     "volumeX": "第{{n}}卷",
     "volX": "第{{n}}卷",
     "chX": "第{{n}}章",
-    "pageX": "第{{n}}页",
-    "untitled": "无标题",
-    "relativeDate": {
-      "today": "今天",
-      "yesterday": "昨天",
-      "tomorrow": "明天",
-      "daysAgo_one": "1 天前",
-      "daysAgo_other": "{{count}} 天前",
-      "weeksAgo_one": "1 周前",
-      "weeksAgo_other": "{{count}} 周前",
-      "monthsAgo_one": "1 个月前",
-      "monthsAgo_other": "{{count}} 个月前",
-      "yearsAgo_one": "1 年前",
-      "yearsAgo_other": "{{count}} 年前",
-      "inDays_one": "1 天后",
-      "inDays_other": "{{count}} 天后",
-      "inWeeks_one": "1 周后",
-      "inWeeks_other": "{{count}} 周后",
-      "inMonths_one": "1 个月后",
-      "inMonths_other": "{{count}} 个月后",
-      "inYears_one": "1 年后",
-      "inYears_other": "{{count}} 年后"
-    }
+    "untitled": "无标题"
   },
   "search": {
     "noSources": "未安装来源",
@@ -278,16 +235,14 @@
     "noSourcesSelectedDescription": "至少选择一个来源进行搜索",
     "searchForManga": "搜索漫画",
     "enterSearchTerm": "输入搜索词以在所选来源中查找漫画",
-    "searching": "搜索中...",
     "error": "错误",
     "sourceNotFound": "未找到来源",
     "noResults": "无结果",
     "noResultsForQuery": "在任何来源中未找到「{{query}}」的漫画"
   },
   "about": {
-    "title": "关于",
     "tagline": "魔法の漫画リーダー",
-    "description": "nemu 是一款跨平台网页漫画阅读器，让您能够从各种来源发现和阅读漫画。",
+    "description": "nemu 是一款跨平台网页漫画阅读器，让你能够从各种来源发现和阅读漫画。",
     "sourceCode": "源代码",
     "privacyPolicy": "隐私政策"
   },
@@ -295,13 +250,12 @@
     "aboutNemu": "关于 nemu",
     "aboutBeforeBrand": "关于 ",
     "aboutAfterBrand": "",
-    "loading": "加载设置中...",
     "sourceUpdated": "已更新来源：{{name}}",
     "sourcesUpdated": "已更新 {{count}} 个来源：{{names}}",
     "cloudSync": "云同步",
     "loadingAuth": "加载中...",
     "signOut": "登出",
-    "signInDescription": "登录以在设备间同步您的书库和阅读进度。",
+    "signInDescription": "登录以在设备间同步你的书库和阅读进度。",
     "signIn": "登录",
     "installedSources": "已安装来源",
     "addSource": "添加来源",
@@ -317,20 +271,22 @@
     "clearAllDataDescription": "重置所有内容并重新开始",
     "appearance": "外观",
     "language": "语言",
-    "languageDescription": "选择您的首选语言",
+    "languageDescription": "选择你的首选语言",
     "languageEnglish": "English",
     "languageChinese": "中文",
     "languageJapanese": "日本語",
     "theme": "主题",
-    "themeDescription": "选择您的首选主题",
+    "themeDescription": "选择你的首选主题",
     "themeSystem": "跟随系统",
     "themeLight": "浅色",
     "themeDark": "深色",
     "metadataLanguage": "元数据语言",
     "metadataLanguageDescription": "使用智能匹配时标题、作者、简介和标签的语言",
+    "blurExplicitCovers": "模糊敏感内容封面",
+    "blurExplicitCoversDescription": "书库中来自敏感内容来源的作品封面会被模糊。",
     "metadataLanguageAuto": "自动",
     "uninstallSource": "卸载来源",
-    "uninstallSourceDescription": "确定要卸载「{{name}}」吗？这将移除来源但保留您的书库数据。",
+    "uninstallSourceDescription": "确定要卸载「{{name}}」吗？这将移除来源但保留你的书库数据。",
     "configureSource": "设置{{name}}",
     "uninstallSourceLabel": "卸载{{name}}",
     "sourceDisabledBadge": "已停用",
@@ -372,7 +328,6 @@
     "searchPlaceholder": "搜索漫画标题...",
     "searchingSources": "正在搜索来源...",
     "noSourceResults": "未在任何来源中找到结果",
-    "alreadyLinked": "已关联",
     "added": "已添加",
     "merge": {
       "title": "合并漫画",
@@ -380,15 +335,13 @@
       "matchingTitles": "相似标题",
       "otherManga": "其他漫画",
       "emptyLibrary": "书库中没有其他漫画",
-      "confirmTitle": "确认合并",
-      "confirmDescription": "将「{{source}}」的来源合并到「{{target}}」？",
       "mergeInfo": "此操作将：",
       "mergeInfoAddSources": "将「{{source}}」的来源添加到此漫画",
       "mergeInfoRemove": "从书库中移除「{{source}}」",
       "mergeInfoKeepMetadata": "保留当前漫画的元数据",
       "merging": "正在合并...",
-      "sourcesCount": "{{count}} 个来源",
-      "sourcesCount_plural": "{{count}} 个来源"
+      "sourcesCount_one": "{{count}} 个来源",
+      "sourcesCount_other": "{{count}} 个来源"
     }
   },
   "addSource": {
@@ -399,7 +352,6 @@
     "fromRegistryTitle": "从来源列表",
     "fromRegistryDescription": "浏览可用来源",
     "customTitle": "自定义 .aix 文件",
-    "customDescription": "上传您自己的来源",
     "customComingSoon": "即将推出",
     "selectFile": "点击选择 .aix 文件",
     "dragDropHint": "或拖放到此处",
@@ -418,17 +370,17 @@
   },
   "clearData": {
     "clearCache": "清除缓存",
-    "clearCacheDescription": "这将清除下载的来源文件和缓存数据。您的书库和设置不会受到影响。",
+    "clearCacheDescription": "清除下载的来源文件和缓存数据。书库和设置会保留。",
     "clearAll": "清除所有数据",
-    "clearAllDescription": "这将删除所有本地数据，包括您的书库、设置和已安装的来源。页面将重新加载。",
+    "clearAllDescription": "这将删除所有本地数据，包括你的书库、设置和已安装的来源。页面将重新加载。",
     "alsoDeleteCloud": "同时删除云端数据",
-    "alsoDeleteCloudDescription": "永久删除您同步的书库和阅读进度。此操作无法撤消。",
+    "alsoDeleteCloudDescription": "永久删除你同步的书库和阅读进度。此操作无法撤消。",
     "clearing": "清除中...",
     "failed": "无法完成所有数据的清除。部分本地数据可能已被删除。请关闭其他 nemu 标签页后重试。"
   },
   "signIn": {
     "title": "登录",
-    "description": "登录以在设备间同步您的书库。",
+    "description": "登录以在设备间同步你的书库。",
     "continueWith": "使用 {{provider}} 继续",
     "failed": "登录失败",
     "reasons": {
@@ -441,16 +393,20 @@
     "title": "登出",
     "description": "选择如何处理此设备上的数据。",
     "keepData": "保留此设备上的数据",
-    "keepDataDescription": "您可以随时重新登录以继续同步。",
+    "keepDataDescription": "你可以随时重新登录以继续同步。",
     "removeData": "从此设备移除数据",
-    "removeDataDescription": "您的云端数据将保持安全。",
+    "removeDataDescription": "你的云端数据将保持安全。",
     "signingOut": "登出中...",
-    "failed": "无法登出，您的本地数据未被更改。"
+    "failed": "无法登出，你的本地数据未被更改。"
+  },
+  "import": {
+    "title": "导入本地书库",
+    "description": "此设备上有本地书库。要导入到你的账户吗？",
+    "confirm": "导入",
+    "skip": "以后再说"
   },
   "sourceSettings": {
-    "loadingSettings": "加载设置中...",
     "noSettings": "此来源没有可配置的设置。",
-    "resetToDefaults": "恢复默认设置",
     "reloadingSource": "重新加载来源...",
     "sourceReloaded": "来源已重新加载",
     "reloadFailed": "重新加载来源失败",
@@ -471,13 +427,13 @@
     "missingCredentials": "请输入用户名和密码。",
     "missingCallback": "请粘贴包含 state 的完整回调 URL 或完整回调参数。",
     "loginFailed": "登录失败。",
-    "invalidCookies": "请以 JSON 或 name=value 的格式粘贴 Cookie。",
     "invalidSessionData": "请粘贴 Cookie 和/或所需的 Local Storage JSON。",
     "invalidCallback": "无法将提供的值验证为完整的授权响应。",
     "invalidLink": "此设置没有有效的 URL。",
     "invalidLoginUrl": "此登录操作没有有效的 URL。",
     "popupBlocked": "浏览器阻止了登录窗口。",
     "openLoginFirst": "请先打开授权页面，以开始可验证的登录尝试。",
+    "callbackPending": "已为此来源打开登录页面。请在下方粘贴回调内容。",
     "callbackStateMismatch": "此回调属于另一次登录尝试，已被拒绝。请重新打开登录页面并粘贴新的回调。",
     "callbackStateMissing": "请粘贴完整的回调 URL：nemu 需要其中的 state 值来验证本次登录尝试。",
     "tokenExchangeFailed": "无法将授权码换取令牌。",
@@ -485,6 +441,7 @@
     "oauthRelayDisclosure": "此次 PKCE 登录会通过 nemu 的安全强化中继，将授权码和一次性校验值发送给提供商。当前本地 Agent 尚无法强制执行这些 OAuth 安全措施，因此不会用于此流程。",
     "logoutConfirm": "要从此来源登出吗？",
     "notificationFailed": "应用来源设置操作失败。",
+    "loadFailed": "已保存的设置未能加载。",
     "moveUp": "上移",
     "moveDown": "下移"
   },
@@ -660,13 +617,13 @@
       }
     },
     "dualRead": {
-      "name": "双语阅读",
+      "name": "双源阅读",
       "description": "在两个来源之间快速切换阅读同一漫画",
-      "navbarLabel": "双语阅读",
+      "navbarLabel": "双源阅读",
       "popover": {
         "noLinkedSources": "未找到已链接的来源。",
-        "linkSecondary": "链接另一个来源以启用双语阅读。",
-        "actionLabel": "双语阅读...",
+        "linkSecondary": "链接另一个来源以启用双源阅读。",
+        "actionLabel": "双源阅读...",
         "secondaryLabel": "配对来源",
         "chapterLabel": "章节",
         "chapterPair": "章节：{{primary}} <-> {{secondary}}",
@@ -674,7 +631,7 @@
         "loadingPairing": "正在加载章节配对..."
       },
       "dialog": {
-        "title": "双语阅读",
+        "title": "双源阅读",
         "description": "选择配对来源与章节配对。",
         "noLinkedSources": "此漫画未找到已链接的来源。",
         "secondarySource": "配对来源",
@@ -683,18 +640,18 @@
         "loadingPrimary": "加载中...",
         "loadingChapters": "正在加载章节...",
         "chooseChapter": "选择章节",
-        "enable": "启用双语阅读",
+        "enable": "启用双源阅读",
         "save": "保存",
-        "disable": "禁用双语阅读",
+        "disable": "禁用双源阅读",
         "cancel": "取消",
         "close": "关闭"
       },
       "overlay": {
         "unavailableTitle": "此章节不可用。",
-        "unavailableHint": "打开双语阅读... 重新对齐章节。"
+        "unavailableHint": "打开双源阅读... 重新对齐章节。"
       },
       "fab": {
-        "label": "双语阅读"
+        "label": "双源阅读"
       },
       "settings": {
         "debug": {
@@ -725,6 +682,8 @@
     "sourcesHint": "你可以随时在设置中添加更多来源。",
     "installing": "安装中...",
     "installAndContinue": "安装并继续",
+    "sourceInstallFailed": "来源安装失败",
+    "continueWithoutInstalling": "继续",
     "doneTitle": "设置完成！",
     "doneDescription": "开始探索已安装来源中的漫画吧。",
     "syncHint": "登录以在所有设备间同步你的书库和阅读进度。",

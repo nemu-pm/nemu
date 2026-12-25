@@ -3,7 +3,7 @@
  * Supports: Listings (Popular/Latest), Search with filters
  * NO home layouts (Tachiyomi extensions don't have this concept)
  */
-import { useState, useCallback, useRef, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { useParams, useSearch, useNavigate } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { SourceBrowseSearch } from "@/router";
@@ -74,13 +74,15 @@ export function TachiyomiBrowse({ data }: TachiyomiBrowseProps) {
   const [filters, setFilters] = useState<FilterState[]>(initialFilters);
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchInput, setSearchInput] = useState(searchQuery);
+  // Only the search button focuses the field: coming back to a search from a
+  // manga remounts the page, and focusing then would scroll it to the top.
+  const [focusSearchOnMount, setFocusSearchOnMount] = useState(false);
   const [listingRefreshKey, setListingRefreshKey] = useState(0);
   
   useEffect(() => {
     setSearchInput(searchQuery);
   }, [searchQuery]);
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
   
   // Build filter key for query cache invalidation
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
@@ -182,8 +184,8 @@ export function TachiyomiBrowse({ data }: TachiyomiBrowseProps) {
   }, [activeQuery]);
 
   const handleEnterSearch = useCallback(() => {
+    setFocusSearchOnMount(true);
     setSearchQuery(" ");
-    setTimeout(() => searchInputRef.current?.focus(), 0);
   }, [setSearchQuery]);
 
   const handleRefresh = useCallback(() => {
@@ -223,13 +225,12 @@ export function TachiyomiBrowse({ data }: TachiyomiBrowseProps) {
         {/* Search bar */}
         {searchActive && (
           <BrowseSearchBar
-            ref={searchInputRef}
             value={searchInput}
             onChange={setSearchInput}
             onSubmit={handleSearch}
             onCancel={handleCancelSearch}
             showCancel={true}
-            autoFocus={true}
+            autoFocus={focusSearchOnMount}
           />
         )}
 

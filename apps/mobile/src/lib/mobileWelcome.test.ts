@@ -5,7 +5,6 @@ import type { InstalledSource } from "@/data/schema";
 import { getMobileStrings } from "@/lib/mobileI18n";
 import type { MobileRegistrySource } from "@/sources/aidokuRegistry";
 import {
-  buildMobileWelcomeInstalledSourceKeySet,
   canRunMobileWelcomePrimaryAction,
   canRunMobileWelcomeSkipAction,
   canSelectMobileWelcomeLanguageOption,
@@ -15,7 +14,6 @@ import {
   getMobileWelcomeInstallErrorCopy,
   getMobileWelcomePendingSourceInstallCount,
   getMobileWelcomeUnderlyingContentState,
-  shouldScrollMobileWelcomeContent,
   shouldBlockMobileWelcomeUnderlyingContent,
   shouldStackMobileWelcomeActions,
   resolveMobileWelcomeNativeSheetPresentation,
@@ -24,6 +22,7 @@ import {
   MOBILE_WELCOME_ICON_SIZE,
   MOBILE_WELCOME_SOURCE_ORDER,
 } from "./mobileWelcome";
+import { buildMobileInstalledSourceKeySet } from "./mobileInstalledSourceKeys";
 import { resolveMobileNativeSheetBodyTopPadding } from "./mobileNativeSheet";
 
 function source(
@@ -134,23 +133,6 @@ describe("mobile welcome helpers", () => {
     expect(copy.detail).toBe(
       `${strings.welcome.sourceInstallFailedDetail}\npackage identity mismatch`,
     );
-  });
-
-  test("keeps every native onboarding step reachable at large text sizes", () => {
-    for (const step of ["welcome", "language", "sources", "done"] as const) {
-      expect(
-        shouldScrollMobileWelcomeContent({ platform: "android", step }),
-      ).toBe(true);
-      expect(shouldScrollMobileWelcomeContent({ platform: "ios", step })).toBe(
-        true,
-      );
-    }
-    expect(
-      shouldScrollMobileWelcomeContent({ platform: "web", step: "welcome" }),
-    ).toBe(false);
-    expect(
-      shouldScrollMobileWelcomeContent({ platform: "web", step: "sources" }),
-    ).toBe(true);
   });
 
   test("presents every iOS step with one stable content-sized sheet", () => {
@@ -441,7 +423,7 @@ describe("mobile welcome helpers", () => {
   });
 
   test("marks recommended sources installed across stored source aliases", () => {
-    const keys = buildMobileWelcomeInstalledSourceKeySet([
+    const keys = buildMobileInstalledSourceKeySet([
       installedSource("en.legacy", { sourceId: "manifest.id" }),
       installedSource("aidoku-community:registry-id", {
         sourceId: "runtime.id",

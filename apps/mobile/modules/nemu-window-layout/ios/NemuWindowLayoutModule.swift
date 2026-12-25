@@ -132,6 +132,8 @@ public final class NemuWindowLayoutModule: Module {
       return NemuOrientationGate.foldable
     }
     Constant("deviceModelIdentifier") { NemuDeviceInfo.modelIdentifier }
+    // Memory headroom (`NemuDeviceInfo.memoryStatus`), for crash-report context.
+    Function("memoryStatus") { NemuDeviceInfo.memoryStatus() }
     // Resolves once no view controller transition is running in the app's
     // windows (see `NemuTransitionSettle`): orientation changes wait for it.
     AsyncFunction("afterTransitions") { (promise: Promise) in
@@ -142,6 +144,16 @@ public final class NemuWindowLayoutModule: Module {
     AsyncFunction("scrollToAdjustedTop") { (viewTag: Int) in
       guard let view = self.appContext?.findView(withTag: viewTag, ofType: UIView.self) else { return }
       MainActor.assumeIsolated { NemuScrollRest.restAtAdjustedTop(view) }
+    }.runOnQueue(.main)
+    // The reader's brightness swipe: the brightness of the screen the app is on.
+    Function("screenBrightness") { () -> Double in
+      if Thread.isMainThread {
+        return MainActor.assumeIsolated { NemuScreenBrightness.level }
+      }
+      return DispatchQueue.main.sync { MainActor.assumeIsolated { NemuScreenBrightness.level } }
+    }
+    AsyncFunction("setScreenBrightness") { (level: Double) in
+      MainActor.assumeIsolated { NemuScreenBrightness.level = level }
     }.runOnQueue(.main)
     AsyncFunction("setAppAppearance") { (appearance: String) in
       MainActor.assumeIsolated { NemuAppAppearance.set(appearance) }
@@ -745,6 +757,12 @@ struct NemuFormRowMenuPickerLayout: Layout {
 /// the system presents its bars vertically there. Earlier systems: no-op.
 /// Always in the chain (`automatic` when nothing is asked): a modifier
 /// joining mid-presentation rehosts the content.
+///
+/// Early iOS 27.0 betas pass `#available(iOS 27.0)` but ship no
+/// `presentationPlacement`: a body whose type names it failed to resolve that
+/// type and aborted on every sheet (Sentry NEMU-MOBILE-A, iOS 27.0 24A5380h).
+/// So the call lives behind `AnyView`, out of the body's type, and runs only
+/// when SwiftUI has the symbols.
 struct NemuPresentationPlacementModifier: ViewModifier {
   static let type = "nemuPresentationPlacement"
   let placement: String
@@ -753,13 +771,28 @@ struct NemuPresentationPlacementModifier: ViewModifier {
     placement = params["placement"] as? String ?? "automatic"
   }
 
-  @ViewBuilder
-  func body(content: Content) -> some View {
-    if #available(iOS 27.0, *) {
-      content.presentationPlacement(resolved)
-    } else {
-      content
+  /// Decided once per process; the branch never changes under a presentation.
+  static let available: Bool = {
+    guard #available(iOS 27.0, *) else { return false }
+    let handle = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+    let symbols: [String] = [
+      "$s7SwiftUI21PresentationPlacementVMn",
+      "$s7SwiftUI4ViewPAAE21presentationPlacementyQrAA012PresentationE0VF",
+    ]
+    return symbols.allSatisfy { symbol in dlsym(handle, symbol) != nil }
+  }()
+
+  func body(content: Content) -> AnyView {
+    if Self.available, #available(iOS 27.0, *) {
+      return placed(content)
     }
+    return AnyView(content)
+  }
+
+  @available(iOS 27.0, *)
+  @inline(never)
+  private func placed(_ content: Content) -> AnyView {
+    AnyView(content.presentationPlacement(resolved))
   }
 
   @available(iOS 27.0, *)
@@ -1713,51 +1746,128 @@ private let windowLayoutLog = Logger(subsystem: "pm.nemu.window-layout", categor
 /// A zero-size child of the window's root view controller. UIKit forwards
 /// `viewWillTransition(to:with:)` to every child, so this hears each rotation,
 /// fold and Split View resize with the system's own timing: the coordinator's
-/// duration and curve. Plain UIKit API, no OS or SDK gating.
+/// duration and curve. Plain UIKit API, no OS or SDK gating. One per root,
+/// shared by every view listening there (`NemuRootTransitions`).
 final class NemuTransitionProbeController: UIViewController {
-  var onWillTransition: ((CGSize, TimeInterval, String) -> Void)?
-
   override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
     super.viewWillTransition(to: size, with: coordinator)
-    let curve: String
-    switch coordinator.completionCurve {
-    case .easeIn: curve = "easeIn"
-    case .easeOut: curve = "easeOut"
-    case .linear: curve = "linear"
-    default: curve = "easeInOut"
-    }
-    let duration = coordinator.isAnimated ? coordinator.transitionDuration : 0
-    onWillTransition?(size, duration, curve)
+    guard let root = parent else { return }
+    NemuRootTransitions.willTransition(root: root, to: size, with: coordinator)
   }
 }
 
-/// Detaches a zero-size transition probe from the root it was added to.
+/// Hears the size transitions of one window root until cancelled.
 @MainActor
-func nemuRemoveTransitionProbe(_ probe: UIViewController?) {
-  guard let probe else { return }
-  probe.willMove(toParent: nil)
-  probe.view.removeFromSuperview()
-  probe.removeFromParent()
+final class NemuRootTransitionListener {
+  fileprivate weak var root: UIViewController?
+  fileprivate let handler: (CGSize, any UIViewControllerTransitionCoordinator) -> Void
+
+  fileprivate init(root: UIViewController, handler: @escaping (CGSize, any UIViewControllerTransitionCoordinator) -> Void) {
+    self.root = root
+    self.handler = handler
+  }
+
+  func cancel() {
+    NemuRootTransitions.remove(self)
+  }
+}
+
+/// The probes on the window roots. Views start and stop listening from
+/// `didMoveToWindow` and `layoutSubviews`, which can run inside UIKit's walk
+/// over the root's child controllers: a safe-area or size change during the
+/// walk sends an `unstable_Immediate` state update, which mounts React
+/// Native's pending transaction on the spot, views and all. A child added or
+/// removed there aborts the walk (iPhone Duo, 1.0.0: the tab rail repair's bar
+/// change updated the window's safe area while the first pages mounted). So a
+/// root's probe is added and removed only on a main-queue turn of its own,
+/// and there is one per root however many views listen.
+@MainActor
+enum NemuRootTransitions {
+  private static var listeners: [NemuRootTransitionListener] = []
+  private static var probes: [(root: WeakViewController, probe: NemuTransitionProbeController)] = []
+  private static var syncScheduled = false
+
+  static func listen(
+    root: UIViewController,
+    _ handler: @escaping (CGSize, any UIViewControllerTransitionCoordinator) -> Void
+  ) -> NemuRootTransitionListener {
+    let listener = NemuRootTransitionListener(root: root, handler: handler)
+    listeners.append(listener)
+    scheduleSync()
+    return listener
+  }
+
+  fileprivate static func remove(_ listener: NemuRootTransitionListener) {
+    listeners.removeAll { $0 === listener }
+    scheduleSync()
+  }
+
+  fileprivate static func willTransition(
+    root: UIViewController, to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator
+  ) {
+    for listener in listeners where listener.root === root {
+      listener.handler(size, coordinator)
+    }
+  }
+
+  private static func scheduleSync() {
+    guard !syncScheduled else { return }
+    syncScheduled = true
+    DispatchQueue.main.async {
+      MainActor.assumeIsolated {
+        syncScheduled = false
+        sync()
+      }
+    }
+  }
+
+  private static func sync() {
+    listeners.removeAll { $0.root == nil }
+    probes.removeAll { entry in
+      guard let root = entry.root.value, entry.probe.parent === root else { return true }
+      if listeners.contains(where: { $0.root === root }) { return false }
+      entry.probe.willMove(toParent: nil)
+      entry.probe.view.removeFromSuperview()
+      entry.probe.removeFromParent()
+      return true
+    }
+    for listener in listeners {
+      guard let root = listener.root, !probes.contains(where: { $0.root.value === root }) else { continue }
+      let probe = NemuTransitionProbeController()
+      root.addChild(probe)
+      probe.view.frame = .zero
+      probe.view.isUserInteractionEnabled = false
+      probe.view.isHidden = true
+      root.view.addSubview(probe.view)
+      probe.didMove(toParent: root)
+      probes.append((WeakViewController(root), probe))
+    }
+  }
 }
 
 final class NemuWindowLayoutView: ExpoView {
   let onRegionsChange = EventDispatcher()
   /// `{ width, height, durationMs, curve }` of a window size change about to animate.
   let onWillTransition = EventDispatcher()
-  private var transitionProbe: NemuTransitionProbeController?
+  private var transitionListener: NemuRootTransitionListener?
 
-  /// Installs the probe under the current window's root, or removes it when
-  /// the view has left its window: a probe left on the root after its view is
-  /// gone (one per reader open) only adds to UIKit's child walks during every
-  /// later size and trait change.
-  private func installTransitionProbe() {
+  /// Listens to the current window's root, or stops once the view has left
+  /// its window, so a root keeps its probe only while a view there listens.
+  private func listenForTransitions() {
     let root = window?.rootViewController
-    if let probe = transitionProbe, let root, probe.parent === root { return }
-    nemuRemoveTransitionProbe(transitionProbe)
-    transitionProbe = nil
+    if let listener = transitionListener, let root, listener.root === root { return }
+    transitionListener?.cancel()
+    transitionListener = nil
     guard let root else { return }
-    let probe = NemuTransitionProbeController()
-    probe.onWillTransition = { [weak self] size, duration, curve in
+    transitionListener = NemuRootTransitions.listen(root: root) { [weak self] size, coordinator in
+      let curve: String
+      switch coordinator.completionCurve {
+      case .easeIn: curve = "easeIn"
+      case .easeOut: curve = "easeOut"
+      case .linear: curve = "linear"
+      default: curve = "easeInOut"
+      }
+      let duration = coordinator.isAnimated ? coordinator.transitionDuration : 0
       self?.onWillTransition([
         "width": Double(size.width),
         "height": Double(size.height),
@@ -1765,20 +1875,13 @@ final class NemuWindowLayoutView: ExpoView {
         "curve": curve,
       ])
     }
-    root.addChild(probe)
-    probe.view.frame = .zero
-    probe.view.isUserInteractionEnabled = false
-    probe.view.isHidden = true
-    root.view.addSubview(probe.view)
-    probe.didMove(toParent: root)
-    transitionProbe = probe
   }
 
   deinit {
-    // `didMoveToWindow(nil)` normally removed it already; this covers a view
+    // `didMoveToWindow(nil)` normally cancelled it already; this covers a view
     // released while still attached.
-    let probe = transitionProbe
-    MainActor.assumeIsolated { nemuRemoveTransitionProbe(probe) }
+    let listener = transitionListener
+    MainActor.assumeIsolated { listener?.cancel() }
   }
   var observationEnabled = true {
     didSet {
@@ -1820,7 +1923,7 @@ final class NemuWindowLayoutView: ExpoView {
     super.didMoveToWindow()
     // A snapshot from another window/scene must never suppress this one.
     lastSnapshot = nil
-    installTransitionProbe()
+    listenForTransitions()
     updateObservation()
   }
 
@@ -2409,7 +2512,7 @@ final class NemuVerticalBarOnlyLeadingItemsView: ExpoView {
   private var registration: Any?
   private weak var observedItem: UINavigationItem?
   private var itemsToken: NSKeyValueObservation?
-  private var transitionProbe: NemuLeadingItemsTransitionProbe?
+  private var transitionListener: NemuRootTransitionListener?
   private let hiddenItems = NSHashTable<UIBarButtonItem>.weakObjects()
 
   required init(appContext: AppContext? = nil) {
@@ -2425,9 +2528,9 @@ final class NemuVerticalBarOnlyLeadingItemsView: ExpoView {
   }
 
   deinit {
-    // Normally removed when the view left its window (`reconcile`).
-    let probe = transitionProbe
-    MainActor.assumeIsolated { nemuRemoveTransitionProbe(probe) }
+    // Normally cancelled when the view left its window (`reconcile`).
+    let listener = transitionListener
+    MainActor.assumeIsolated { listener?.cancel() }
   }
 
   override func layoutSubviews() {
@@ -2463,7 +2566,7 @@ final class NemuVerticalBarOnlyLeadingItemsView: ExpoView {
         MainActor.assumeIsolated { self?.applyVisibility(relayoutBar: false) }
       }
     }
-    installTransitionProbe()
+    listenForTransitions()
     applyVisibility(relayoutBar: false)
   }
 
@@ -2487,29 +2590,20 @@ final class NemuVerticalBarOnlyLeadingItemsView: ExpoView {
     #endif
   }
 
-  /// A zero-size child of the window's root view controller: UIKit forwards
-  /// `viewWillTransition(to:with:)` to every child (as for `NemuTransitionProbeController`).
-  private func installTransitionProbe() {
+  /// Each size transition of the window's root, with its coordinator (`NemuRootTransitions`).
+  private func listenForTransitions() {
     let root = window?.rootViewController
-    if let probe = transitionProbe, let root, probe.parent === root { return }
-    nemuRemoveTransitionProbe(transitionProbe)
-    transitionProbe = nil
+    if let listener = transitionListener, let root, listener.root === root { return }
+    transitionListener?.cancel()
+    transitionListener = nil
     guard let root else { return }
-    let probe = NemuLeadingItemsTransitionProbe()
-    probe.onWillTransition = { [weak self] coordinator in
+    transitionListener = NemuRootTransitions.listen(root: root) { [weak self] _, coordinator in
       coordinator.animate(alongsideTransition: { _ in
         MainActor.assumeIsolated { self?.applyVisibility(relayoutBar: true) }
       }, completion: { _ in
         MainActor.assumeIsolated { self?.applyVisibility(relayoutBar: true) }
       })
     }
-    root.addChild(probe)
-    probe.view.frame = .zero
-    probe.view.isUserInteractionEnabled = false
-    probe.view.isHidden = true
-    root.view.addSubview(probe.view)
-    probe.didMove(toParent: root)
-    transitionProbe = probe
   }
 
   /// Whether the system places this screen's bars vertically. Without the
@@ -2675,13 +2769,96 @@ final class NemuBarItemsFadeView: ExpoView {
   }
 }
 
-/// Hears each size transition with its coordinator (see `NemuVerticalBarOnlyLeadingItemsView`).
-final class NemuLeadingItemsTransitionProbe: UIViewController {
-  var onWillTransition: ((any UIViewControllerTransitionCoordinator) -> Void)?
+/// Runs work inside React Native's next mount transaction.
+///
+/// A vertical bar change updates the window's safe area at once, and UIKit
+/// walks the root's child controllers to pass it on. Views and SwiftUI hosts
+/// answer the new insets with `unstable_Immediate` state updates, and React
+/// Native then mounts whatever JS has committed on the spot: views move into
+/// the window and attach their controllers to the root (an Expo SwiftUI host,
+/// a native stack) while the walk is still enumerating the root's children,
+/// which aborts ("Collection was mutated while being enumerated"; iPhone Duo,
+/// 1.0.0, the tab rail repair at launch). Inside a mount transaction React
+/// Native holds any nested mount until the transaction ends
+/// (`RCTMountingManager`), so work run there finishes its walks first.
+///
+/// The hook is the public observer list of the root view's surface presenter.
+/// Without it, or with no mount within `cap` (JS idle), the work runs on its
+/// own main-queue turn.
+@MainActor
+enum NemuReactMountTransaction {
+  private static var queue: [Work] = []
+  private static let observer = MountObserver()
+  private static weak var presenter: NSObject?
+  /// True while queued work runs from a did-mount callback.
+  private(set) static var inTransaction = false
 
-  override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
-    super.viewWillTransition(to: size, with: coordinator)
-    onWillTransition?(coordinator)
+  static func next(in window: UIWindow?, cap: TimeInterval, _ body: @escaping @MainActor () -> Void) {
+    let work = Work(body)
+    guard let window, observe(window) else { return work.run() }
+    queue.append(work)
+    DispatchQueue.main.asyncAfter(deadline: .now() + cap) { MainActor.assumeIsolated { work.run() } }
+  }
+
+  fileprivate static func didMount() {
+    guard !queue.isEmpty else { return }
+    let ready = queue
+    queue = []
+    inTransaction = true
+    defer { inTransaction = false }
+    for work in ready { work.run() }
+  }
+
+  private static func observe(_ window: UIWindow) -> Bool {
+    if presenter != nil { return true }
+    guard let found = surfacePresenter(in: window) else { return false }
+    found.perform(NSSelectorFromString("addObserver:"), with: observer)
+    presenter = found
+    return true
+  }
+
+  /// `RCTSurfaceHostingView.surface` (public) → `RCTFabricSurface._surfacePresenter`.
+  private static func surfacePresenter(in window: UIWindow) -> NSObject? {
+    guard let hostingClass = NSClassFromString("RCTSurfaceHostingView") else { return nil }
+    var views: [UIView] = window.rootViewController?.viewIfLoaded.map { [$0] } ?? []
+    var visited = 0
+    while !views.isEmpty, visited < 64 {
+      let view = views.removeFirst()
+      visited += 1
+      if view.isKind(of: hostingClass) {
+        guard let surface = view.value(forKey: "surface") as? NSObject,
+          let ivar = class_getInstanceVariable(type(of: surface), "_surfacePresenter"),
+          let presenter = object_getIvar(surface, ivar) as? NSObject,
+          presenter.responds(to: NSSelectorFromString("addObserver:")) else { return nil }
+        return presenter
+      }
+      views.append(contentsOf: view.subviews)
+    }
+    return nil
+  }
+
+  /// Called inside `-[RCTMountingManager performTransaction:]`, on the main queue.
+  private final class MountObserver: NSObject {
+    @objc(didMountComponentsWithRootTag:)
+    func didMountComponents(withRootTag rootTag: Int) {
+      MainActor.assumeIsolated { NemuReactMountTransaction.didMount() }
+    }
+  }
+
+  @MainActor
+  private final class Work {
+    private var body: (@MainActor () -> Void)?
+
+    init(_ body: @escaping @MainActor () -> Void) {
+      self.body = body
+    }
+
+    /// Once: by the next mount or by the cap, whichever comes first.
+    func run() {
+      let body = body
+      self.body = nil
+      body?()
+    }
   }
 }
 
@@ -2819,6 +2996,8 @@ enum NemuTabRailRepair {
   private static let rebuildCap: TimeInterval = 0.5
   /// The longest `afterRepairs` holds its caller.
   private static let waitCap: TimeInterval = 1.2
+  /// The longest a bar change waits for a React Native mount to run in.
+  private static let mountCap: TimeInterval = 0.1
   /// Repairs whose rail is not rebuilt yet.
   private static var running: [Toggle] = []
   private static var waiters: [Waiter] = []
@@ -2866,23 +3045,27 @@ enum NemuTabRailRepair {
         toggle.finish()
       }
     }
-    // Off on the next turn, out of UIKit's appearance pass: turning the bar off
-    // inside `viewDidAppear` re-enters UIKit's walk over the child controllers
-    // while it is still changing them (a first launch presenting the welcome
-    // flow aborted on the mutated enumeration). `running` already holds the
-    // repair, so the launch reveal keeps waiting for it.
+    // Off out of UIKit's appearance pass (the next turn), and inside a React
+    // Native mount transaction (`NemuReactMountTransaction`): turning the bar
+    // off updates the window's safe area, and a React mount during UIKit's
+    // walk over the root's children aborted a first launch presenting the
+    // welcome flow. `running` already holds the repair, so the launch reveal
+    // keeps waiting for it.
     DispatchQueue.main.async {
       MainActor.assumeIsolated {
-        guard !toggle.released else { return }
-        // The window left its scene before this turn: there is no bar to turn
-        // off. Finish the repair (dropping its trait registration) so it does
-        // not hold `afterRepairs` callers to their cap.
-        guard window.windowScene != nil else { return toggle.finish() }
-        UIView.performWithoutAnimation {
-          NemuVerticalBarOverride.acquire(path: path)
-          window.layoutIfNeeded()
+        NemuReactMountTransaction.next(in: window, cap: mountCap) {
+          guard !toggle.released else { return }
+          // The window left its scene before this turn: there is no bar to turn
+          // off. Finish the repair (dropping its trait registration) so it does
+          // not hold `afterRepairs` callers to their cap.
+          guard window.windowScene != nil else { return toggle.finish() }
+          verticalBarLog.debug("tab bar rail: bar off (in mount transaction: \(NemuReactMountTransaction.inTransaction, privacy: .public))")
+          UIView.performWithoutAnimation {
+            NemuVerticalBarOverride.acquire(path: path)
+            window.layoutIfNeeded()
+          }
+          DispatchQueue.main.asyncAfter(deadline: .now() + releaseCap) { MainActor.assumeIsolated { toggle.release("cap") } }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + releaseCap) { MainActor.assumeIsolated { toggle.release("cap") } }
       }
     }
   }
@@ -2968,20 +3151,54 @@ enum NemuTabRailRepair {
       released = true
       let path = path.compactMap(\.value)
       verticalBarLog.debug("tab bar rail rebuilt (\(reason, privacy: .public)): \(path.map { String(describing: type(of: $0)) }.joined(separator: " → "), privacy: .public)")
-      // Laid out at once and unanimated: the bar is usually back before
-      // this returns, not half a second later.
-      UIView.performWithoutAnimation {
-        NemuVerticalBarOverride.release(path: path, afterTransitions: false)
-        controller?.view.window?.layoutIfNeeded()
+      // In a mount transaction like the acquire (the bar's return updates the
+      // safe area too), then laid out at once and unanimated: the bar is
+      // usually back before this returns, not half a second later.
+      let window = controller?.view.window
+      NemuReactMountTransaction.next(in: window, cap: NemuTabRailRepair.mountCap) {
+        verticalBarLog.debug("tab bar rail: bar on (in mount transaction: \(NemuReactMountTransaction.inTransaction, privacy: .public))")
+        UIView.performWithoutAnimation {
+          NemuVerticalBarOverride.release(path: path, afterTransitions: false)
+          window?.layoutIfNeeded()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + rebuildCap) { MainActor.assumeIsolated { self.finish() } }
       }
-      DispatchQueue.main.asyncAfter(deadline: .now() + rebuildCap) { MainActor.assumeIsolated { self.finish() } }
     }
 
+    /// Done: relayout the navigation controllers (`relayoutNavigationControllers`),
+    /// then let the launch reveal go.
     func finish() {
       guard !finished else { return }
       finished = true
       if let registration { controller?.unregisterForTraitChanges(registration) }
-      NemuTabRailRepair.finished(self)
+      // Its own turn (this can be a trait callback), and a mount transaction
+      // like the bar changes: the relayout updates safe areas too.
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+          NemuReactMountTransaction.next(in: self.controller?.viewIfLoaded?.window, cap: NemuTabRailRepair.mountCap) {
+            self.relayoutNavigationControllers()
+            NemuTabRailRepair.finished(self)
+          }
+        }
+      }
+    }
+
+    /// The bar changes run inside a React Native mount transaction, and a
+    /// navigation controller laid out there can keep the safe area it gave
+    /// its screen before its bar was placed: the Library grid sat under its
+    /// title (top inset 24 instead of 82, iPhone Duo unfolded in landscape,
+    /// most cold launches). Nothing else lays it out again, since its bounds
+    /// do not change, so every navigation controller under the tab bar
+    /// controller is laid out once more now that the rail is rebuilt.
+    private func relayoutNavigationControllers() {
+      guard let controller, let window = controller.viewIfLoaded?.window else { return }
+      var queue: [UIViewController] = [controller]
+      while let next = queue.popLast() {
+        if next is UINavigationController { next.viewIfLoaded?.setNeedsLayout() }
+        queue.append(contentsOf: next.children)
+      }
+      verticalBarLog.debug("tab bar rail: navigation relayout (in mount transaction: \(NemuReactMountTransaction.inTransaction, privacy: .public))")
+      UIView.performWithoutAnimation { window.layoutIfNeeded() }
     }
   }
 }
@@ -3571,7 +3788,16 @@ final class NemuSheetProgressView: ExpoView {
   private weak var observedSheet: UIViewController?
   private var observedLayers: [CALayer] = []
   private var observedGestures: [UIGestureRecognizer] = []
-  private lazy var proxy = NemuSheetProgressDisplayLinkProxy(self)
+  /// Made on first use. `deinit` reads `madeProxy`, never `proxy`: making it
+  /// there forms a weak reference to an object being deallocated, which the
+  /// runtime aborts on (NEMU-MOBILE-B: a sheet closed before it ever woke).
+  private var madeProxy: NemuSheetProgressDisplayLinkProxy?
+  private var proxy: NemuSheetProgressDisplayLinkProxy {
+    if let madeProxy { return madeProxy }
+    let made = NemuSheetProgressDisplayLinkProxy(self)
+    madeProxy = made
+    return made
+  }
   /// Keep sampling at the full rate at least until then after a wake (an
   /// animation is added just after whatever woke us).
   private var awakeUntil: CFTimeInterval = 0
@@ -3597,7 +3823,8 @@ final class NemuSheetProgressView: ExpoView {
   deinit {
     displayLink?.invalidate()
     let gestures = observedGestures
-    let proxy = proxy
+    // No proxy yet: no gesture or display link ever targeted one.
+    guard let proxy = madeProxy else { return }
     MainActor.assumeIsolated {
       gestures.forEach { $0.removeTarget(proxy, action: #selector(NemuSheetProgressDisplayLinkProxy.gesture(_:))) }
     }

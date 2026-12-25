@@ -4,21 +4,19 @@ import {
   type MobileSourceExecutorOptions,
 } from "./mobileSourceExecutor";
 import {
-  defaultMobileSourceSessionCache,
   type MobileSourceSessionCache,
+  prepareMobileSourceSession,
 } from "./mobileSourceExecutorCache";
-import {
-  defaultMobileSourceSettings, makeMobileRuntimeSourceKey, normalizeInstalledSource,
-} from "./mobileSourceRuntime";
+import { makeMobileRuntimeSourceKey, normalizeInstalledSource } from "./mobileSourceRuntime";
 import {
   getActiveMobileSourceProfileScope,
   registerMobileSourceProfileTransitionHandler,
 } from "./mobileSourceProfileScope";
+import { resolveMobileProcessedCoverUri } from "./mobileSourceCoverImages";
 import {
-  resolveMobileProcessedCoverUri,
+  selectMobileCoverImageRequest,
   type ResolveMobileProcessedCoverUri,
-} from "./mobileSourceCoverImages";
-import { selectMobileCoverImageRequest } from "./mobileSourceCoverProcessing";
+} from "./mobileSourceCoverProcessing";
 
 export type MobileSourceImageRequest = {
   url: string;
@@ -173,13 +171,10 @@ export async function resolveMobileSourceImageRequest(
 ): Promise<MobileSourceImageRequest | null> {
   const executionScope =
     options.executor?.executionScope ?? getActiveMobileSourceProfileScope();
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (options.getSourceSettings ?? defaultMobileSourceSettings)(
-    sourceKey,
+  const { normalized, settings, cache } = await prepareMobileSourceSession(
     source,
+    options,
   );
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
   const cacheKey = makeMobileSourceImageRequestCacheKey(
     source,
     url,
@@ -204,11 +199,9 @@ export async function resolveCachedMobileSourceImageRequest(
 ): Promise<MobileSourceImageRequest | null> {
   const executionScope =
     options.executor?.executionScope ?? getActiveMobileSourceProfileScope();
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (options.getSourceSettings ?? defaultMobileSourceSettings)(
-    sourceKey,
+  const { normalized, sourceKey, settings, cache } = await prepareMobileSourceSession(
     source,
+    options,
   );
   const key = makeMobileSourceImageRequestCacheKey(
     source,
@@ -216,7 +209,6 @@ export async function resolveCachedMobileSourceImageRequest(
     settings,
     executionScope,
   );
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
   options.onCacheKey?.(key);
 
   return cacheImageRequest(key, async () => {

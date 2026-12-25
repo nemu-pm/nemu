@@ -1,36 +1,11 @@
-import type {
-  NemuAidokuHttpClientStatus,
-  NemuAidokuHttpRequest,
-  NemuAidokuHttpResponse,
-  NemuAidokuHttpResponseMode,
-} from "../../modules/nemu-aidoku/src/NemuAidoku.types";
 import { MOBILE_NATIVE_HTTP_DEFAULT_MAX_RESPONSE_BYTES } from "./mobileNativeHttpLimits";
 import { throwIfMobileNativeHttpAborted } from "./mobileNativeHttpAbort";
 import { runMobileHttpRequestWithRetry } from "./mobileNativeHttpRetry";
-
-export type MobileNativeHttpStatus = NemuAidokuHttpClientStatus;
-
-export type MobileNativeFetchResponse = {
-  ok: boolean;
-  status: number;
-  headers: Record<string, string>;
-  body: string;
-  bytes: Uint8Array;
-  text: () => Promise<string>;
-  json: () => Promise<unknown>;
-  arrayBuffer: () => Promise<ArrayBuffer>;
-};
-
-export type MobileNativeFetchInit = RequestInit & {
-  responseMode?: NemuAidokuHttpResponseMode;
-  maxResponseBytes?: number;
-  requireHttps?: boolean;
-  /**
-   * Source cookie scope (profile-scoped execution key). Requests carrying it
-   * share that source's cookie jar and receive its scoped local-network grant.
-   */
-  cookieScope?: string;
-};
+import type {
+  MobileNativeFetchInit,
+  MobileNativeFetchResponse,
+  MobileNativeHttpStatus,
+} from "./mobileNativeHttpTypes";
 
 function headersToRecord(headers: Headers): Record<string, string> {
   return Object.fromEntries(
@@ -54,26 +29,6 @@ export function getMobileNativeHttpStatus(): MobileNativeHttpStatus {
   };
 }
 
-export async function sendMobileNativeHttpRequest(
-  request: NemuAidokuHttpRequest,
-  signal?: AbortSignal | null,
-): Promise<NemuAidokuHttpResponse> {
-  void request;
-  throwIfMobileNativeHttpAborted(signal);
-  throw new Error(
-    "Native source networking is only available in the mobile native app.",
-  );
-}
-
-export function sendMobileNativeHttpRequestSync(
-  request: NemuAidokuHttpRequest,
-): NemuAidokuHttpResponse {
-  void request;
-  throw new Error(
-    "Native source networking is only available in the mobile native app.",
-  );
-}
-
 export async function mobileNativeFetch(
   input: string,
   init: MobileNativeFetchInit = {},
@@ -83,6 +38,7 @@ export async function mobileNativeFetch(
     responseMode = "auto",
     maxResponseBytes = MOBILE_NATIVE_HTTP_DEFAULT_MAX_RESPONSE_BYTES,
     requireHttps = false,
+    followRedirects = true,
     ...requestInit
   } = init;
   if (requireHttps && new URL(input).protocol !== "https:") {
@@ -99,7 +55,7 @@ export async function mobileNativeFetch(
       // Browsers do not expose every cross-origin redirect target for us to
       // revalidate. Refuse redirects entirely in this non-native fallback when
       // the caller requests the stronger contract.
-      redirect: requireHttps ? "error" : requestInit.redirect,
+      redirect: requireHttps ? "error" : followRedirects ? requestInit.redirect : "manual",
     });
     const contentLength = Number(response.headers.get("content-length"));
     if (Number.isFinite(contentLength) && contentLength > maxResponseBytes) {

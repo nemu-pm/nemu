@@ -1,70 +1,34 @@
-import { useWindowDimensions, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { Stack } from "expo-router";
-import {
-  Alert as SwiftAlert,
-  Button as SwiftButton,
-  Form as SwiftForm,
-  HStack as SwiftHStack,
-  Host as SwiftHost,
-  LabeledContent as SwiftLabeledContent,
-  ProgressView as SwiftProgressView,
-  Section as SwiftSection,
-  Spacer as SwiftSpacer,
-  Text as SwiftText,
-} from "@expo/ui/swift-ui";
-import {
-  disabled as swiftDisabled,
-  foregroundStyle,
-  lineLimit,
-  listSectionMargins,
-  opacity,
-  scrollContentBackground,
-  tint,
-} from "@expo/ui/swift-ui/modifiers";
-import { useState } from "react";
-import { nemuSoftScrollEdge, useNemuTheme } from "@/design-system";
-import {
-  resolveMobileAccountFormSideMargin,
-  type MobileAccountScreenProps,
-} from "@/lib/mobileAccountLayout";
+import { NemuText, PageScaffold, nemuFontWeight, useNemuTheme } from "@/design-system";
+import { ExploreSettingsActionGroup } from "@/components/explore/ExploreSettingsActionGroup";
+import { ExploreSettingsCard, ExploreSettingsCardRow } from "@/components/explore/ExploreSettingsCard";
+import type { MobileAccountScreenProps } from "@/lib/mobileAccountLayout";
 import { useMobileAccountPage } from "./useMobileAccountPage";
 
 /**
- * Account: a native grouped list, pushed from Settings > Cloud sync. Three
- * sections: the account, Sign Out (app tint, door-and-arrow symbol: not
- * destructive), and Delete Account (system red, trash), always last.
+ * Account, pushed from Settings > Cloud sync, in the Data Management page's
+ * cards: the account's details; Sign Out (accent, not destructive); and
+ * Delete Account (red), always last.
  */
-export function AccountScreen({ presentation = "page", onLeft }: MobileAccountScreenProps = {}) {
-  const { scheme, tokens } = useNemuTheme();
+export function AccountScreen({ presentation = "page", paneContentStyle, onLeft }: MobileAccountScreenProps = {}) {
+  const { tokens } = useNemuTheme();
   const page = useMobileAccountPage({ onLeft });
-  const { width } = useWindowDimensions();
-  // In the split's detail column the Form fills the column; a wide single
-  // column caps its sections at the readable width, centred.
-  const sideMargin = resolveMobileAccountFormSideMargin({ presentation, width });
   const { strings } = page;
-  const [confirming, setConfirming] = useState(false);
+  const rows: Array<[string, string]> = [
+    [strings.account.name, page.displayName],
+    [strings.account.email, page.email],
+    [strings.account.signInMethod, page.providerLabel],
+  ];
 
-  const deleteRow = page.deleting ? (
-    <SwiftHStack spacing={10}>
-      <SwiftText modifiers={[foregroundStyle({ type: "hierarchical", style: "secondary" })]}>
-        {strings.account.deleting}
-      </SwiftText>
-      <SwiftSpacer />
-      <SwiftProgressView />
-    </SwiftHStack>
-  ) : (
-    <SwiftButton
-      label={strings.account.deleteAccount}
-      systemImage="trash"
-      role="destructive"
-      onPress={() => setConfirming(true)}
-    />
-  );
+  const confirmDelete = () =>
+    Alert.alert(strings.account.deleteAlertTitle, strings.account.deleteAlertMessage, [
+      { text: strings.common.cancel, style: "cancel" },
+      { text: strings.account.deleteConfirm, style: "destructive", onPress: () => void page.deleteAccount() },
+    ]);
 
   return (
-    // The Settings pages' background, not the grouped Form's own (pure black
-    // in dark mode): the Form draws none of its own below.
-    <View style={{ flex: 1, backgroundColor: tokens.background }}>
+    <>
       {presentation === "page" ? (
         // Always set: on a route the split showed (then collapsed) the list
         // pane had hidden Back and the edge swipe (`setOptions` merges).
@@ -77,69 +41,50 @@ export function AccountScreen({ presentation = "page", onLeft }: MobileAccountSc
           }}
         />
       ) : null}
-      <SwiftHost colorScheme={scheme} style={{ flex: 1 }}>
-        <SwiftForm
-          modifiers={[
-            scrollContentBackground("hidden"),
-            nemuSoftScrollEdge(),
-            ...(sideMargin !== null
-              ? [listSectionMargins({ edges: "horizontal", length: sideMargin })]
-              : []),
-          ]}
-        >
-          <SwiftSection>
-            <SwiftLabeledContent label={strings.account.name}>
-              <SwiftText modifiers={[lineLimit(1)]}>{page.displayName}</SwiftText>
-            </SwiftLabeledContent>
-            <SwiftLabeledContent label={strings.account.email}>
-              <SwiftText modifiers={[lineLimit(1)]}>{page.email}</SwiftText>
-            </SwiftLabeledContent>
-            <SwiftLabeledContent label={strings.account.signInMethod}>
-              <SwiftText>{page.providerLabel}</SwiftText>
-            </SwiftLabeledContent>
-          </SwiftSection>
-          <SwiftSection
-            footer={<SwiftText>{strings.account.signOutFooter}</SwiftText>}
-          >
-            <SwiftButton
-              label={strings.settings.cloudSyncSignOut}
-              systemImage="rectangle.portrait.and.arrow.right"
-              onPress={page.requestSignOut}
-              modifiers={[
-                tint(tokens.primary),
-                foregroundStyle(tokens.primary),
-                ...(page.deleting ? [swiftDisabled(true), opacity(0.5)] : []),
-              ]}
-            />
-          </SwiftSection>
-          <SwiftSection
-            footer={<SwiftText>{strings.account.deleteFooter}</SwiftText>}
-          >
-            <SwiftAlert
-              title={strings.account.deleteAlertTitle}
-              isPresented={confirming}
-              onIsPresentedChange={setConfirming}
-            >
-              <SwiftAlert.Trigger>{deleteRow}</SwiftAlert.Trigger>
-              <SwiftAlert.Actions>
-                <SwiftButton label={strings.common.cancel} role="cancel" onPress={() => setConfirming(false)} />
-                <SwiftButton
-                  label={strings.account.deleteConfirm}
-                  role="destructive"
-                  onPress={() => {
-                    setConfirming(false);
-                    void page.deleteAccount();
-                  }}
-                />
-              </SwiftAlert.Actions>
-              <SwiftAlert.Message>
-                <SwiftText>{strings.account.deleteAlertMessage}</SwiftText>
-              </SwiftAlert.Message>
-            </SwiftAlert>
-          </SwiftSection>
-        </SwiftForm>
-      </SwiftHost>
+      <PageScaffold nativeHeader contentContainerStyle={[paneContentStyle, styles.content]}>
+        <View style={styles.list}>
+          <ExploreSettingsCard>
+            {rows.map(([label, value], index) => (
+              <ExploreSettingsCardRow key={label} first={index === 0}>
+                <NemuText style={[styles.title, { color: tokens.foreground }]}>{label}</NemuText>
+                <NemuText numberOfLines={1} style={[styles.value, { color: tokens.mutedForeground }]}>
+                  {value}
+                </NemuText>
+              </ExploreSettingsCardRow>
+            ))}
+          </ExploreSettingsCard>
+          <ExploreSettingsActionGroup
+            actions={[{
+              key: "sign-out",
+              label: strings.settings.cloudSyncSignOut,
+              busy: page.signingOut,
+              disabled: page.deleting,
+              onPress: page.requestSignOut,
+            }]}
+            footer={strings.account.signOutFooter}
+          />
+          <ExploreSettingsActionGroup
+            actions={[{
+              key: "delete-account",
+              label: page.deleting ? strings.account.deleting : strings.account.deleteAccount,
+              destructive: true,
+              busy: page.deleting,
+              disabled: page.signingOut,
+              onPress: confirmDelete,
+            }]}
+            footer={strings.account.deleteFooter}
+          />
+        </View>
+      </PageScaffold>
       {page.signOutSheet}
-    </View>
+    </>
   );
 }
+
+const styles = StyleSheet.create({
+  // The Settings sections' top (`settingsContent`), not the page's.
+  content: { paddingTop: 8 },
+  list: { gap: 16 },
+  title: { fontSize: 16, lineHeight: 21, fontWeight: nemuFontWeight.medium },
+  value: { flexShrink: 1, fontSize: 15, lineHeight: 20, textAlign: "right" },
+});

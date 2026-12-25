@@ -5,7 +5,7 @@ index 8a72619a6792198d85f82aa0455eb281bed48f6f..5e35d3ff30596f25806754e86f9aff51
 @@ -40,6 +40,15 @@ add_library(
    "${SRC_DIR}/OnLoad.cpp"
  )
-
+ 
 +# NDK r27 does not opt libraries into flexible page sizes by default. Align
 +# LOAD segments for both 4 KiB and 16 KiB Android devices.
 +target_link_options(
@@ -16,7 +16,7 @@ index 8a72619a6792198d85f82aa0455eb281bed48f6f..5e35d3ff30596f25806754e86f9aff51
 +)
 +
  # includes
-
+ 
  target_include_directories(
 diff --git a/android/build.gradle.kts b/android/build.gradle.kts
 index c8d6724a13b6ecf2cd7ada3bf226021345aa78f1..d13e37eddb2061c76cba1c2c960fd0cead314e55 100644
@@ -25,29 +25,131 @@ index c8d6724a13b6ecf2cd7ada3bf226021345aa78f1..d13e37eddb2061c76cba1c2c960fd0ce
 @@ -100,8 +100,9 @@ dependencies {
    compileOnly("com.facebook.fbjni:fbjni:0.7.0")
    implementation("com.facebook.react:react-android")
-
+ 
 -  //noinspection GradleDynamicVersion
 -  implementation("io.github.react-native-community:jsc-android:2026004.+")
 +  // Pin the native engine: a dynamic Maven range makes identical commits
 +  // resolve to different runtimes and invalidates crash/build verification.
 +  implementation("io.github.react-native-community:jsc-android:2026004.0.1")
  }
-
+ 
  val createPrefabHeadersDir by
 diff --git a/common/JSCRuntime.cpp b/common/JSCRuntime.cpp
-index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a1325155467550cca 100644
+index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..6c9e3db03ecce891d934a5d49fbd43e593d9dc15 100644
 --- a/common/JSCRuntime.cpp
 +++ b/common/JSCRuntime.cpp
-@@ -14,6 +14,7 @@
+@@ -8,15 +8,19 @@
+ #include "JSCRuntime.h"
+ 
+ #include <JavaScriptCore/JavaScript.h>
++#include <jsi/instrumentation.h>
+ #include <jsi/jsilib.h>
+ #include <array>
+ #include <atomic>
  #include <condition_variable>
  #include <cstdlib>
  #include <deque>
++#include <functional>
 +#include <memory>
  #include <mutex>
  #include <sstream>
  #include <thread>
-@@ -83,45 +84,55 @@ class JSCRuntime : public jsi::Runtime {
-
++#include <vector>
+ 
+ namespace facebook {
+ namespace jsc {
+@@ -32,6 +36,80 @@ struct Lock {
+   void unlock(const jsc::JSCRuntime&) const {}
+ };
+ 
++// React Native asks the VM to collect on a critical memory warning (iOS:
++// RCTInstance on UIApplicationDidReceiveMemoryWarningNotification; Android:
++// onTrimMemory) through Instrumentation::collectGarbage. jsi's default
++// instrumentation ignores the call, so JSC never heard of the warning.
++// JSGarbageCollect hands JSC the hint (it schedules a full collection); every
++// other call keeps jsi's default answer.
++class JSCInstrumentation final : public jsi::Instrumentation {
++ public:
++  JSCInstrumentation(
++      JSGlobalContextRef ctx,
++      jsi::Instrumentation& fallback,
++      std::function<void()> releasePending)
++      : ctx_(ctx),
++        fallback_(fallback),
++        releasePending_(std::move(releasePending)) {}
++
++  std::string getRecordedGCStats() override {
++    return fallback_.getRecordedGCStats();
++  }
++  std::unordered_map<std::string, int64_t> getHeapInfo(
++      bool includeExpensive) override {
++    return fallback_.getHeapInfo(includeExpensive);
++  }
++  void collectGarbage(std::string) override {
++    // Objects waiting for their release are garbage the collection would miss.
++    releasePending_();
++    JSGarbageCollect(ctx_);
++  }
++  void startTrackingHeapObjectStackTraces(
++      std::function<void(
++          uint64_t,
++          std::chrono::microseconds,
++          std::vector<HeapStatsUpdate>)> fragmentCallback) override {
++    fallback_.startTrackingHeapObjectStackTraces(std::move(fragmentCallback));
++  }
++  void stopTrackingHeapObjectStackTraces() override {
++    fallback_.stopTrackingHeapObjectStackTraces();
++  }
++  void startHeapSampling(size_t samplingInterval) override {
++    fallback_.startHeapSampling(samplingInterval);
++  }
++  void stopHeapSampling(std::ostream& os) override {
++    fallback_.stopHeapSampling(os);
++  }
++  void createSnapshotToFile(
++      const std::string& path,
++      const HeapSnapshotOptions& options) override {
++    fallback_.createSnapshotToFile(path, options);
++  }
++  void createSnapshotToStream(
++      std::ostream& os,
++      const HeapSnapshotOptions& options) override {
++    fallback_.createSnapshotToStream(os, options);
++  }
++  std::string flushAndDisableBridgeTrafficTrace() override {
++    return fallback_.flushAndDisableBridgeTrafficTrace();
++  }
++  void writeBasicBlockProfileTraceToFile(
++      const std::string& fileName) const override {
++    fallback_.writeBasicBlockProfileTraceToFile(fileName);
++  }
++  void dumpOpcodeStats(std::ostream& os) const override {
++    fallback_.dumpOpcodeStats(os);
++  }
++  void dumpProfilerSymbolsToFile(const std::string& fileName) const override {
++    fallback_.dumpProfilerSymbolsToFile(fileName);
++  }
++
++ private:
++  JSGlobalContextRef ctx_;
++  jsi::Instrumentation& fallback_;
++  std::function<void()> releasePending_;
++};
++
+ class JSCRuntime : public jsi::Runtime {
+  public:
+   // Creates new context in new context group
+@@ -67,6 +145,8 @@ class JSCRuntime : public jsi::Runtime {
+ 
+   bool isInspectable() override;
+ 
++  jsi::Instrumentation& instrumentation() override;
++
+   void setDescription(const std::string& desc);
+ 
+   // Please don't use the following two functions, only exposed for
+@@ -83,45 +163,89 @@ class JSCRuntime : public jsi::Runtime {
+ 
   protected:
    friend class detail::ArgsConverter;
 -  class JSCSymbolValue final : public PointerValue {
@@ -57,6 +159,40 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 +  // is released instead of storing references to members of a dead runtime.
 +  struct LifetimeState {
 +    std::atomic<bool> ctxInvalid{false};
++
++    // JSValueUnprotect takes the VM's lock, which the JS thread holds for a
++    // whole task: Fabric destroying shadow nodes on the main thread stopped the
++    // app for as long as JS was busy. Other threads leave their releases here
++    // and the JS thread makes them between tasks (drainMicrotasks). A runtime
++    // that never drains microtasks releases at once, on any thread.
++    std::atomic<std::thread::id> drainThread{};
++    std::mutex pendingMutex;
++    std::vector<JSValueRef> pendingReleases;
++
++    void release(JSGlobalContextRef ctx, JSValueRef value) {
++      if (ctxInvalid.load(std::memory_order_acquire)) {
++        return;
++      }
++      const auto drain = drainThread.load(std::memory_order_acquire);
++      if (drain != std::thread::id{} && drain != std::this_thread::get_id()) {
++        std::lock_guard<std::mutex> guard(pendingMutex);
++        pendingReleases.push_back(value);
++        return;
++      }
++      JSValueUnprotect(ctx, value);
++    }
++
++    // On the thread that runs the runtime.
++    void releasePending(JSGlobalContextRef ctx) {
++      std::vector<JSValueRef> values;
++      {
++        std::lock_guard<std::mutex> guard(pendingMutex);
++        values.swap(pendingReleases);
++      }
++      for (JSValueRef value : values) {
++        JSValueUnprotect(ctx, value);
++      }
++    }
  #ifndef NDEBUG
 +    std::atomic<intptr_t> objectCounter{0};
 +    std::atomic<intptr_t> symbolCounter{0};
@@ -90,7 +226,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
          JSValueRef sym);
 -#endif
      void invalidate() noexcept override;
-
+ 
      JSGlobalContextRef ctx_;
 -    const std::atomic<bool>& ctxInvalid_;
 +    std::shared_ptr<LifetimeState> lifetimeState_;
@@ -103,7 +239,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
     protected:
      friend class JSCRuntime;
    };
-
+ 
    class JSCStringValue final : public PointerValue {
 -#ifndef NDEBUG
 -    JSCStringValue(JSStringRef str, std::atomic<intptr_t>& counter);
@@ -114,7 +250,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 +        JSStringRef str,
 +        std::shared_ptr<LifetimeState> lifetimeState);
      void invalidate() noexcept override;
-
+ 
      JSStringRef str_;
 -#ifndef NDEBUG
 -    std::atomic<intptr_t>& counter_;
@@ -123,7 +259,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
     protected:
      friend class JSCRuntime;
    };
-@@ -129,22 +140,14 @@ class JSCRuntime : public jsi::Runtime {
+@@ -129,22 +253,14 @@ class JSCRuntime : public jsi::Runtime {
    class JSCObjectValue final : public PointerValue {
      JSCObjectValue(
          JSGlobalContextRef ctx,
@@ -136,9 +272,9 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 -    );
 +        std::shared_ptr<LifetimeState> lifetimeState,
 +        JSObjectRef obj);
-
+ 
      void invalidate() noexcept override;
-
+ 
      JSGlobalContextRef ctx_;
 -    const std::atomic<bool>& ctxInvalid_;
 +    std::shared_ptr<LifetimeState> lifetimeState_;
@@ -149,9 +285,9 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
     protected:
      friend class JSCRuntime;
    };
-@@ -270,15 +273,10 @@ class JSCRuntime : public jsi::Runtime {
+@@ -270,15 +386,17 @@ class JSCRuntime : public jsi::Runtime {
    void checkException(JSValueRef res, JSValueRef exc, const char* msg);
-
+ 
    JSGlobalContextRef ctx_;
 -  std::atomic<bool> ctxInvalid_;
 +  std::shared_ptr<LifetimeState> lifetimeState_;
@@ -163,11 +299,30 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 -  mutable std::atomic<intptr_t> symbolCounter_;
 -  mutable std::atomic<intptr_t> stringCounter_;
 -#endif
++  std::unique_ptr<JSCInstrumentation> instrumentation_;
++
++  // `WeakRef` and `WeakRef.prototype.deref`; null on an engine without them,
++  // where a jsi::WeakObject holds its object strongly.
++  JSObjectRef weakRefConstructor_ = nullptr;
++  JSObjectRef weakRefDeref_ = nullptr;
++  void resolveWeakRef();
  };
-
+ 
  #ifndef __has_builtin
-@@ -381,13 +379,7 @@ JSCRuntime::JSCRuntime(const facebook::jsc::RuntimeConfig& rc)
-
+@@ -352,6 +470,11 @@ JSStringRef getFunctionString() {
+   static JSStringRef func = JSStringCreateWithUTF8CString("Function");
+   return func;
+ }
++
++JSStringRef getPrototypeString() {
++  static JSStringRef prototype = JSStringCreateWithUTF8CString("prototype");
++  return prototype;
++}
+ } // namespace
+ 
+ // std::string utility
+@@ -381,13 +504,7 @@ JSCRuntime::JSCRuntime(const facebook::jsc::RuntimeConfig& rc)
+ 
  JSCRuntime::JSCRuntime(JSGlobalContextRef ctx)
      : ctx_(JSGlobalContextRetain(ctx)),
 -      ctxInvalid_(false)
@@ -181,7 +336,15 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
  #ifndef NDEBUG
  #ifdef _JSC_HAS_INSPECTABLE
    if (__builtin_available(macOS 13.3, iOS 16.4, tvOS 16.4, *)) {
-@@ -408,16 +400,10 @@ JSCRuntime::~JSCRuntime() {
+@@ -395,6 +512,7 @@ JSCRuntime::JSCRuntime(JSGlobalContextRef ctx)
+   }
+ #endif
+ #endif
++  resolveWeakRef();
+ }
+ 
+ JSCRuntime::~JSCRuntime() {
+@@ -408,16 +526,10 @@ JSCRuntime::~JSCRuntime() {
    // JSValueUnprotect() can no longer be called.  We use an
    // atomic<bool> to avoid unsafe unprotects happening after shutdown
    // has started.
@@ -197,10 +360,32 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 -      stringCounter_ == 0 && "JSCRuntime destroyed with a dangling API string");
 -#endif
  }
-
+ 
  std::shared_ptr<const jsi::PreparedJavaScript> JSCRuntime::prepareJavaScript(
-@@ -495,59 +481,47 @@ bool JSCRuntime::isInspectable() {
-
+@@ -463,6 +575,9 @@ void JSCRuntime::queueMicrotask(const jsi::Function& callback) {
+ }
+ 
+ bool JSCRuntime::drainMicrotasks(int /*maxMicrotasksHint*/) {
++  lifetimeState_->drainThread.store(
++      std::this_thread::get_id(), std::memory_order_release);
++  lifetimeState_->releasePending(ctx_);
+   // Note that new jobs can be enqueued during the draining.
+   while (!microtaskQueue_.empty()) {
+     jsi::Function callback = std::move(microtaskQueue_.front());
+@@ -493,61 +608,57 @@ bool JSCRuntime::isInspectable() {
+   return false;
+ }
+ 
++jsi::Instrumentation& JSCRuntime::instrumentation() {
++  if (!instrumentation_) {
++    instrumentation_ = std::make_unique<JSCInstrumentation>(
++        ctx_, jsi::Runtime::instrumentation(), [this] {
++          lifetimeState_->releasePending(ctx_);
++        });
++  }
++  return *instrumentation_;
++}
++
  JSCRuntime::JSCSymbolValue::JSCSymbolValue(
      JSGlobalContextRef ctx,
 -    const std::atomic<bool>& ctxInvalid,
@@ -229,20 +414,20 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 +  lifetimeState_->symbolCounter += 1;
  #endif
  }
-
+ 
  void JSCRuntime::JSCSymbolValue::invalidate() noexcept {
  #ifndef NDEBUG
 -  counter_ -= 1;
 +  lifetimeState_->symbolCounter -= 1;
  #endif
-
+ 
 -  if (!ctxInvalid_) {
-+  if (!lifetimeState_->ctxInvalid.load(std::memory_order_acquire)) {
-     JSValueUnprotect(ctx_, sym_);
-   }
+-    JSValueUnprotect(ctx_, sym_);
+-  }
++  lifetimeState_->release(ctx_, sym_);
    delete this;
  }
-
+ 
 -#ifndef NDEBUG
  JSCRuntime::JSCStringValue::JSCStringValue(
      JSStringRef str,
@@ -262,7 +447,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 +  lifetimeState_->stringCounter += 1;
  #endif
 +}
-
+ 
  void JSCRuntime::JSCStringValue::invalidate() noexcept {
    // These JSC{String,Object}Value objects are implicitly owned by the
    // {String,Object} objects, thus when a String/Object is destructed
@@ -273,8 +458,8 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
  #endif
    JSStringRelease(str_);
    // Angery reaccs only
-@@ -556,30 +530,20 @@ void JSCRuntime::JSCStringValue::invalidate() noexcept {
-
+@@ -556,30 +667,20 @@ void JSCRuntime::JSCStringValue::invalidate() noexcept {
+ 
  JSCRuntime::JSCObjectValue::JSCObjectValue(
      JSGlobalContextRef ctx,
 -    const std::atomic<bool>& ctxInvalid,
@@ -302,7 +487,7 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 +  lifetimeState_->objectCounter += 1;
  #endif
  }
-
+ 
  void JSCRuntime::JSCObjectValue::invalidate() noexcept {
  #ifndef NDEBUG
 -  counter_ -= 1;
@@ -310,17 +495,80 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
  #endif
    // When shutting down the VM, if there is a HostObject which
    // contains or otherwise owns a jsi::Object, then the final GC will
-@@ -603,7 +567,7 @@ void JSCRuntime::JSCObjectValue::invalidate() noexcept {
+@@ -603,9 +704,7 @@ void JSCRuntime::JSCObjectValue::invalidate() noexcept {
    // JSValueUnprotect, in order to conform to the documented API, but
    // use the "unsafe" synchronous version on iOS 11 and earlier.
-
+ 
 -  if (!ctxInvalid_) {
-+  if (!lifetimeState_->ctxInvalid.load(std::memory_order_acquire)) {
-     JSValueUnprotect(ctx_, obj_);
-   }
+-    JSValueUnprotect(ctx_, obj_);
+-  }
++  lifetimeState_->release(ctx_, obj_);
    delete this;
-@@ -1131,7 +1095,29 @@ jsi::Array JSCRuntime::createArray(size_t length) {
-
+ }
+ 
+@@ -1102,16 +1201,56 @@ jsi::Array JSCRuntime::getPropertyNames(const jsi::Object& obj) {
+   return result;
+ }
+ 
++// The public C API has no weak reference, and this wrapper used to protect the
++// object itself. Expo's shared objects (files, SQLite statements, image refs)
++// wait for their JS object to be collected before they let go, and hold it only
++// "weakly", so none was ever freed. A JS WeakRef is one; what is protected is
++// the WeakRef, never its target.
++void JSCRuntime::resolveWeakRef() {
++  JSStringRef source = JSStringCreateWithUTF8CString(
++      "typeof WeakRef === 'function' ? [WeakRef, WeakRef.prototype.deref] : null");
++  JSValueRef pair = JSEvaluateScript(ctx_, source, nullptr, nullptr, 0, nullptr);
++  JSStringRelease(source);
++  if (!pair || !JSValueIsObject(ctx_, pair)) {
++    return;
++  }
++  JSObjectRef array = JSValueToObject(ctx_, pair, nullptr);
++  JSValueRef constructor = JSObjectGetPropertyAtIndex(ctx_, array, 0, nullptr);
++  JSValueRef deref = JSObjectGetPropertyAtIndex(ctx_, array, 1, nullptr);
++  if (!constructor || !JSValueIsObject(ctx_, constructor) || !deref ||
++      !JSValueIsObject(ctx_, deref)) {
++    return;
++  }
++  // Held until the context goes, as nativeStateSymbol_ is.
++  JSValueProtect(ctx_, constructor);
++  JSValueProtect(ctx_, deref);
++  weakRefConstructor_ = JSValueToObject(ctx_, constructor, nullptr);
++  weakRefDeref_ = JSValueToObject(ctx_, deref, nullptr);
++}
++
+ jsi::WeakObject JSCRuntime::createWeakObject(const jsi::Object& obj) {
+-  // TODO: revisit this implementation
+   JSObjectRef objRef = objectRef(obj);
+-  return make<jsi::WeakObject>(makeObjectValue(objRef));
++  if (!weakRefConstructor_) {
++    return make<jsi::WeakObject>(makeObjectValue(objRef));
++  }
++  JSValueRef exc = nullptr;
++  JSValueRef argument = objRef;
++  JSObjectRef weakRef =
++      JSObjectCallAsConstructor(ctx_, weakRefConstructor_, 1, &argument, &exc);
++  checkException(weakRef, exc);
++  return make<jsi::WeakObject>(makeObjectValue(weakRef));
+ }
+ 
+ jsi::Value JSCRuntime::lockWeakObject(const jsi::WeakObject& obj) {
+-  // TODO: revisit this implementation
+   JSObjectRef objRef = objectRef(obj);
+-  return jsi::Value(createObject(objRef));
++  if (!weakRefDeref_) {
++    return jsi::Value(createObject(objRef));
++  }
++  JSValueRef exc = nullptr;
++  JSValueRef target =
++      JSObjectCallAsFunction(ctx_, weakRefDeref_, objRef, 0, nullptr, &exc);
++  checkException(target, exc);
++  return createValue(target);
+ }
+ 
+ jsi::Array JSCRuntime::createArray(size_t length) {
+@@ -1131,7 +1270,29 @@ jsi::Array JSCRuntime::createArray(size_t length) {
+ 
  jsi::ArrayBuffer JSCRuntime::createArrayBuffer(
      std::shared_ptr<jsi::MutableBuffer> buffer) {
 -  throw std::logic_error("Not implemented");
@@ -348,10 +596,55 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 +  checkException(obj, exc);
 +  return createObject(obj).getArrayBuffer(*this);
  }
-
+ 
  size_t JSCRuntime::size(const jsi::Array& arr) {
-@@ -1437,11 +1423,7 @@ void JSCRuntime::setExternalMemoryPressure(const jsi::Object&, size_t) {}
-
+@@ -1291,6 +1452,36 @@ jsi::Function JSCRuntime::createFunctionFromHostFunction(
+       return res;
+     }
+ 
++    // `new hostFunction(...)`, as Hermes runs it: the host function receives
++    // a fresh `this` whose prototype is the function's own `prototype`, and
++    // an object it returns is the result. Expo Modules v2 builds its shared
++    // object classes (expo-sqlite's NativeDatabase and the like) as host
++    // functions and constructs them with `new`; without this callback
++    // JavaScriptCore rejects them with "function is not a constructor".
++    static JSObjectRef construct(
++        JSContextRef ctx,
++        JSObjectRef constructor,
++        size_t argumentCount,
++        const JSValueRef arguments[],
++        JSValueRef* exception) {
++      JSObjectRef thisObject = JSObjectMake(ctx, nullptr, nullptr);
++      JSValueRef exc = nullptr;
++      JSValueRef prototype =
++          JSObjectGetProperty(ctx, constructor, getPrototypeString(), &exc);
++      if (!exc && JSValueIsObject(ctx, prototype)) {
++        JSObjectSetPrototype(ctx, thisObject, prototype);
++      }
++      JSValueRef result =
++          call(ctx, constructor, thisObject, argumentCount, arguments, exception);
++      if (*exception == nullptr && JSValueIsObject(ctx, result)) {
++        JSObjectRef resultObject = JSValueToObject(ctx, result, &exc);
++        if (!exc && resultObject != nullptr) {
++          return resultObject;
++        }
++      }
++      return thisObject;
++    }
++
+     static void finalize(JSObjectRef object) {
+       HostFunctionMetadata* metadata =
+           static_cast<HostFunctionMetadata*>(JSObjectGetPrivate(object));
+@@ -1320,6 +1511,7 @@ jsi::Function JSCRuntime::createFunctionFromHostFunction(
+     functionClass.initialize = HostFunctionMetadata::initialize;
+     functionClass.finalize = HostFunctionMetadata::finalize;
+     functionClass.callAsFunction = HostFunctionMetadata::call;
++    functionClass.callAsConstructor = HostFunctionMetadata::construct;
+ 
+     hostFunctionClass = JSClassCreate(&functionClass);
+   });
+@@ -1437,11 +1629,7 @@ void JSCRuntime::setExternalMemoryPressure(const jsi::Object&, size_t) {}
+ 
  jsi::Runtime::PointerValue* JSCRuntime::makeSymbolValue(
      JSValueRef symbolRef) const {
 -#ifndef NDEBUG
@@ -361,9 +654,9 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 -#endif
 +  return new JSCSymbolValue(ctx_, lifetimeState_, symbolRef);
  }
-
+ 
  namespace {
-@@ -1456,11 +1438,7 @@ jsi::Runtime::PointerValue* JSCRuntime::makeStringValue(
+@@ -1456,11 +1644,7 @@ jsi::Runtime::PointerValue* JSCRuntime::makeStringValue(
    if (!stringRef) {
      stringRef = getEmptyString();
    }
@@ -374,9 +667,9 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 -#endif
 +  return new JSCStringValue(stringRef, lifetimeState_);
  }
-
+ 
  jsi::Symbol JSCRuntime::createSymbol(JSValueRef sym) const {
-@@ -1480,11 +1458,7 @@ jsi::Runtime::PointerValue* JSCRuntime::makeObjectValue(
+@@ -1480,11 +1664,7 @@ jsi::Runtime::PointerValue* JSCRuntime::makeObjectValue(
    if (!objectRef) {
      objectRef = JSObjectMake(ctx_, nullptr, nullptr);
    }
@@ -387,5 +680,30 @@ index 0d6b7d6cb8fffc88bc2c7640391e1612884b96e1..3e3c6dac94a24f6a3388042a13251554
 -#endif
 +  return new JSCObjectValue(ctx_, lifetimeState_, objectRef);
  }
-
+ 
  jsi::Object JSCRuntime::createObject(JSObjectRef obj) const {
+diff --git a/ios/RCTJscInstance.mm b/ios/RCTJscInstance.mm
+index 3cc4f01db71e98bee3d72f6e6981533e55f9ec77..a708ed34e9e0e616c51c6e08668303ca292b930c 100644
+--- a/ios/RCTJscInstance.mm
++++ b/ios/RCTJscInstance.mm
+@@ -27,7 +27,19 @@
+     .enableDebugger = enableDebugger_,
+     .debuggerName = debuggerName_,
+   };
+-  return std::make_unique<JSIRuntimeHolder>(jsc::makeJSCRuntime(std::move(rc)));
++  // A JSC VM schedules its run-loop timers (GC activity, incremental sweeper,
++  // deferred work) on the run loop that is current when the VM is created, and
++  // each timer takes the JSLock when it fires. RCTInstance calls this on the
++  // main thread, so every timer that fired while JS was busy parked the main
++  // thread until the JS task finished. Create the VM on the JS thread instead.
++  std::unique_ptr<jsi::Runtime> runtime;
++  if (msgQueueThread) {
++    msgQueueThread->runOnQueueSync([&] { runtime = jsc::makeJSCRuntime(rc); });
++  }
++  if (!runtime) {
++    runtime = jsc::makeJSCRuntime(rc);
++  }
++  return std::make_unique<JSIRuntimeHolder>(std::move(runtime));
+ }
+ 
+ } // namespace react

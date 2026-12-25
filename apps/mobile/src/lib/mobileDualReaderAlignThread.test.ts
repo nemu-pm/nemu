@@ -7,6 +7,7 @@ import {
   type LumaImage,
 } from "@nemu/core/dual-reader";
 import { buildAlignmentFixtures } from "../../../../packages/core/src/dual-reader/visual-alignment.fixtures";
+import { expectWithinBudget } from "../../../../packages/core/src/testing/timing-assertions";
 import {
   getMobilePerformanceEntries,
   resetMobilePerformanceEntriesForTesting,
@@ -170,6 +171,26 @@ describe("mobileDualReaderAlignThread", () => {
     thread.dispose();
   });
 
+  test("a result from before the generation moved is dropped, the next generation's is applied", async () => {
+    // Off-thread the signal cannot cross runtimes: the only guard against a
+    // stale result (an earlier page pair) reaching the reader is the
+    // generation stamped on the job when it was queued.
+    const gate = gatedSchedule();
+    const thread = createMobileDualReaderAlignThread({ schedule: gate.schedule, maxConcurrency: 2 });
+    const stale = thread.runAlignment({ primary: luma(), secondary: luma(), options: options() });
+    await Promise.resolve();
+    expect(gate.inflightCount()).toBe(1);
+    thread.cancelPending();
+    const fresh = thread.runAlignment({ primary: luma(), secondary: luma(), options: options() });
+    await Promise.resolve();
+    expect(gate.inflightCount()).toBe(2);
+    // The stale job's schedule completes after the cancel, with a result.
+    gate.releaseAll();
+    await expect(stale).rejects.toThrow(/cancelled/);
+    await expect(fresh).resolves.toMatchObject({ confidence: 0.9 });
+    thread.dispose();
+  });
+
   test("payload strips non-serializable options and keeps fineMax/fftMax/fftBackend", async () => {
     const gate = gatedSchedule();
     const thread = createMobileDualReaderAlignThread({ schedule: gate.schedule });
@@ -229,8 +250,8 @@ describe("mobileDualReaderAlignThread JS-thread fallback (cooperative)", () => {
         expect(entry.metadata?.outcome).toBe("ok");
         expect(entry.metadata?.slices as number).toBeGreaterThan(10);
         // Budget is 6 ms; the hard product ceiling is 50 ms per synchronous run.
-        expect(entry.metadata?.maxSliceMs as number).toBeLessThan(50);
-        expect(entry.durationMs!).toBeLessThan(50);
+        expectWithinBudget("align max slice", entry.metadata?.maxSliceMs as number, 50);
+        expectWithinBudget("align measure duration", entry.durationMs!, 50);
       } finally {
         setMobilePerformanceEnabledForTesting(null);
         resetMobilePerformanceEntriesForTesting();

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { SourceRegistry } from "@/data/schema";
 import type { CacheStore } from "@/data/cache";
 import type { SourceSettingsStore } from "@/stores/source-settings";
-import { RegistryManager } from "./registry";
+import { RegistryManager, isOfferedOnWeb } from "./registry";
 
 function setup(initial: SourceRegistry[] = []) {
   const rows = new Map(initial.map((row) => [row.id, row]));
@@ -27,6 +27,13 @@ function setup(initial: SourceRegistry[] = []) {
 
 const dir = (id: string, over: Record<string, unknown> = {}): SourceRegistry =>
   ({ id, name: id, type: "url", url: `https://${id}.example.com/index.min.json`, ...over }) as SourceRegistry;
+
+describe("isOfferedOnWeb", () => {
+  test("the Add Source list leaves out the example directory", () => {
+    expect(isOfferedOnWeb({ registryId: "nemu-recommended" })).toBe(false);
+    expect(isOfferedOnWeb({ registryId: "aidoku-community" })).toBe(true);
+  });
+});
 
 describe("RegistryManager directories", () => {
   test("ships nemu recommended next to the legacy Aidoku directories", () => {
@@ -55,7 +62,8 @@ describe("RegistryManager directories", () => {
     await manager.listAllSources();
     expect(listed).toContain("a");
     expect(listed).not.toContain("b");
-    expect(listed).not.toContain("nemu-recommended");
+    // Listed so a source installed from it on mobile has its name and icon here.
+    expect(listed).toContain("nemu-recommended");
     expect(manager.getRegistry("nemu-recommended")).not.toBeNull();
 
     rows.set("a", dir("a", { url: "https://moved.example.com/index.min.json" }));

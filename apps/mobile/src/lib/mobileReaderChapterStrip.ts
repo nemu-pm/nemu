@@ -126,10 +126,6 @@ export function mobileReaderStripDividerKey(nextChapterId: string | null): strin
   return `divider${KEY_SEPARATOR}${nextChapterId ?? "end"}`;
 }
 
-export function isMobileReaderStripDividerKey(key: string): boolean {
-  return key.startsWith(`divider${KEY_SEPARATOR}`);
-}
-
 /**
  * The list's rows: each segment's pages, a divider between segments, and the
  * tail divider after the last one.
@@ -204,21 +200,6 @@ export function mobileReaderStripSegmentStarts(
     if (starts[index] === -1) starts[index] = starts[index + 1]!;
   }
   return starts;
-}
-
-/** Global row of page `localIndex` in segment `segmentIndex`, or null. */
-export function mobileReaderStripGlobalIndex(
-  rows: readonly MobileReaderStripRow[],
-  starts: readonly number[],
-  segmentIndex: number,
-  localIndex: number,
-): number | null {
-  const start = starts[segmentIndex];
-  if (start == null || start < 0 || !Number.isFinite(localIndex)) return null;
-  const row = rows[start + Math.floor(localIndex)];
-  return row?.kind === "page" && row.segmentIndex === segmentIndex
-    ? start + Math.floor(localIndex)
-    : null;
 }
 
 /**
@@ -487,4 +468,94 @@ export function mobileReaderStripRetreatJoined(
   pulledFromChapterId: string,
 ): boolean {
   return chapterIds.indexOf(pulledFromChapterId) > 0;
+}
+
+/**
+ * One side of the list (audit reader-chapter-strip.md): the chapter being
+ * fetched there, or the one that could not join. `null`: nothing in flight,
+ * a fetch may start. `previous` has one more state the hook keeps outside
+ * React, "held": fetched, waiting for a safe splice (see
+ * shouldSpliceMobileReaderStripPrevious); its edge stays `loading` meanwhile.
+ */
+export type MobileReaderStripEdge =
+  | { chapterId: string; status: "loading" | "failed" | "locked" }
+  | null;
+
+export type MobileReaderStripEdgeEvent =
+  /** A fetch for this chapter starts. */
+  | { type: "fetch"; chapterId: string }
+  /** The fetch settled without pages the list can hold (see settleMobileReaderStripFetch). */
+  | { type: "unusable"; chapterId: string; locked: boolean }
+  /** The chapter joined the list (or was in it already). */
+  | { type: "joined" }
+  /** A held chapter was dropped: the edge clears only if it is still that chapter's. */
+  | { type: "dropped"; chapterId: string }
+  /** Try a failed chapter again; a locked one opens the old way, so it stays. */
+  | { type: "retry" };
+
+/** Returns `edge` itself when the event changes nothing. */
+export function reduceMobileReaderStripEdge(
+  edge: MobileReaderStripEdge,
+  event: MobileReaderStripEdgeEvent,
+): MobileReaderStripEdge {
+  switch (event.type) {
+    case "fetch":
+      return { chapterId: event.chapterId, status: "loading" };
+    case "unusable":
+      return { chapterId: event.chapterId, status: event.locked ? "locked" : "failed" };
+    case "joined":
+      return null;
+    case "dropped":
+      return edge?.chapterId === event.chapterId ? null : edge;
+    case "retry":
+      return edge?.status === "failed" ? null : edge;
+  }
+}
+
+/**
+ * The same, on a state that holds both edges. The state comes back as is
+ * when the edge is unchanged, so a React updater can skip the render.
+ */
+export function reduceMobileReaderStripEdges<
+  S extends { next: MobileReaderStripEdge; previous: MobileReaderStripEdge },
+>(state: S, side: "next" | "previous", event: MobileReaderStripEdgeEvent): S {
+  const edge = reduceMobileReaderStripEdge(state[side], event);
+  return edge === state[side] ? state : { ...state, [side]: edge };
+}
+
+/**
+ * What a settled neighbour fetch does. `stale`: the list moved on while it
+ * was in flight (another session, unmount); the result is discarded whole.
+ * `unusable`: no pages, or a one-page chapter (a single long strip reads in
+ * its own presentation and is opened the normal way). `join`: it may join.
+ */
+export type MobileReaderStripFetchOutcome = "stale" | "unusable" | "join";
+
+export function settleMobileReaderStripFetch(input: {
+  /** The fetch's run is no longer the list's. */
+  stale: boolean;
+  ready: boolean;
+  pageCount: number;
+}): MobileReaderStripFetchOutcome {
+  if (input.stale) return "stale";
+  if (!input.ready || input.pageCount <= 1) return "unusable";
+  return "join";
+}
+
+/**
+ * A fetched previous chapter held for a safe splice is dropped (fetched
+ * again when wanted) once it is no longer the chapter above the list: the
+ * list moved on to another run, the reader crossed into a later segment, or
+ * the chapter index changed what comes before the first one.
+ */
+export function shouldDropMobileReaderStripHeldPrevious(input: {
+  heldRun: number;
+  run: number;
+  heldChapterId: string;
+  currentIndex: number;
+  /** The chapter before the list's first one, now. */
+  aboveChapterId: string | null;
+}): boolean {
+  const { heldRun, run, heldChapterId, currentIndex, aboveChapterId } = input;
+  return heldRun !== run || currentIndex !== 0 || aboveChapterId !== heldChapterId;
 }

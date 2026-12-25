@@ -1,17 +1,22 @@
 /**
  * Cloudflare Bypass Dialog
- * 
+ *
  * Shows UI for Cloudflare challenge bypass via Nemu Agent:
  * - Agent running: Show bypass progress
  * - Agent not running: Prompt to download agent
+ *
+ * State lives in `@/stores/cloudflare-bypass` (reducer in
+ * `@/lib/sources/cloudflare-bypass`); this file only renders it and wires
+ * the agent's progress callback.
  */
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { create } from "zustand";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Alert02Icon, Loading03Icon, CheckmarkCircle02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { setAgentCfProgressCallback } from "@/lib/agent";
+import { isCloudflareBypassProgressStatus } from "@/lib/sources/cloudflare-bypass";
 import { useAgentStore } from "@/stores/agent";
+import { useCloudflareBypassStore } from "@/stores/cloudflare-bypass";
 import { Button } from "@/components/ui/button";
 import {
   ResponsiveDialog,
@@ -26,67 +31,28 @@ import {
 // Agent download URL
 const AGENT_DOWNLOAD_URL = "https://github.com/nemu-pm/nemu-agent/releases";
 
-export type BypassStatus = 
-  | "idle"
-  | "opening"      // Opening bypass window
-  | "waiting"      // Waiting for user to solve captcha
-  | "success"      // Bypass successful
-  | "failed";      // Bypass failed
-
-interface CloudflareBypassState {
-  open: boolean;
-  status: BypassStatus;
-  url: string | null;
-  
-  // Actions
-  show: (url?: string) => void;
-  hide: () => void;
-  setStatus: (status: BypassStatus) => void;
-}
-
-export const useCloudflareBypassStore = create<CloudflareBypassState>((set) => ({
-  open: false,
-  status: "idle",
-  url: null,
-  
-  show: (url) => set({ open: true, status: "idle", url: url ?? null }),
-  hide: () => set({ open: false, status: "idle", url: null }),
-  setStatus: (status) => set({ status }),
-}));
-
 export function CloudflareBypassDialog() {
   const { t } = useTranslation();
   const { open, status, hide } = useCloudflareBypassStore();
-  
+
   const agentAvailable = useAgentStore((s) => s.status.available);
-  
+
   // Listen for CF bypass progress from agent
   useEffect(() => {
-    const { show, setStatus: updateStatus, hide: closeDialog } = useCloudflareBypassStore.getState();
-    
-    const handleProgress = (progressStatus: string, url: string) => {
-      console.log('[CF Dialog] Progress update:', progressStatus, url);
-      
-      if (progressStatus === 'opening') {
-        show(url);
-        updateStatus('opening');
-      } else if (progressStatus === 'waiting' || progressStatus === 'success' || progressStatus === 'failed') {
-        updateStatus(progressStatus as BypassStatus);
-        
-        // Auto-close on success after a delay
-        if (progressStatus === 'success') {
-          setTimeout(() => closeDialog(), 1500);
-        }
+    const { reportProgress } = useCloudflareBypassStore.getState();
+    setAgentCfProgressCallback((progressStatus, url) => {
+      // The agent protocol may drift ahead of this build; an unknown status
+      // must not land in the store.
+      if (isCloudflareBypassProgressStatus(progressStatus)) {
+        reportProgress(progressStatus, url);
       }
-    };
-    
-    setAgentCfProgressCallback(handleProgress);
-    
+    });
+
     return () => {
       setAgentCfProgressCallback(null);
     };
   }, []);
-  
+
   const handleInstallClick = useCallback(() => {
     window.open(AGENT_DOWNLOAD_URL, "_blank", "noopener");
   }, []);
@@ -112,7 +78,7 @@ export function CloudflareBypassDialog() {
     }
     return t("cloudflare.installDescription");
   };
-  
+
   return (
     <ResponsiveDialog open={open} onOpenChange={(o) => !o && hide()}>
       <ResponsiveDialogContent showCloseButton={false}>
@@ -124,18 +90,18 @@ export function CloudflareBypassDialog() {
         {/* Content area with icon/progress */}
         {agentAvailable ? (
           <div className="space-y-2">
-            <ProgressStep 
-              done={status !== "idle"} 
+            <ProgressStep
+              done={status !== "idle"}
               active={status === "opening"}
               label={t("cloudflare.agentStepOpening")}
             />
-            <ProgressStep 
-              done={status === "success" || status === "failed"} 
+            <ProgressStep
+              done={status === "success" || status === "failed"}
               active={status === "waiting"}
               label={t("cloudflare.stepWaiting")}
             />
-            <ProgressStep 
-              done={status === "success"} 
+            <ProgressStep
+              done={status === "success"}
               active={false}
               failed={status === "failed"}
               label={status === "failed" ? t("cloudflare.stepFailed") : t("cloudflare.stepDone")}
@@ -200,8 +166,8 @@ function ProgressStep({ done, active, failed, label }: ProgressStepProps) {
     }`}>
       <div className={`flex size-6 items-center justify-center rounded-full transition-colors ${
         failed ? "bg-red-500/10" :
-        done ? "bg-green-500/10" : 
-        active ? "bg-primary/10" : 
+        done ? "bg-green-500/10" :
+        active ? "bg-primary/10" :
         "bg-muted"
       }`}>
         {failed ? (
@@ -216,8 +182,8 @@ function ProgressStep({ done, active, failed, label }: ProgressStepProps) {
       </div>
       <span className={`text-sm ${
         failed ? "text-red-500" :
-        done ? "text-muted-foreground" : 
-        active ? "text-foreground font-medium" : 
+        done ? "text-muted-foreground" :
+        active ? "text-foreground font-medium" :
         "text-muted-foreground/50"
       }`}>
         {label}

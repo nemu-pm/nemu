@@ -52,6 +52,11 @@ declare class NemuAidokuModule extends NativeModule<NemuAidokuEventsMap> {
    * native builds keep nothing.
    */
   retainReaderDecodedImage?(uri: string): void;
+  /**
+   * iOS: marks a `file://` directory excluded from iCloud and device backups.
+   * Optional: Android disables backup app-wide and older binaries lack it.
+   */
+  excludeFromBackup?(uri: string): boolean;
   resetMobileSourceProfileAuthState(): Promise<void>;
   /**
    * Clears the cookies of exactly one source, for a `clear_cookies_on_log_out`
@@ -107,6 +112,21 @@ declare class NemuAidokuModule extends NativeModule<NemuAidokuEventsMap> {
   updateAidokuSandboxSettings(
     sessionId: string,
     settingsJson: string,
+  ): Promise<string>;
+  /**
+   * The settings a source's own operations persisted for `sourceKey`, as the
+   * encoded JSON object the sandbox runtime decodes.
+   */
+  readAidokuSandboxSettings(sourceKey: string): Promise<string>;
+  /**
+   * Writes an encoded patch into that same store on the source's behalf (a
+   * login's result) and removes `deleteKeys`; live sessions of `sourceKey`
+   * pick it up before their next operation.
+   */
+  commitAidokuSandboxSettings(
+    sourceKey: string,
+    patchJson: string,
+    deleteKeys: string[],
   ): Promise<string>;
   clearAidokuSandboxSettings(
     key: string,

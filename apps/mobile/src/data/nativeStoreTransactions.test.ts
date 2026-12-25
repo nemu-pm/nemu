@@ -104,7 +104,8 @@ describe("NativeUserDataStore transactions", () => {
 
     expect(exclusiveTransactions).toBe(1);
     expect(legacyTransactions).toBe(0);
-    expect(transactionExecs).toBe(1);
+    // The transaction connection's busy timeout, then the reset itself.
+    expect(transactionExecs).toBe(2);
     expect(ownerExecs).toBe(0);
   });
 

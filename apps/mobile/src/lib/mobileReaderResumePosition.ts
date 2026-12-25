@@ -274,7 +274,9 @@ function loadPositions(): Promise<Map<string, MobileReaderResumePosition>> {
     .then((text) => parseMobileReaderResumePositions(text))
     .catch(() => new Map<string, MobileReaderResumePosition>())
     .then((loaded) => {
-      // Writes made while the file was read win over what it held.
+      // `positions` is still null here: an `update` made while the file was
+      // read waits on this promise and applies right after, so the file's
+      // entries land first and that write then wins.
       positions = new Map([...loaded, ...(positions ?? [])]);
       notifyListeners();
       return positions;

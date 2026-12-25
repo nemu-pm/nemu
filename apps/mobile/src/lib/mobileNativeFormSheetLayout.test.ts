@@ -13,7 +13,7 @@ describe("getMobileNativeFormSheetHeight", () => {
   });
 
   test("a footer wraps at the sheet's width; Dynamic Type grows the sheet", () => {
-    const footer = "Enter the credentials for this source. They are saved only after the source accepts them.";
+    const footer = "Paste cookies and, when requested, declared local-storage values as JSON.";
     const wide = getMobileNativeFormSheetHeight({ ...base, sections: [{ rows: [ROW], footer }] });
     const narrow = getMobileNativeFormSheetHeight({ ...base, sheetWidth: 320, sections: [{ rows: [ROW], footer }] });
     const large = getMobileNativeFormSheetHeight({ ...base, fontScale: 1.5, sections: [{ rows: [ROW], footer }] });

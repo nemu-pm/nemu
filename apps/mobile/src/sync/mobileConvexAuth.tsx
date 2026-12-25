@@ -33,10 +33,11 @@ import { ConvexProviderWithAuth, useConvexAuth } from "convex/react";
 import { mobileAuthClient } from "./mobileAuthClient";
 import { setMobileConvexAuthRetryHandler } from "./mobileConvexAuthRetry";
 import {
+  dispatchMobileConvexAuthRearm,
+  initialMobileConvexAuthRearmState,
   isMobileConvexAuthStalled,
   MOBILE_CONVEX_AUTH_REARM_POLL_INTERVAL_MS,
-  shouldRearmMobileConvexAuth,
-  type MobileConvexAuthStallObservation,
+  type MobileConvexAuthRearmEvent,
 } from "./mobileConvexAuthState";
 
 type MobileConvexAuthClient = Parameters<
@@ -54,81 +55,59 @@ function MobileConvexAuthStallWatchdog({ onRearm }: { onRearm: () => void }) {
     convexAuthenticated: isAuthenticated,
   });
 
-  // The observation and the callback are read through refs so `attemptRearm`
-  // can be identity-stable. It is a dependency of the AppState listener and
-  // the poll timer below: rebuilding it on every render would re-subscribe the
-  // listener constantly and restart the interval before it could ever fire.
-  const observationRef = useRef<MobileConvexAuthStallObservation>({
-    sessionPresent,
-    sessionPending: isPending,
-    convexAuthLoading: isLoading,
-    convexAuthenticated: isAuthenticated,
-  });
+  // The schedule lives in the reducer (mobileConvexAuthState.ts); this
+  // component only feeds it events and runs the re-arm. `dispatch` is
+  // identity-stable because it is a dependency of the AppState listener and
+  // the poll timer below: rebuilding it on every render would re-subscribe
+  // the listener constantly and restart the interval before it could fire.
+  const rearmStateRef = useRef(initialMobileConvexAuthRearmState);
   const onRearmRef = useRef(onRearm);
-  // Declared first so every effect below reads the current render's values.
   useEffect(() => {
-    observationRef.current = {
-      sessionPresent,
-      sessionPending: isPending,
-      convexAuthLoading: isLoading,
-      convexAuthenticated: isAuthenticated,
-    };
     onRearmRef.current = onRearm;
   });
-
-  const lastAttemptAtRef = useRef(0);
-  const consecutiveAttemptsRef = useRef(0);
-
-  // A recovered (or signed-out) client ends the current stall, so the next one
-  // starts from the shortest backoff step again.
-  useEffect(() => {
-    if (!stalled) {
-      consecutiveAttemptsRef.current = 0;
-      lastAttemptAtRef.current = 0;
+  const dispatch = useCallback((event: MobileConvexAuthRearmEvent) => {
+    for (const effect of dispatchMobileConvexAuthRearm(rearmStateRef, event)) {
+      if (effect === "rearm") {
+        console.warn("[MobileSync] Convex auth stalled; re-arming token fetch.");
+        onRearmRef.current();
+      }
     }
-  }, [stalled]);
-
-  const attemptRearm = useCallback(() => {
-    if (
-      !shouldRearmMobileConvexAuth(observationRef.current, {
-        lastAttemptAt: lastAttemptAtRef.current,
-        now: Date.now(),
-        consecutiveAttempts: consecutiveAttemptsRef.current,
-      })
-    ) {
-      return;
-    }
-    lastAttemptAtRef.current = Date.now();
-    consecutiveAttemptsRef.current += 1;
-    console.warn("[MobileSync] Convex auth stalled; re-arming token fetch.");
-    onRearmRef.current();
   }, []);
 
-  // React to the stall itself: both auth layers have settled to failure.
+  // Every settled observation: a stall is re-armed at once, a recovery or
+  // sign-out ends it.
   useEffect(() => {
-    if (stalled) attemptRearm();
-  }, [attemptRearm, stalled]);
+    dispatch({
+      type: "observe",
+      observation: {
+        sessionPresent,
+        sessionPending: isPending,
+        convexAuthLoading: isLoading,
+        convexAuthenticated: isAuthenticated,
+      },
+      now: Date.now(),
+    });
+  }, [dispatch, isAuthenticated, isLoading, isPending, sessionPresent]);
 
   // Returning to the foreground is the classic recovery moment (suspended
   // sockets, paused JS timers, captive portals completing).
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") attemptRearm();
+      if (state === "active") dispatch({ type: "app-active", now: Date.now() });
     });
     return () => subscription.remove();
-  }, [attemptRearm]);
+  }, [dispatch]);
 
   // Foreground fallback while the stall persists without any observable state
-  // change; the backoff in shouldRearmMobileConvexAuth paces this, so most
-  // ticks are no-ops.
+  // change; the backoff in the reducer paces this, so most ticks are no-ops.
   useEffect(() => {
     if (!stalled) return;
     const timer = setInterval(
-      attemptRearm,
+      () => dispatch({ type: "tick", now: Date.now() }),
       MOBILE_CONVEX_AUTH_REARM_POLL_INTERVAL_MS,
     );
     return () => clearInterval(timer);
-  }, [attemptRearm, stalled]);
+  }, [dispatch, stalled]);
 
   return null;
 }

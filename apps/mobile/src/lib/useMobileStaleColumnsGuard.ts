@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useIsFocused } from "expo-router";
 import Animated, {
   Easing,
@@ -33,7 +33,14 @@ const MAX_HIDDEN_MS = 800;
  * that these columns were not laid out for, they hide right away: the frame
  * check alone still let a frame or two of squeezed columns through.
  *
- * Attach `ref` to a view filling the container; put `style` on the columns.
+ * A view that cannot be measured (its screen is out of the window) pauses the
+ * frame check until it lays out again, the screen regains focus or a size
+ * change is announced: Reanimated logs a warning for every failed `measure()`,
+ * and on every frame those warnings kept the JS thread busy and filled crash
+ * reports' breadcrumbs (NEMU-MOBILE-3, Q, R on iPad).
+ *
+ * Attach `ref` and `onLayout` to a view filling the container; put `style` on
+ * the columns.
  * `expectedWidth` is the container width the columns were laid out for, or
  * null when no columns are shown.
  */
@@ -41,6 +48,7 @@ export function useMobileStaleColumnsGuard(expectedWidth: number | null) {
   const ref = useAnimatedRef<Animated.View>();
   const expected = useSharedValue(expectedWidth ?? 0);
   const stale = useSharedValue(false);
+  const measurable = useSharedValue(true);
   const opacity = useSharedValue(1);
   const focused = useIsFocused();
   const active = focused && expectedWidth !== null && expectedWidth > 0;
@@ -69,9 +77,10 @@ export function useMobileStaleColumnsGuard(expectedWidth: number | null) {
     () =>
       subscribeMobileSystemTransition((report) => {
         const width = expectedRef.current;
+        measurable.set(true);
         if (width !== null && width > 0 && Math.abs(report.width - width) > 1) hideRef.current?.(report.durationMs);
       }),
-    [],
+    [measurable],
   );
   useEffect(
     () => () => {
@@ -91,9 +100,13 @@ export function useMobileStaleColumnsGuard(expectedWidth: number | null) {
 
   const frame = useFrameCallback(() => {
     "worklet";
-    if (expected.get() <= 0) return;
+    if (expected.get() <= 0 || !measurable.get()) return;
     const box = measure(ref);
-    if (!box || !(box.width > 0)) return;
+    if (!box) {
+      measurable.set(false);
+      return;
+    }
+    if (!(box.width > 0)) return;
     const isStale = Math.abs(box.width - expected.get()) > 1;
     if (isStale && !stale.get()) {
       stale.set(true);
@@ -105,9 +118,11 @@ export function useMobileStaleColumnsGuard(expectedWidth: number | null) {
   }, false);
 
   useEffect(() => {
+    if (active) measurable.set(true);
     frame.setActive(active);
-  }, [active, frame]);
+  }, [active, frame, measurable]);
 
+  const onLayout = useCallback(() => measurable.set(true), [measurable]);
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
-  return { ref, style };
+  return { ref, onLayout, style };
 }

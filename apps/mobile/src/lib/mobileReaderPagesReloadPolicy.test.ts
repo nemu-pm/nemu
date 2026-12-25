@@ -42,16 +42,13 @@ describe("mobile reader pages reload policy", () => {
   test("installed sources keep per-item reference-stable data across reloads", () => {
     const hooks = mobileSource("data/mobileHooks.ts");
     expect(hooks).toContain("stabilizeListReferences(");
-    expect(hooks).toContain(
-      "setData((current) => keepReferenceIfUnchanged(current, source));",
-    );
   });
 
   test("installed-source hooks listen on the sources scope, not settings", () => {
     const hooks = mobileSource("data/mobileHooks.ts");
     const installedSourcesHook = hooks.slice(
       hooks.indexOf("export function useInstalledSources("),
-      hooks.indexOf("export function useLibraryItem("),
+      hooks.indexOf("const NO_COMPLETED_CHAPTERS"),
     );
     expect(installedSourcesHook).toContain(
       'useMobileDataRevision(["sources"])',
@@ -108,8 +105,28 @@ describe("incidental-churn guards across screens", () => {
     const schedulerIndex = screen.indexOf(
       "const refreshLatestChapters = () => refreshLatestChaptersRef.current();",
     );
+    // The lifecycle lives in a ref the reducer advances, so no dependencies.
     const schedulerEnd = screen.indexOf("subscription.remove();\n    };\n  }, []);", schedulerIndex);
     expect(schedulerEnd).toBeGreaterThan(schedulerIndex);
+  });
+
+  test("library refresh spinner follows the reducer's spinner-off at blur, background and return", () => {
+    // Leaving the Library ends the spinner at once rather than when a slow
+    // (rate-limited) request lets the aborted run return; iOS froze it
+    // off-window and the Library came back to a still spinner over the grid.
+    const screen = mobileSource("screens/LibraryScreen.tsx");
+    const spinnerOff = 'if (effects.includes("spinner-off")) setRefreshingLibrary(false);';
+    const blur = screen.indexOf('dispatchMobileLibraryRefresh(libraryRefreshRef, { type: "blurred" })');
+    const appState = screen.indexOf('type: "app-state",');
+    const finished = screen.indexOf('{ type: "finished", run }');
+    for (const at of [blur, appState, finished]) {
+      expect(at).toBeGreaterThan(-1);
+      const handled = screen.indexOf(spinnerOff, at);
+      expect(handled).toBeGreaterThan(at);
+      expect(handled - at).toBeLessThan(400);
+    }
+    // The spinner is set only from the reducer's start and spinner-off.
+    expect(screen.match(/setRefreshingLibrary\(/g)?.length).toBe(4);
   });
 
   test("cover requests keep the last resolved request while refreshing", () => {
@@ -136,7 +153,7 @@ describe("incidental-churn guards across screens", () => {
   });
 
   test("source settings reload does not flash loading for the same source", () => {
-    const hooks = mobileSource("data/mobileHooks.ts");
+    const hooks = mobileSource("data/useSourceSettings.ts");
     expect(hooks).toContain(
       "loadedSourceSettingsSignature.current !== sourceSettingsLoadSignature\n    ) {\n      setLoading(true);",
     );

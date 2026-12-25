@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import type { ConvexReactClient } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type {
@@ -11,8 +11,23 @@ import type {
   LocalSourceLink,
 } from "@/data/schema";
 import type { MobileDataStore } from "@/data/storeTypes";
-import { mobileSyncWinnerPushTestUtils } from "./MobileSyncProvider";
 import { runWithMobileSyncWrite } from "./mobileSyncRuntime";
+
+// The same native edges `mobileSyncGenerationAdoption.test.ts` replaces: Bun
+// cannot parse the real react-native, and this file may run before any other
+// that mocks it.
+mock.module("react-native", () => ({
+  AppState: { addEventListener: () => ({ remove: () => undefined }) },
+  Platform: { OS: "ios" },
+}));
+mock.module("expo-constants", () => ({
+  default: { expoConfig: { scheme: "nemu" }, platform: {} },
+}));
+mock.module("expo-linking", () => ({
+  createURL: (path: string) => `nemu://${path}`,
+}));
+
+const { mobileSyncWinnerPushTestUtils } = await import("./MobileSyncProvider");
 
 function deferred() {
   let resolve!: () => void;

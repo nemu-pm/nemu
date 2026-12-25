@@ -1,14 +1,8 @@
 import type { InstalledSource } from "@/data/schema";
 import type { MobileStrings } from "@/lib/mobileI18n";
-import type { SearchSourceDisplay, SearchSourceSelection } from "@/lib/mobileSearch";
-import {
-  selectMobileLiveSearchSources,
-  toSearchSourceDisplay,
-} from "@/lib/mobileSearch";
-import {
-  getMobileSourceErrorPresentation,
-  sanitizeMobileErrorDiagnostic,
-} from "@/lib/mobileSourceErrors";
+import type { SearchSourceDisplay } from "@/lib/mobileSearch";
+import { toSearchSourceDisplay } from "@/lib/mobileSearch";
+import { getMobileSourceErrorPresentation } from "@/lib/mobileSourceErrors";
 import {
   type AidokuManga,
   type FilterValue,
@@ -17,17 +11,11 @@ import {
   type MobileSourceExecutorRuntime,
 } from "./mobileSourceExecutor";
 import {
-  defaultMobileSourceSessionCache,
   MOBILE_SOURCE_SESSION_POOL_SIZE,
   type MobileSourceSessionCache,
+  prepareMobileSourceSession,
 } from "./mobileSourceExecutorCache";
-import {
-  defaultMobileSourceSettings,
-  filterEnabledMobileInstalledSources,
-  makeMobileRuntimeSourceKey,
-  MOBILE_TACHIYOMI_UNSUPPORTED_DETAIL,
-  normalizeInstalledSource,
-} from "./mobileSourceRuntime";
+import { MOBILE_TACHIYOMI_UNSUPPORTED_DETAIL } from "./mobileSourceRuntime";
 import { lcsLength, mergeAuthors } from "@nemu/core/sources";
 import { compareMobileText } from "@/lib/mobileLocaleFormat";
 
@@ -369,23 +357,6 @@ export async function mapAidokuMangasToLiveSearchMangaWithImageRequests(
   return items;
 }
 
-export function selectInstalledSourcesForSearch(
-  sources: InstalledSource[],
-  selection: SearchSourceSelection
-): InstalledSource[] {
-  // Global search is a source operation, so a disabled install drops out of
-  // both the selection maths and the searched set.
-  const enabled = filterEnabledMobileInstalledSources(sources);
-  const sourceDisplays = enabled.map(toSearchSourceDisplay);
-  const selectedIds = new Set(
-    selectMobileLiveSearchSources(sourceDisplays, selection).map(
-      (source) => source.id,
-    ),
-  );
-
-  return enabled.filter((source) => selectedIds.has(source.id));
-}
-
 function sortSearchItemsBySimilarity(
   items: MobileLiveSearchManga[],
   compareTitles: string[]
@@ -477,10 +448,10 @@ export async function searchMobileSource(
       detail: MOBILE_TACHIYOMI_UNSUPPORTED_DETAIL,
     };
   }
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (options.getSourceSettings ?? defaultMobileSourceSettings)(sourceKey, source);
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
+  const { normalized, settings, cache } = await prepareMobileSourceSession(
+    source,
+    options,
+  );
 
   return cache.withSession(
     normalized,
@@ -524,66 +495,3 @@ export async function searchMobileSource(
   );
 }
 
-async function searchMobileSourceOrBlocked(
-  source: InstalledSource,
-  query: string,
-  options: MobileLiveSearchOptions,
-): Promise<MobileLiveSearchGroup> {
-  try {
-    return await searchMobileSource(source, query, options);
-  } catch (error) {
-    return {
-      status: "blocked",
-      source: toSearchSourceDisplay(source),
-      reason: "search-failed",
-      detail: sanitizeMobileErrorDiagnostic(error) ?? "Search failed.",
-    };
-  }
-}
-
-export async function searchMobileSources(
-  sources: InstalledSource[],
-  query: string,
-  selection: SearchSourceSelection,
-  options: MobileLiveSearchOptions = {}
-): Promise<MobileLiveSearchGroup[]> {
-  const selectedSources = selectInstalledSourcesForSearch(sources, selection);
-  const fallbackQuery = query.trim();
-  if ((!fallbackQuery && !options.titlePool?.all.length) || selectedSources.length === 0) {
-    return [];
-  }
-
-  const groups: MobileLiveSearchGroup[] = [];
-  let nextSource = 0;
-  const workers = Array.from(
-    {
-      length: Math.min(
-        MOBILE_LIVE_SEARCH_SOURCE_CONCURRENCY,
-        selectedSources.length,
-      ),
-    },
-    async () => {
-      while (!options.signal?.aborted) {
-        const index = nextSource;
-        nextSource += 1;
-        const source = selectedSources[index];
-        if (!source) return;
-        const sourceQuery = options.titlePool
-          ? getMobileSearchQueryForSource(source, options.titlePool) ??
-            fallbackQuery
-          : fallbackQuery;
-        const group = await searchMobileSourceOrBlocked(
-          source,
-          sourceQuery,
-          options,
-        );
-        if (!options.signal?.aborted) groups.push(group);
-      }
-    },
-  );
-  await Promise.all(workers);
-  return sortMobileLiveSearchGroupsBySimilarity(
-    groups,
-    getMobileSearchCompareTitles(fallbackQuery, options)
-  );
-}

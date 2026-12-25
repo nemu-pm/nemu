@@ -36,6 +36,11 @@ import UIKit.UIGestureRecognizerSubclass
  * after the frames changed (a neighbour chapter joined, a setting rebuilt the
  * strip) never lifted a leaf.
  *
+ * UIKit's curl pan never begins without a leaf to turn: as it begins it asks
+ * the data source again, and a missing leaf then is fatal, so it gets a
+ * stand-in and the pan is cancelled (`NemuPageCurlLeaves.answer`). A zoomed
+ * page switches that pan off rather than the data source.
+ *
  * The backs of the leaves the next turn either way would lift are drawn as
  * soon as a turn settles (`prepareBacks`), not when a drag asks for them.
  *
@@ -101,6 +106,8 @@ final class NemuPageCurlView: ExpoView, UIPageViewControllerDataSource, UIPageVi
   private let edgePan = UIPanGestureRecognizer()
   private var edgePanStartSlot = 0
   private let touchObserver = NemuTouchObserver()
+  /** A stand-in leaf was handed out and its pan's cancel is on its way. */
+  private var standInCancelPending = false
   /** Drawn backs, by `source:size:paper`; only the current slot's neighbours are kept. */
   private var backImages: [String: UIImage] = [:]
 
@@ -451,21 +458,68 @@ final class NemuPageCurlView: ExpoView, UIPageViewControllerDataSource, UIPageVi
     setNeedsLayout()
   }
 
+  /**
+   * A zoomed page turns nothing: UIKit's own curl pan is switched off (one
+   * mid-drag is cancelled and its leaf laid back). The data source stays:
+   * without one, a pan already past its first ask finds no leaf as it
+   * begins and UIKit raises (`NemuPageCurlLeaves.answer`).
+   */
   private func applyTurningEnabled() {
-    // A nil data source turns gesture-driven navigation off (zoomed page).
-    pageController?.dataSource = turningEnabled ? self : nil
+    guard let pageController else { return }
+    pageController.dataSource = self
+    Self.curlPan(of: pageController)?.isEnabled = turningEnabled
+  }
+
+  private static func curlPan(of pageViewController: UIPageViewController) -> UIPanGestureRecognizer? {
+    pageViewController.gestureRecognizers.lazy.compactMap { $0 as? UIPanGestureRecognizer }.first
   }
 
   func pageViewController(_ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController? {
-    guard turningEnabled, let leaf = Self.leaf(of: viewController),
-          let next = NemuPageCurlLeaves.before(leaf, slotCount: slotCount, spine: spineLocation) else { return nil }
-    return controller(for: next)
+    answer(pageViewController, from: viewController, after: false)
   }
 
   func pageViewController(_ pageViewController: UIPageViewController, viewControllerAfter viewController: UIViewController) -> UIViewController? {
-    guard turningEnabled, let leaf = Self.leaf(of: viewController),
-          let next = NemuPageCurlLeaves.after(leaf, slotCount: slotCount, spine: spineLocation) else { return nil }
-    return controller(for: next)
+    answer(pageViewController, from: viewController, after: true)
+  }
+
+  private func answer(_ pageViewController: UIPageViewController, from viewController: UIViewController, after: Bool) -> UIViewController? {
+    let current = pageViewController === pageController
+    let pan = Self.curlPan(of: pageViewController)
+    let answer = NemuPageCurlLeaves.answer(
+      from: current ? Self.leaf(of: viewController) : nil,
+      after: after,
+      slotCount: slotCount,
+      spine: spineLocation,
+      turning: turningEnabled,
+      panBegan: pan?.state == .began
+    )
+    switch answer {
+    case .leaf(let next):
+      if let controller = controller(for: next) { return controller }
+      return pan?.state == .began ? standIn(cancelling: pan) : nil
+    case .none:
+      return nil
+    case .standIn:
+      return standIn(cancelling: pan)
+    }
+  }
+
+  /**
+   * A blank leaf for a pan that began without one, then the pan cancelled on
+   * the next run loop turn: UIKit lays the leaf back before it shows.
+   */
+  private func standIn(cancelling pan: UIPanGestureRecognizer?) -> UIViewController {
+    if let pan, !standInCancelPending {
+      standInCancelPending = true
+      DispatchQueue.main.async { [weak self, weak pan] in
+        self?.standInCancelPending = false
+        guard let pan else { return }
+        let enabled = pan.isEnabled
+        pan.isEnabled = false
+        pan.isEnabled = enabled
+      }
+    }
+    return NemuPageCurlStandInController(background: background(for: currentSlot))
   }
 
   private static func leaf(of controller: UIViewController) -> NemuPageCurlLeaf? {
@@ -483,7 +537,14 @@ final class NemuPageCurlView: ExpoView, UIPageViewControllerDataSource, UIPageVi
 
   func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool, previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
     transitioning = false
-    guard let slot = (pageViewController.viewControllers ?? []).lazy.compactMap({ $0 as? NemuPageCurlPageController }).first?.slot else { return }
+    guard let slot = (pageViewController.viewControllers ?? []).lazy.compactMap({ $0 as? NemuPageCurlPageController }).first?.slot else {
+      // A stand-in's pan ended before its cancel arrived and the curl landed
+      // on it: the page on screen again, once the finger is up.
+      reseatPending = positioned
+      onTurnEnd([:])
+      setNeedsLayout()
+      return
+    }
     let settled = normalizedSlot(slot)
     let moved = settled != currentSlot
     currentSlot = settled
@@ -622,6 +683,28 @@ final class NemuPageCurlBackController: UIViewController {
   func show(_ image: UIImage?) {
     loadViewIfNeeded()
     imageView.image = image
+  }
+}
+
+/**
+ * The leaf UIKit turns when its pan began with no leaf that way
+ * (`NemuPageCurlLeaves.answer`): bare paper, laid back as the pan is cancelled.
+ */
+final class NemuPageCurlStandInController: UIViewController {
+  private let background: UIColor
+
+  init(background: UIColor) {
+    self.background = background
+    super.init(nibName: nil, bundle: nil)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+  override func loadView() {
+    let view = UIView()
+    view.backgroundColor = background
+    self.view = view
   }
 }
 

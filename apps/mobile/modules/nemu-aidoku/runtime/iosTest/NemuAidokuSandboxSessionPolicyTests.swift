@@ -5,6 +5,7 @@ enum NemuAidokuSandboxSessionPolicyTests {
   static func main() {
     testLostRegistrationDetection()
     testRegistrationRequirement()
+    testTransportFailureHandling()
     print("NemuAidokuSandboxSessionPolicyTests passed.")
   }
 
@@ -25,6 +26,21 @@ enum NemuAidokuSandboxSessionPolicyTests {
     line: UInt = #line
   ) {
     precondition(condition, message, file: file, line: line)
+  }
+
+  private static func testTransportFailureHandling() {
+    for kind in ["handle-basic-login", "handle-web-login"] {
+      expect(
+        NemuAidokuSandboxSessionPolicy.handsTransportFailureToSource(operationKind: kind),
+        "A login's failed request must go back to the source (\(kind))."
+      )
+    }
+    for kind in ["home", "search", "pages", "handle-notification", "process-page-image", ""] {
+      expect(
+        !NemuAidokuSandboxSessionPolicy.handsTransportFailureToSource(operationKind: kind),
+        "A content operation's failed request must still end it (\(kind))."
+      )
+    }
   }
 
   private static func testLostRegistrationDetection() {

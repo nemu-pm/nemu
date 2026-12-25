@@ -460,15 +460,12 @@ function InlineCheckPill({
   );
 }
 
-function InlineMultiSelectPill({
-  filter,
-  value,
-  onChange,
-}: {
-  filter: GenreFilter;
-  value?: MultiSelectValue; // String arrays, not index-based!
-  onChange: InlineFilterPillProps["onChange"];
-}) {
+/** Include / exclude state of a genre filter, shared by the pill and the drawer control. */
+function useGenreFilterToggle(
+  filter: GenreFilter,
+  value: MultiSelectValue | undefined,
+  onChange: FilterControlProps["onChange"],
+) {
   const options = filter.options ?? [];
   const ids = filter.ids ?? options; // Use ids if available, else options are IDs
   const canExclude = filter.canExclude ?? false;
@@ -476,9 +473,6 @@ function InlineMultiSelectPill({
   // Build sets from string arrays for quick lookup
   const includedSet = useMemo(() => new Set(value?.included ?? []), [value]);
   const excludedSet = useMemo(() => new Set(value?.excluded ?? []), [value]);
-  
-  const activeCount = includedSet.size + excludedSet.size;
-  const isActive = activeCount > 0;
 
   // Get state for an option by its ID
   const getState = (id: string): "none" | "included" | "excluded" => {
@@ -490,21 +484,39 @@ function InlineMultiSelectPill({
   const handleToggle = (idx: number) => {
     const id = ids[idx] ?? options[idx] ?? "";
     const current = getState(id);
-    
+
     // Build new arrays
     const newIncluded = [...includedSet].filter(x => x !== id);
     const newExcluded = [...excludedSet].filter(x => x !== id);
-    
+
     if (current === "none") {
       newIncluded.push(id);
     } else if (current === "included" && canExclude) {
       newExcluded.push(id);
     }
-    // else: current is "excluded" or (current is "included" and !canExclude) -> remove
+    // else: remove (current is excluded, or included without canExclude)
 
     const newValue: MultiSelectValue = { included: newIncluded, excluded: newExcluded };
     onChange(filter.name, FilterType.Genre, newValue);
   };
+
+  return { options, ids, canExclude, includedSet, excludedSet, getState, handleToggle };
+}
+
+function InlineMultiSelectPill({
+  filter,
+  value,
+  onChange,
+}: {
+  filter: GenreFilter;
+  value?: MultiSelectValue; // String arrays, not index-based!
+  onChange: InlineFilterPillProps["onChange"];
+}) {
+  const { options, ids, canExclude, includedSet, excludedSet, getState, handleToggle } =
+    useGenreFilterToggle(filter, value, onChange);
+
+  const activeCount = includedSet.size + excludedSet.size;
+  const isActive = activeCount > 0;
 
   // Use dropdown menu for multiselect
   return (
@@ -899,39 +911,8 @@ function GenreFilterControl({
   value?: MultiSelectValue; // String arrays, not index-based!
   onChange: FilterControlProps["onChange"];
 }) {
-  const options = filter.options ?? [];
-  const ids = filter.ids ?? options;
-  const canExclude = filter.canExclude ?? false;
-
-  // Build sets from string arrays for quick lookup
-  const includedSet = useMemo(() => new Set(value?.included ?? []), [value]);
-  const excludedSet = useMemo(() => new Set(value?.excluded ?? []), [value]);
-
-  // Get state for an option by its ID
-  const getState = (id: string): "none" | "included" | "excluded" => {
-    if (includedSet.has(id)) return "included";
-    if (excludedSet.has(id)) return "excluded";
-    return "none";
-  };
-
-  const handleToggle = (idx: number) => {
-    const id = ids[idx] ?? options[idx] ?? "";
-    const current = getState(id);
-    
-    // Build new arrays
-    const newIncluded = [...includedSet].filter(x => x !== id);
-    const newExcluded = [...excludedSet].filter(x => x !== id);
-    
-    if (current === "none") {
-      newIncluded.push(id);
-    } else if (current === "included" && canExclude) {
-      newExcluded.push(id);
-    }
-    // else: remove (current is excluded, or included without canExclude)
-
-    const newValue: MultiSelectValue = { included: newIncluded, excluded: newExcluded };
-    onChange(filter.name, FilterType.Genre, newValue);
-  };
+  const { options, ids, canExclude, getState, handleToggle } =
+    useGenreFilterToggle(filter, value, onChange);
 
   return (
     <div className="space-y-3">

@@ -2,37 +2,18 @@ import { normalizeMobileImageCacheSource } from "@/lib/mobileImageCacheSource";
 import { getActiveMobileSourceProfileScope } from "@/sources/mobileSourceProfileScope";
 import { makeMobileImageCacheStorageKey } from "./mobileImageCacheKey";
 import type { MobileImageCacheResolveOptions } from "./mobileImageCacheCoordinator";
+import type {
+  MobileCachedImageAsset,
+  MobileImageCacheSource,
+} from "./mobileImageCacheTypes";
 
-export type MobileImageCacheSource = {
-  uri?: string | null;
-  headers?: Record<string, string>;
-  cacheKind?: "cover" | "page";
-};
+export type {
+  MobileCachedImageAsset,
+  MobileCachedImageSegment,
+  MobileCachedSegmentedImageAsset,
+  MobileImageCacheSource,
+} from "./mobileImageCacheTypes";
 
-export type MobileCachedImageFileAsset = Readonly<{
-  kind: "file";
-  uri: string;
-}>;
-export type MobileCachedImageSegment = Readonly<{
-  uri: string;
-  byteLength: number;
-  width: number;
-  height: number;
-  mimeType: "image/jpeg" | "image/png";
-}>;
-export type MobileCachedSegmentedImageAsset = Readonly<{
-  kind: "segmented-image";
-  manifestVersion: 1;
-  generation: string;
-  manifestUri: string;
-  byteLength: number;
-  width: number;
-  height: number;
-  segments: ReadonlyArray<MobileCachedImageSegment>;
-}>;
-export type MobileCachedImageAsset =
-  | MobileCachedImageFileAsset
-  | MobileCachedSegmentedImageAsset;
 export function retainCachedMobileImageAsset(
   asset: MobileCachedImageAsset | null | undefined,
 ): () => void {
@@ -64,16 +45,6 @@ export function getCachedMobileImageUriSync(
   void _cacheKey;
   void _executionScope;
   return null;
-}
-
-export function getCachedMobileImageAssetSync(
-  source: MobileImageCacheSource | null | undefined,
-  cacheKey?: string,
-  executionScope = getActiveMobileSourceProfileScope(),
-): MobileCachedImageAsset | null {
-  source = normalizeMobileImageCacheSource(source);
-  const uri = getCachedMobileImageUriSync(source, cacheKey, executionScope);
-  return uri ? { kind: "file", uri } : null;
 }
 
 export function getCachedMobileImageAssetByStorageKeySync(
@@ -154,6 +125,16 @@ export function isProcessedMobileReaderPageStored(_uri: string): boolean {
   return false;
 }
 
+/** Chapter downloads exist on native only (see the native twin). */
+export async function downloadMobileReaderPageToTemporaryFile(
+  _request: { uri: string; headers?: Record<string, string> },
+  _signal?: AbortSignal,
+): Promise<{ fileUri: string }> {
+  void _request;
+  void _signal;
+  throw new Error("Chapter downloads need the native app.");
+}
+
 export async function prefetchCachedMobileImages(
   sources: Array<MobileImageCacheSource | null | undefined>,
 ): Promise<void> {
@@ -182,5 +163,3 @@ export async function getMobileImageCacheStats(): Promise<{
     pages: { bytes: 0, entries: 0 },
   };
 }
-
-export function clearMobileImageMemoryCacheForProfileTransition(): void {}

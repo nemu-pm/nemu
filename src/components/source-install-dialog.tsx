@@ -3,7 +3,7 @@
  * Non-dismissible - user must wait for installation to complete.
  */
 import { useTranslation } from "react-i18next";
-import { useSourceInstallStore } from "@/stores/source-install";
+import { selectInstallingSource, useSourceInstallStore } from "@/stores/source-install";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -14,7 +14,7 @@ import {
 
 export function SourceInstallDialog() {
   const { t } = useTranslation();
-  const installing = useSourceInstallStore((s) => s.installing);
+  const installing = useSourceInstallStore(selectInstallingSource);
 
   return (
     <ResponsiveDialog open={!!installing} dismissible={false}>

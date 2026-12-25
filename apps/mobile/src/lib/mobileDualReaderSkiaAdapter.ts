@@ -111,21 +111,6 @@ export function cropRgba(
   return { data: out, width, height };
 }
 
-/**
- * Height-scale an RGBA image to `targetHeight` using nearest-neighbor sampling
- * (pure reference; Skia uses bilinear on-device — visually equivalent for the
- * dual-reader merge). Width is scaled by the same factor as web's canvas draw.
- */
-export function scaleRgbaToHeight(
-  image: DualReaderRgbaImage,
-  targetHeight: number,
-): DualReaderRgbaImage {
-  if (image.height === targetHeight) return image;
-  const scale = targetHeight / image.height;
-  const outWidth = Math.max(1, Math.round(image.width * scale));
-  return scaleRgbaToDimensions(image, outWidth, targetHeight);
-}
-
 /** Scale RGBA to an exact bounded output size using nearest-neighbor sampling. */
 export function scaleRgbaToDimensions(
   image: DualReaderRgbaImage,

@@ -16,8 +16,10 @@ describe("native single-page curl", () => {
     expect(leaves).toContain("[.front(slot), .back(slot, source: turningSlot(from: from ?? slot, to: slot, spine: spine))]");
     expect(curl).toContain("case .back(let target, let source): return backController(target: target, showing: source)");
     expect(curl).toContain("guard let page = controller(for: source) else { return nil }");
-    expect(curl).toContain("NemuPageCurlLeaves.before(leaf, slotCount: slotCount, spine: spineLocation)");
-    expect(curl).toContain("NemuPageCurlLeaves.after(leaf, slotCount: slotCount, spine: spineLocation)");
+    expect(curl).toContain("answer(pageViewController, from: viewController, after: false)");
+    expect(curl).toContain("answer(pageViewController, from: viewController, after: true)");
+    expect(leaves).toContain("? Self.after(leaf, slotCount: slotCount, spine: spine)");
+    expect(leaves).toContain(": before(leaf, slotCount: slotCount, spine: spine)");
     expect(curl).toContain('spine == "mid" ? .mid : spine == "max" ? .max : .min }');
     expect(curl).not.toContain("landingOn");
   });
@@ -56,6 +58,17 @@ describe("native single-page curl", () => {
       .toBeLessThan(curl.indexOf("if !transitioning && (clipView.frame != frame || pageController.view.frame != overhang.pager) {"));
     expect(curl).toContain("private func reseatAfterFrameChange()");
     expect(curl).toContain("pageController.setViewControllers(vcs, direction: .forward, animated: false)");
+  });
+
+  test("UIKit's curl pan never begins without a leaf: a stand-in, then the pan cancelled", () => {
+    // UIKit asks again as its pan begins and raises on no leaf (NEMU-MOBILE-6).
+    expect(leaves).toContain("return panBegan ? .standIn : .none");
+    expect(curl).toContain("panBegan: pan?.state == .began");
+    expect(curl).toContain("pan.isEnabled = false");
+    // A zoomed page switches the pan off; a nil data source left a begun pan no leaf.
+    expect(curl).toContain("pageController.dataSource = self");
+    expect(curl).toContain("Self.curlPan(of: pageController)?.isEnabled = turningEnabled");
+    expect(curl).not.toContain("dataSource = turningEnabled ? self : nil");
   });
 
   test("single pages bind on an edge; only spreads use the middle spine", () => {

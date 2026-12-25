@@ -639,21 +639,3 @@ export function formatReaderSpreadValue(
   });
 }
 
-export function formatReaderPageActionAccessibilityLabel(
-  action: string,
-  targetPageIndex: number,
-  pageCount: number,
-  mode: ReadingMode,
-  strings: MobileStrings,
-): string {
-  if (pageCount <= 0) return action;
-  return [
-    action,
-    formatReaderPageValue(
-      clampReaderPageIndex(targetPageIndex, pageCount),
-      pageCount,
-      mode,
-      strings,
-    ),
-  ].join(", ");
-}

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { resolveMobilePullToRefreshIndicatorVisible } from "./mobilePullToRefresh";
 import {
   makeSourceLinkId,
   type InstalledSource,
@@ -13,8 +14,13 @@ import {
   hasMobileLibraryStaleSourceLinks,
   refreshMobileLibraryLatestChapters,
   getMobileLibraryRefreshLifecycleDecision,
+  dispatchMobileLibraryRefresh,
+  initialMobileLibraryRefreshState,
   isMobileLibraryRefreshAppActive,
+  reduceMobileLibraryRefresh,
   sourceLinkNeedsLatestRefresh,
+  type MobileLibraryRefreshEvent,
+  type MobileLibraryRefreshState,
 } from "./mobileLibraryRefresh";
 
 function installedSource(overrides: Partial<InstalledSource> = {}): InstalledSource {
@@ -104,6 +110,235 @@ describe("mobile library refresh", () => {
       abortCurrent: false,
       refreshNow: false,
       refreshAfterInFlight: true,
+    });
+  });
+
+  describe("reduceMobileLibraryRefresh (LibraryScreen's lifecycle)", () => {
+    const request = (
+      overrides: Partial<Extract<MobileLibraryRefreshEvent, { type: "refresh-requested" }>> = {},
+    ): MobileLibraryRefreshEvent => ({
+      type: "refresh-requested",
+      interactive: false,
+      force: false,
+      loading: false,
+      hasEntries: true,
+      stale: () => true,
+      ...overrides,
+    });
+    const idle = (overrides: Partial<MobileLibraryRefreshState> = {}): MobileLibraryRefreshState => ({
+      ...initialMobileLibraryRefreshState("active"),
+      ...overrides,
+    });
+    const running = (overrides: Partial<MobileLibraryRefreshState> = {}) =>
+      idle({ phase: "running", run: 1, spinning: true, ...overrides });
+    const finished = { type: "finished", run: 1 } as const;
+
+    test("a launch check before the rows loaded waits; an interactive one does not", () => {
+      const waiting = reduceMobileLibraryRefresh(idle(), request({ loading: true }));
+      expect(waiting).toEqual({ state: idle({ launchPending: true }), effects: [] });
+      expect(reduceMobileLibraryRefresh(idle(), request({ loading: true, interactive: true }))).toEqual({
+        state: idle(),
+        effects: [],
+      });
+      // Once the rows are there the idle task asks for the refresh.
+      expect(reduceMobileLibraryRefresh(waiting.state, { type: "launch-refresh" })).toEqual({
+        state: idle(),
+        effects: ["refresh"],
+      });
+      expect(reduceMobileLibraryRefresh(idle(), { type: "launch-refresh" }).effects).toEqual([]);
+    });
+
+    test("starts only when active, idle, focused, with entries, and stale or forced", () => {
+      expect(reduceMobileLibraryRefresh(idle(), request())).toEqual({
+        state: running(),
+        effects: ["start"],
+      });
+      let staleRead = false;
+      expect(reduceMobileLibraryRefresh(idle({ appState: "background" }), request()).effects).toEqual([]);
+      expect(reduceMobileLibraryRefresh(running(), request()).effects).toEqual([]);
+      expect(reduceMobileLibraryRefresh(idle(), request({ hasEntries: false })).effects).toEqual([]);
+      expect(reduceMobileLibraryRefresh(idle({ focused: false }), request()).effects).toEqual([]);
+      expect(
+        reduceMobileLibraryRefresh(
+          idle(),
+          request({
+            stale: () => {
+              staleRead = true;
+              return false;
+            },
+          }),
+        ).effects,
+      ).toEqual([]);
+      expect(staleRead).toBe(true);
+      expect(reduceMobileLibraryRefresh(idle(), request({ force: true, stale: () => false })).effects).toEqual([
+        "start",
+      ]);
+    });
+
+    test("a run finishes into idle; a foreground that arrived meanwhile is caught up once", () => {
+      expect(reduceMobileLibraryRefresh(running(), finished)).toEqual({
+        state: idle({ run: 1 }),
+        effects: ["spinner-off"],
+      });
+      expect(reduceMobileLibraryRefresh(running({ catchupPending: true }), finished)).toEqual({
+        state: idle({ run: 1 }),
+        effects: ["spinner-off", "catch-up"],
+      });
+      // Not focused any more (its spinner ended with the blur): the catch-up
+      // waits for the next chance.
+      expect(
+        reduceMobileLibraryRefresh(
+          running({ catchupPending: true, focused: false, spinning: false }),
+          finished,
+        ),
+      ).toEqual({ state: idle({ run: 1, catchupPending: true, focused: false }), effects: [] });
+      expect(reduceMobileLibraryRefresh(idle(), { type: "finished", run: 0 }).effects).toEqual([]);
+    });
+
+    test("blur aborts the run and focus lets the next one start", () => {
+      expect(reduceMobileLibraryRefresh(running(), { type: "blurred" })).toEqual({
+        state: running({ focused: false, spinning: false }),
+        effects: ["abort", "spinner-off"],
+      });
+      expect(reduceMobileLibraryRefresh(idle(), { type: "blurred" })).toEqual({
+        state: idle({ focused: false }),
+        effects: ["abort"],
+      });
+      expect(reduceMobileLibraryRefresh(idle({ focused: false }), { type: "focused" })).toEqual({
+        state: idle(),
+        effects: [],
+      });
+    });
+
+    test("app state: background aborts and stops the schedule; foreground refreshes or flags a catch-up", () => {
+      expect(reduceMobileLibraryRefresh(running(), { type: "app-state", next: "background" })).toEqual({
+        state: running({ appState: "background", spinning: false }),
+        effects: ["abort", "spinner-off", "stop-schedule"],
+      });
+      expect(reduceMobileLibraryRefresh(idle(), { type: "app-state", next: "inactive" })).toEqual({
+        state: idle({ appState: "inactive" }),
+        effects: ["abort", "stop-schedule"],
+      });
+      expect(
+        reduceMobileLibraryRefresh(idle({ appState: "background" }), { type: "app-state", next: "active" }),
+      ).toEqual({ state: idle(), effects: ["refresh", "start-schedule"] });
+      expect(
+        reduceMobileLibraryRefresh(running({ appState: "inactive" }), { type: "app-state", next: "active" }),
+      ).toEqual({ state: running({ catchupPending: true }), effects: ["start-schedule"] });
+      // Active to active (a repeated event): the schedule is re-armed only if it stopped.
+      expect(reduceMobileLibraryRefresh(idle(), { type: "app-state", next: "active" })).toEqual({
+        state: idle(),
+        effects: ["start-schedule"],
+      });
+    });
+
+    test("the screen's dispatch advances its ref and hands back the effects", () => {
+      const holder = { current: idle() };
+      expect(dispatchMobileLibraryRefresh(holder, request())).toEqual(["start"]);
+      expect(holder.current).toEqual(running());
+      expect(dispatchMobileLibraryRefresh(holder, finished)).toEqual(["spinner-off"]);
+      expect(holder.current).toEqual(idle({ run: 1 }));
+    });
+
+    /**
+     * The screen's wiring of the lifecycle's run and spinner, as
+     * LibraryScreen does it: `start` makes a fresh abort flag and shows the
+     * spinner, `abort` flips the current flag, `spinner-off` ends the
+     * spinner, and the run's `finally` dispatches `finished` with its id.
+     */
+    function libraryScreen(onSpinner: (refreshing: boolean) => void) {
+      const holder = { current: idle() };
+      const abortRef = { current: { aborted: false } };
+      const apply = (effects: string[]) => {
+        if (effects.includes("abort")) abortRef.current.aborted = true;
+        if (effects.includes("spinner-off")) onSpinner(false);
+      };
+      return {
+        get inFlight() {
+          return holder.current.phase === "running";
+        },
+        /** A pull (forced, interactive): the run's flag and id, or null if nothing started. */
+        pull() {
+          const effects = dispatchMobileLibraryRefresh(holder, request({ force: true, interactive: true }));
+          if (!effects.includes("start")) return null;
+          const signal = { aborted: false };
+          abortRef.current = signal;
+          onSpinner(true);
+          return { signal, run: holder.current.run };
+        },
+        blur: () => apply(dispatchMobileLibraryRefresh(holder, { type: "blurred" })),
+        focus: () => apply(dispatchMobileLibraryRefresh(holder, { type: "focused" })),
+        appState: (next: string) => apply(dispatchMobileLibraryRefresh(holder, { type: "app-state", next })),
+        finish: (run: number) => apply(dispatchMobileLibraryRefresh(holder, { type: "finished", run })),
+      };
+    }
+
+    test("one run at a time; the spinner follows each run", () => {
+      const spinner: boolean[] = [];
+      const screen = libraryScreen((refreshing) => spinner.push(refreshing));
+      expect(screen.inFlight).toBe(false);
+      const first = screen.pull();
+      expect(first?.signal).toEqual({ aborted: false });
+      expect(screen.inFlight).toBe(true);
+      expect(screen.pull()).toBeNull();
+      screen.finish(first!.run);
+      expect(screen.inFlight).toBe(false);
+      expect(spinner).toEqual([true, false]);
+      const second = screen.pull();
+      expect(second?.signal).not.toBe(first!.signal);
+      expect(second?.run).not.toBe(first!.run);
+      expect(spinner).toEqual([true, false, true]);
+    });
+
+    test("leaving the Library ends the spinner at once, not when the slow request returns", () => {
+      // A pulled refresh, then a tap on a title while a rate-limited source
+      // still holds the run: iOS froze the spinner off-window and the Library
+      // came back to it, still, over the grid, until the request settled.
+      for (const leave of ["blur", "background"] as const) {
+        let refreshing = false;
+        const screen = libraryScreen((next) => {
+          refreshing = next;
+        });
+        const indicator = () =>
+          resolveMobilePullToRefreshIndicatorVisible({ platform: "ios", refreshing, pulledByUser: true });
+        const run = screen.pull()!;
+        expect(indicator()).toBe(true);
+
+        if (leave === "blur") screen.blur();
+        else screen.appState("background");
+        expect(run.signal.aborted).toBe(true);
+        expect(indicator()).toBe(false);
+        // Back on the Library, the run has not returned: a pull starts no
+        // second one on top of it, and the spinner stays off.
+        if (leave === "blur") screen.focus();
+        else screen.appState("active");
+        expect(screen.inFlight).toBe(true);
+        expect(screen.pull()).toBeNull();
+        expect(indicator()).toBe(false);
+
+        screen.finish(run.run);
+        expect(refreshing).toBe(false);
+        expect(screen.inFlight).toBe(false);
+        expect(screen.pull()).not.toBeNull();
+      }
+    });
+
+    test("an abort with no run, a second abort or a stale finish changes nothing", () => {
+      const spinner: boolean[] = [];
+      const screen = libraryScreen((refreshing) => spinner.push(refreshing));
+      screen.blur();
+      screen.focus();
+      expect(spinner).toEqual([]);
+      const old = screen.pull()!;
+      screen.blur();
+      screen.blur();
+      screen.focus();
+      screen.finish(old.run);
+      const current = screen.pull()!;
+      screen.finish(old.run);
+      expect(screen.inFlight).toBe(true);
+      expect(current.signal.aborted).toBe(false);
+      expect(spinner).toEqual([true, false, true]);
     });
   });
 

@@ -69,6 +69,30 @@ describe("ReaderScreen wiring of the crossing gate", () => {
     ).toContain('noteReaderStripGate({ kind: "user-gesture" })');
   });
 
+  test("a swipe on the native pager (curl, slide, push) sets it before its settle is read", () => {
+    // Those pagers turn natively: the list's scroll begin never fires, so
+    // without this a swipe back from p1 onto the chapter before (or its
+    // placeholder) was read as the pager moving under a still reader and
+    // snapped back to p1, in every native page turn.
+    const pager = readFileSync(path.join(import.meta.dir, "..", "components/reader/MobileReaderCurlPager.tsx"), "utf8");
+    const gallery = readFileSync(path.join(import.meta.dir, "..", "components/reader/MobileReaderGallery.tsx"), "utf8");
+    expect(pager).toContain("onSettleFrame(frame, event.gesture === true);");
+    const settle = gallery.slice(
+      gallery.indexOf("const handleCurlSettle = useCallback("),
+      gallery.indexOf("const handleCurlEdgeIntent"),
+    );
+    const noted = settle.indexOf("if (gesture) onPagerGestureTurn?.();");
+    expect(noted).toBeGreaterThan(0);
+    expect(noted).toBeLessThan(settle.indexOf("handleGalleryMomentumScrollEnd("));
+    expect(gallery).toContain("onSettleFrame={handleCurlSettle}");
+    expect(slice("const noteReaderPagerGestureTurn = useCallback(", "}, [noteReaderStripGate]);")).toContain(
+      'noteReaderStripGate({ kind: "user-gesture" })',
+    );
+    expect(reader).toContain("onPagerGestureTurn={noteReaderPagerGestureTurn}");
+    // Opened at p1, the previous chapter spliced in front, then a pager swipe back.
+    expect(backwardAfter([{ kind: "open" }, { kind: "re-anchor" }, { kind: "user-gesture" }])).toBe(true);
+  });
+
   test("opening and every same-chapter re-base clear it", () => {
     expect(reader).toMatch(
       /readerStripUserScrolledRef\.current = false;\s*noteReaderStripGate\(\{ kind: "open" \}\);\s*\}, \[noteReaderStripGate, readerScrollMountKey\]\);/,

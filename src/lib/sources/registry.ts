@@ -36,6 +36,14 @@ export const WEB_BUILT_IN_SOURCE_DIRECTORIES: readonly AidokuRegistryDefinition[
   ...AIDOKU_REGISTRIES,
 ];
 
+/**
+ * Whether the web's Add Source list offers a source. The example directory is
+ * built in only so sources installed from it on mobile load here.
+ */
+export function isOfferedOnWeb(source: { registryId: string }): boolean {
+  return source.registryId !== NEMU_RECOMMENDED_REGISTRY.id;
+}
+
 // Re-export for convenience
 export type { InstalledSourceStore };
 
@@ -318,9 +326,9 @@ export class RegistryManager {
   }
 
   /**
-   * List all available sources from all registries. The example directory
-   * is never listed on the web: it is built in only so sources installed from
-   * it on mobile load here.
+   * List all available sources from all registries, the example directory
+   * included so a source installed from it on mobile shows its name, icon and
+   * languages here. The Add Source list leaves it out (`isOfferedOnWeb`).
    */
   async listAllSources(): Promise<
     Array<RegistrySourceInfo & { registryId: string }>
@@ -329,7 +337,6 @@ export class RegistryManager {
 
     for (const [registryId, registry] of this.registries) {
       if (this.hiddenDirectoryIds.has(registryId)) continue;
-      if (registryId === NEMU_RECOMMENDED_REGISTRY.id) continue;
       try {
         const sources = await registry.listSources();
         for (const source of sources) {

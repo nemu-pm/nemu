@@ -9,7 +9,6 @@ import {
   describeMobileErrorDetail,
   getMobileSourceErrorPresentation,
 } from "./mobileSourceErrors";
-import { getMobileInstalledSourceRegistryKeys } from "./mobileInstalledSourceKeys";
 import { resolveMobileNativeSheetBodyTopPadding } from "./mobileNativeSheet";
 
 export type MobileWelcomeStep = "welcome" | "language" | "sources" | "done";
@@ -28,24 +27,6 @@ export const MOBILE_WELCOME_STACK_BODY_BREAKPOINT = 600;
  * [resolveMobileWelcomeSheetContentTopPadding].
  */
 export const MOBILE_WELCOME_IOS_SHEET_TOP_PADDING = 18;
-
-/**
- * A source card is 12pt padding + 34pt of content + its selection border, so a
- * selected (1.5pt) row measures 61pt. Budgeting the selected height keeps the
- * list from scrolling by a hairline however many rows are checked.
- */
-export const MOBILE_WELCOME_SOURCE_ROW_HEIGHT = 61;
-export const MOBILE_WELCOME_SOURCE_ROW_GAP = 8;
-
-export function shouldScrollMobileWelcomeContent({
-  platform,
-  step,
-}: {
-  platform: "android" | "ios" | "web";
-  step: MobileWelcomeStep;
-}): boolean {
-  return platform !== "web" || step === "sources";
-}
 
 export function shouldStackMobileWelcomeActions(
   width: number,
@@ -364,20 +345,6 @@ export function getMobileWelcomePendingSourceInstallCount(
       ? count + 1
       : count;
   }, 0);
-}
-
-export function buildMobileWelcomeInstalledSourceKeySet(
-  sources: InstalledSource[],
-): Set<string> {
-  const keys = new Set<string>();
-
-  for (const source of sources) {
-    for (const key of getMobileInstalledSourceRegistryKeys(source)) {
-      keys.add(key);
-    }
-  }
-
-  return keys;
 }
 
 export function canRunMobileWelcomePrimaryAction(

@@ -1,10 +1,3 @@
-export function getMobileSwitchAccessibilityState(
-  checked: boolean,
-  disabled = false,
-) {
-  return { checked, disabled };
-}
-
 export function canRunMobileSwitchSelectionFeedback({
   checked,
   disabled,

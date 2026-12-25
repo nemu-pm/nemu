@@ -3,15 +3,11 @@ import {
   forgetMobileAppLocalImageUri,
   registerMobileAppLocalImageUri,
 } from "@/lib/mobileAppLocalImageUris";
-import {
-  MOBILE_IMAGE_MAX_DECODED_PIXELS,
-  MOBILE_IMAGE_MAX_DIMENSION,
-} from "@/lib/mobileImageMetadataSafety";
+import { assertMobileImageMetadataSafety } from "@/lib/mobileImageMetadataSafety";
 import {
   downloadMobileNativeHttpFile,
   releaseMobileNativeHttpFile,
 } from "./mobileNativeHttpFile";
-import type { MobileAidokuExecutorSource } from "./mobileSourceExecutor";
 import {
   isMobileProcessedCoverInputByteLengthAllowed,
   isMobileProcessedCoverOutputByteLengthAllowed,
@@ -21,26 +17,8 @@ import {
   MOBILE_PROCESSED_COVER_DIRECTORY_NAME,
   MOBILE_PROCESSED_COVER_INPUT_MAX_BYTES,
   type MobileProcessedCoverFileStat,
-  type MobileProcessedCoverImageRequest,
+  type MobileProcessedCoverInput,
 } from "./mobileSourceCoverProcessing";
-
-export type MobileProcessedCoverSource = Pick<
-  MobileAidokuExecutorSource,
-  "hasCoverImageProcessor" | "processCoverImage"
->;
-
-export type MobileProcessedCoverInput = {
-  source: MobileProcessedCoverSource;
-  /** The source's own rewrite for this cover (url plus any headers). */
-  request: MobileProcessedCoverImageRequest;
-  /** Same identity the image-request cache keys on. */
-  cacheKey: string;
-  signal?: AbortSignal | null;
-};
-
-export type ResolveMobileProcessedCoverUri = (
-  input: MobileProcessedCoverInput,
-) => Promise<string | null>;
 
 function processedCoverDirectory(): Directory {
   return new Directory(Paths.cache, MOBILE_PROCESSED_COVER_DIRECTORY_NAME);
@@ -144,9 +122,10 @@ export async function resolveMobileProcessedCoverUri(
       {
         url: request.url,
         headers: request.headers,
+        // Only the byte ceiling: the raw cover may be encrypted or otherwise
+        // not an image until the source processes it, so the image checks
+        // run on the processed output below.
         maxResponseBytes: MOBILE_PROCESSED_COVER_INPUT_MAX_BYTES,
-        maxImageDimension: MOBILE_IMAGE_MAX_DIMENSION,
-        maxImagePixels: MOBILE_IMAGE_MAX_DECODED_PIXELS,
       },
       input.signal,
     );
@@ -178,6 +157,7 @@ export async function resolveMobileProcessedCoverUri(
     ) {
       return null;
     }
+    assertMobileImageMetadataSafety(processed, "Processed cover image");
 
     if (!directory.exists) directory.create({ intermediates: true });
     const staging = new File(directory, stagingName);

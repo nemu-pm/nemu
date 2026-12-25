@@ -1,3 +1,5 @@
+import { MOBILE_READER_PAGE_SPACING_OPTIONS } from "@/lib/mobileReaderPageSpacing";
+import type { MobileReaderPageSpacing } from "@/lib/mobileReaderPageSpacing";
 import { WindowLayoutObserver } from "../../../modules/nemu-window-layout";
 import { mobileWindowReaderLayout, mobileWindowPopoverFrame, type MobileWindowLayout, type WindowLayoutRect } from "@/lib/mobileWindowLayout";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -62,6 +64,8 @@ type ReaderDisplaySettingsPopoverProps = {
   visible: boolean;
   mode: ReadingMode;
   activeScrollWidthPct: number;
+  pageSpacing: MobileReaderPageSpacing;
+  onSetPageSpacing: (value: MobileReaderPageSpacing) => void;
   isTwoPageMode: boolean;
   /** Paged reading: the page layout and page fit choices apply (not scroll / long strip). */
   twoPageSupported: boolean;
@@ -97,6 +101,8 @@ type ReaderDisplaySettingsPopoverProps = {
   onToggleKeepAwake: () => void;
   pageTurnHaptics: boolean;
   onTogglePageTurnHaptics: () => void;
+  brightnessSwipe: boolean;
+  onToggleBrightnessSwipe: () => void;
   /** Orientation Lock row: only where the reader can rotate (Duo inner display, iPad, Android). */
   showOrientationLock?: boolean;
   lockPortrait: boolean;
@@ -181,6 +187,8 @@ export function ReaderDisplaySettingsPopover({
   visible,
   mode,
   activeScrollWidthPct,
+  pageSpacing,
+  onSetPageSpacing,
   isTwoPageMode,
   twoPageSupported,
   spreadMode,
@@ -214,6 +222,8 @@ export function ReaderDisplaySettingsPopover({
   onToggleKeepAwake,
   pageTurnHaptics,
   onTogglePageTurnHaptics,
+  brightnessSwipe,
+  onToggleBrightnessSwipe,
   showOrientationLock = true,
   lockPortrait,
   onToggleLockPortrait,
@@ -528,6 +538,25 @@ export function ReaderDisplaySettingsPopover({
             />
           ) : null}
 
+          {mode === "scrolling" ? (
+            <ReaderSettingRow
+              icon="reorder-two-outline"
+              title={strings.reader.pageSpacing}
+              below={
+                <ReaderSegmentedChipRow
+                  accessibilityLabel={strings.reader.pageSpacing}
+                  disabled={busy}
+                  options={MOBILE_READER_PAGE_SPACING_OPTIONS.map((value) => ({
+                    value,
+                    label: strings.reader.pageSpacingOptions[value],
+                  }))}
+                  value={pageSpacing}
+                  onChange={onSetPageSpacing}
+                />
+              }
+            />
+          ) : null}
+
           <ReaderSettingRow
             icon="moon-outline"
             title={strings.feedback.displayKeepAwake}
@@ -550,6 +579,20 @@ export function ReaderDisplaySettingsPopover({
                 disabled={busy}
                 value={pageTurnHaptics}
                 onValueChange={onTogglePageTurnHaptics}
+              />
+            }
+          />
+
+          <ReaderSettingRow
+            icon="sunny-outline"
+            title={strings.feedback.displayBrightnessSwipe}
+            description={strings.feedback.displayBrightnessSwipeFootnote}
+            control={
+              <NemuNativeSwitch
+                accessibilityLabel={strings.feedback.displayBrightnessSwipe}
+                disabled={busy}
+                value={brightnessSwipe}
+                onValueChange={onToggleBrightnessSwipe}
               />
             }
           />

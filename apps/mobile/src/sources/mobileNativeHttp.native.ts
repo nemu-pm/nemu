@@ -1,9 +1,7 @@
 import NemuAidokuModule from "../../modules/nemu-aidoku/src/NemuAidokuModule";
 import type {
-  NemuAidokuHttpClientStatus,
   NemuAidokuHttpRequest,
   NemuAidokuHttpResponse,
-  NemuAidokuHttpResponseMode,
 } from "../../modules/nemu-aidoku/src/NemuAidoku.types";
 import {
   markMobilePerformance,
@@ -28,6 +26,11 @@ import {
   assertMobileNativeHttpCapability,
   resolveMobileNativeHttpCapabilityStatus,
 } from "./mobileNativeHttpCapabilities";
+import type {
+  MobileNativeFetchInit,
+  MobileNativeFetchResponse,
+  MobileNativeHttpStatus,
+} from "./mobileNativeHttpTypes";
 
 const DEFAULT_TIMEOUT_MS = 30000;
 
@@ -47,30 +50,6 @@ export function isIdempotentMobileHttpRequest(
   return body == null && (normalized === "GET" || normalized === "HEAD");
 }
 let cachedMobileNativeHttpStatus: MobileNativeHttpStatus | null = null;
-
-export type MobileNativeHttpStatus = NemuAidokuHttpClientStatus;
-
-export type MobileNativeFetchResponse = {
-  ok: boolean;
-  status: number;
-  headers: Record<string, string>;
-  body: string;
-  bytes: Uint8Array;
-  text: () => Promise<string>;
-  json: () => Promise<unknown>;
-  arrayBuffer: () => Promise<ArrayBuffer>;
-};
-
-export type MobileNativeFetchInit = RequestInit & {
-  responseMode?: NemuAidokuHttpResponseMode;
-  maxResponseBytes?: number;
-  requireHttps?: boolean;
-  /**
-   * Source cookie scope (profile-scoped execution key). Requests carrying it
-   * share that source's cookie jar and receive its scoped local-network grant.
-   */
-  cookieScope?: string;
-};
 
 function normalizeHeaders(
   headers: HeadersInit | undefined,
@@ -124,7 +103,7 @@ export function getMobileNativeHttpStatus(): MobileNativeHttpStatus {
  * failure caused by backgrounding retried once the app is active again.
  * Anything else is sent exactly once.
  */
-export async function sendMobileNativeHttpRequest(
+async function sendMobileNativeHttpRequest(
   request: NemuAidokuHttpRequest,
   signal?: AbortSignal | null,
 ): Promise<NemuAidokuHttpResponse> {
@@ -169,21 +148,6 @@ async function sendMobileNativeHttpRequestOnce(
   return response;
 }
 
-export function sendMobileNativeHttpRequestSync(
-  request: NemuAidokuHttpRequest,
-): NemuAidokuHttpResponse {
-  assertMobileNativeHttpCapability(getMobileNativeHttpStatus());
-  const response = NemuAidokuModule.sendHttpRequestSync({
-    ...request,
-    maxResponseBytes:
-      request.maxResponseBytes ?? MOBILE_NATIVE_HTTP_DEFAULT_MAX_RESPONSE_BYTES,
-  });
-  if (response.status === 0 && response.error) {
-    throw new Error(response.error);
-  }
-  return response;
-}
-
 export async function mobileNativeFetch(
   input: string,
   init: MobileNativeFetchInit = {},
@@ -206,6 +170,7 @@ export async function mobileNativeFetch(
     maxResponseBytes,
     requireHttps: init.requireHttps === true,
     ...(init.cookieScope ? { cookieScope: init.cookieScope } : {}),
+    ...(init.followRedirects === false ? { followRedirects: false } : {}),
   };
   // Idempotent requests are retried inside (cold-start egress failures,
   // backgrounding); caller aborts and deadline cancellations always win.

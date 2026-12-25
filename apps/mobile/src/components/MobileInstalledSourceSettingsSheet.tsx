@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Image, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { InstalledSource, SourcePackageSetting } from "@/data/schema";
 import {
@@ -208,11 +208,14 @@ export function MobileInstalledSourceSettingsSheet({
     />
   );
   // A self-hosted source may reach the address typed above, and only that
-  // one: say so where the address is entered.
+  // one: say so where the address is entered. Only iOS has a Local Network
+  // permission prompt to mention.
   const localNetworkHint =
     getMobileLocalNetworkServerSettingKeys(source.sourceId ?? "").length > 0 ? (
       <NemuText color={tokens.mutedForeground} style={styles.localNetworkHint} variant="caption">
-        {strings.settings.sourceLocalNetworkHint}
+        {Platform.OS === "ios"
+          ? `${strings.settings.sourceLocalNetworkHint} ${strings.settings.sourceLocalNetworkPermissionHint}`
+          : strings.settings.sourceLocalNetworkHint}
       </NemuText>
     ) : null;
 

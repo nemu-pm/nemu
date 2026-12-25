@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { StyleSheet, useWindowDimensions } from "react-native";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import { Platform, StyleSheet, useWindowDimensions } from "react-native";
 import { isLaunchRevealPending, WindowLayoutObserver } from "../../modules/nemu-window-layout";
 import { holdMobileLaunchLayout } from "@/lib/mobileSplashScreen";
 import { reportMobileSystemTransition } from "@/lib/mobileTransitionTiming";
@@ -8,7 +8,7 @@ import type { MobileWindowLayout } from "@/lib/mobileWindowLayout";
 
 const MobileWindowLayoutContext = createContext<MobileWindowLayout | null>(null);
 
-function sameLayout(a: MobileWindowLayout | null, b: MobileWindowLayout) {
+function sameLayout<Layout>(a: Layout | null, b: Layout) {
   return !!a && JSON.stringify(a) === JSON.stringify(b);
 }
 
@@ -68,4 +68,46 @@ export function useMobileWindowLayout(): MobileWindowLayout {
 export function useMobileAdaptiveLayout(): MobileAdaptiveLayout {
   const layout = useMobileWindowLayout();
   return useMemo(() => mobileAdaptiveLayout(layout), [layout]);
+}
+
+/** A navigation screen's own horizontal geometry (`MobileScreenLayoutProvider`). */
+export type MobileScreenLayout = Pick<MobileWindowLayout, "safeAreaInsets" | "minimumLayoutMargins">;
+
+const MobileScreenLayoutContext = createContext<MobileScreenLayout | null>(null);
+
+/**
+ * Measures one stack screen from inside it. UIKit extends a container's
+ * children's safe area by the container's own bars, and on iPhone Duo those
+ * bars (tabs, navigation items) share the vertical bar with the status bar.
+ * The window's root sees only the window's insets: the status bar's column,
+ * on the screen's right edge. A window on the left of Split View draws its
+ * bar on its left edge, away from the status bar, and its pages started under
+ * it. iOS only: Android has no vertical bar, and its window insets already
+ * cover every edge.
+ */
+export function MobileScreenLayoutProvider({ children }: { children: ReactNode }) {
+  const [layout, setLayout] = useState<MobileScreenLayout | null>(null);
+  const onLayoutChange = useCallback((next: MobileWindowLayout) => {
+    const screen = { safeAreaInsets: next.safeAreaInsets, minimumLayoutMargins: next.minimumLayoutMargins };
+    setLayout((previous) => (sameLayout(previous, screen) ? previous : screen));
+  }, []);
+  if (Platform.OS !== "ios") return children;
+  return (
+    <MobileScreenLayoutContext.Provider value={layout}>
+      {children}
+      {/* After the page: the native header finds the page's scroll view
+          through the screen's first subview. */}
+      <WindowLayoutObserver style={StyleSheet.absoluteFill} onLayoutChange={onLayoutChange} />
+    </MobileScreenLayoutContext.Provider>
+  );
+}
+
+/** `screenLayout` for a native stack: every screen measures itself. */
+export function renderMobileScreenLayout({ children }: { children: ReactElement }): ReactElement {
+  return <MobileScreenLayoutProvider>{children}</MobileScreenLayoutProvider>;
+}
+
+/** The enclosing stack screen's own report, or null outside one or before its first event. */
+export function useMobileScreenLayout(): MobileScreenLayout | null {
+  return useContext(MobileScreenLayoutContext);
 }

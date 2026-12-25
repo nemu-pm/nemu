@@ -250,15 +250,26 @@ private class AidokuSandboxSettingsStore(context: Context) {
 
   @Synchronized
   @SuppressLint("ApplySharedPref", "UseKtx")
-  fun commitPatch(sourceKey: String, patchJson: String): String {
+  fun commitPatch(
+    sourceKey: String,
+    patchJson: String,
+    deleteKeys: List<String> = emptyList()
+  ): String {
     require(sourceKey.isNotBlank() && sourceKey.length <= 512) {
       "Invalid Aidoku settings source key."
     }
     require(utf8Size(patchJson) <= SANDBOX_MAX_PERSISTED_SETTINGS_BYTES_PER_SOURCE) {
       "Aidoku settings patch exceeds the safety limit."
     }
+    require(deleteKeys.size <= 128) { "Aidoku settings patch exceeds the key limit." }
     val patch = JSONObject(patchJson)
     val current = JSONObject(load(sourceKey))
+    deleteKeys.forEach { key ->
+      require(key.isNotBlank() && key.length <= 256) {
+        "Aidoku persisted setting key is invalid."
+      }
+      current.remove(key)
+    }
     patch.keys().forEach { key ->
       require(key.isNotBlank() && key.length <= 256) {
         "Aidoku persisted setting key is invalid."
@@ -661,6 +672,32 @@ internal class AidokuSandboxManager(
     }
   }
 
+  /** The source's own settings, as its operations persisted them (encoded). */
+  fun readPersistedSettings(sourceKey: String): Future<String> = submit {
+    require(sourceKey.isNotBlank() && sourceKey.length <= 512) {
+      "Invalid Aidoku settings source key."
+    }
+    settingsStore.load(sourceKey)
+  }
+
+  /**
+   * Writes into the source's own settings on its behalf (a login's result):
+   * the same store its operations write, so the source reads and replaces that
+   * value itself. Live sessions re-register from disk before their next
+   * operation.
+   */
+  fun commitPersistedSettings(
+    sourceKey: String,
+    patchJson: String,
+    deleteKeys: List<String>
+  ): Future<String> = submit {
+    settingsStore.commitPatch(sourceKey, patchJson, deleteKeys)
+    sessions.values
+      .filter { it.sourceKey == sourceKey }
+      .forEach { it.registeredGeneration = -1 }
+    JSONObject().put("status", "committed").toString()
+  }
+
   fun clearPersistedSettings(key: String, matchPrefix: Boolean): Future<String> = submit {
     require(key.isNotBlank() && key.length <= 512) {
       "Invalid Aidoku settings key."
@@ -953,8 +990,23 @@ internal class AidokuSandboxManager(
             // A cancelled request fails with a transport error; report the
             // cancellation instead so React Native re-queues the operation.
             cancellation.throwIfCancelled(cancelToken)
+            // During a login a transport failure goes back to the source, which
+            // may fall through to its next domain; see
+            // [aidokuSandboxHandsTransportFailureToSource]. The operation
+            // deadline still bounds the whole exchange.
             if (response.status == 0 || response.error != null) {
-              throw IllegalStateException(response.error ?: "Aidoku HTTP request failed.")
+              if (!aidokuSandboxHandsTransportFailureToSource(operationKind)) {
+                throw IllegalStateException(response.error ?: "Aidoku HTTP request failed.")
+              }
+              val failure = evaluate(
+                "NemuAidokuSandbox.appendReplayFailure(" +
+                  "${quote(operationId)},$cursor," +
+                  "JSON.parse(${quote(requestJson.toString())})," +
+                  "${quote((response.error ?: "Aidoku HTTP request failed.").take(512))})",
+                remainingMillis(deadline)
+              )
+              requireStatus(failure, "appended")
+              return@repeat
             }
             check(response.bytes.size <= NEMU_AIDOKU_SANDBOX_MAX_HTTP_BYTES) {
               "Aidoku HTTP response exceeds the safety limit."

@@ -387,6 +387,16 @@ internal object NemuCloudflareChallengePolicy {
   internal fun challengeOnScreen(documentChallenged: Boolean, probeInterstitial: Boolean?): Boolean =
     documentChallenged || probeInterstitial != false
 
+  // MARK: - Solve timings and bounds
+  //
+  // Every value here is pinned to the Swift twin by
+  // `runtime/fixtures/cloudflare-solve-policy.json` (read by the Kotlin unit
+  // test, the Swift executable test and the Bun test); the table in
+  // `CLOUDFLARE_SOLVE_POLICY.md` says which rules the platforms share.
+
+  /** Hidden phase only. Once the dialog is up the user owns the pace. */
+  internal const val HIDDEN_TIMEOUT_MS = 12_000L
+
   /**
    * First moment a challenge that is still on screen escalates from the hidden
    * WebView to the visible sheet. The solver keeps probing afterwards, so a
@@ -394,6 +404,23 @@ internal object NemuCloudflareChallengePolicy {
    * this window never shows anything.
    */
   internal const val FIRST_INTERACTION_MS = 3_000L
+
+  /** How often the hidden document is probed for the `_cf_chl_opt` marker. */
+  internal const val PROBE_INTERVAL_MS = 700L
+
+  /**
+   * Distinct (challenge host, cookie scope) solves that may wait at once; the
+   * next one fails with [NemuCloudflareSolveFailure.QUEUE_OVERFLOW].
+   */
+  internal const val MAX_QUEUED_SOLVES = 8
+
+  /**
+   * The first moment an unchallenged, cleared challenge-host document ends the
+   * solve with [NemuCloudflareSolveFailure.NOT_CHALLENGED]; see
+   * [isUnchallengedLoad]. Android only: iOS has no such rule yet and ends the
+   * same solve with `timeout` (see `CLOUDFLARE_SOLVE_POLICY.md`).
+   */
+  internal const val NOT_CHALLENGED_GRACE_MS = 4_000L
 
   /**
    * When the hidden solve hands the challenge to the user.
@@ -596,6 +623,47 @@ internal object NemuCloudflareChallengePolicy {
     }
     return listOf(base, "$base; Partitioned")
   }
+}
+
+/**
+ * Stable, machine-readable `nemuAidokuCfFailed` reasons. The JS Nemu Agent
+ * sheet maps these onto localized copy; anything unknown falls back to the
+ * generic failure string. Mirrors `NemuCloudflareSolveFailure` on iOS, plus
+ * [NOT_CHALLENGED], which only Android raises today; the shared set is pinned
+ * by `runtime/fixtures/cloudflare-solve-policy.json`.
+ */
+internal enum class NemuCloudflareSolveFailure(val reason: String) {
+  UNSUPPORTED_URL("unsupported-url"),
+  BLOCKED_DESTINATION("blocked-destination"),
+
+  /**
+   * The network boundary could not be installed, so nothing was loaded. iOS:
+   * the `WKContentRuleList` failed to compile. Android: this WebView has no
+   * `DOCUMENT_START_SCRIPT` support, or the socket guard would not register.
+   */
+  RULE_LIST_UNAVAILABLE("rule-list-unavailable"),
+  NO_PRESENTER("no-presenter"),
+  NAVIGATION_FAILED("navigation-failed"),
+  TIMEOUT("timeout"),
+  CANCELLED("cancelled"),
+  QUEUE_OVERFLOW("queue-overflow"),
+  INTERRUPTED("interrupted"),
+
+  /**
+   * The url names a host this source never reached, or names it without a
+   * cookie scope at all. Only hosts that answered one of this source's own
+   * requests with a Cloudflare mitigation can be solved.
+   */
+  UNSOLICITED_HOST("unsolicited-host"),
+
+  /**
+   * The challenge host served the WebView its real page without ever
+   * presenting a challenge, and no new clearance appeared. Cloudflare is
+   * treating the WebView and the source's own requests differently (e.g. a
+   * rule keyed on request headers only a browser sends), so there is nothing
+   * the user could solve here; retrying the solve cannot change that.
+   */
+  NOT_CHALLENGED("not-challenged")
 }
 
 /**

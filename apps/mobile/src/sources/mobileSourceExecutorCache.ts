@@ -4,8 +4,11 @@ import {
   type MobileSourceExecutorOptions,
   type MobileSourceExecutorSession,
 } from "./mobileSourceExecutor";
+import type { InstalledSource } from "@/data/schema";
 import {
+  defaultMobileSourceSettings,
   makeMobileRuntimeSourceKey,
+  normalizeInstalledSource,
   type MobileRuntimeSource,
 } from "./mobileSourceRuntime";
 import { isMobileSourceOperationTimeoutError } from "./mobileSourceOperationTimeout";
@@ -631,3 +634,27 @@ registerMobileSourceProfileTransitionHandler(
   "source-session-cache",
   () => defaultMobileSourceSessionCache.clear(),
 );
+
+/**
+ * What a source call resolves before it opens a session: the runtime source,
+ * its key, its stored settings (package defaults when the caller has none)
+ * and the session cache to run in.
+ */
+export async function prepareMobileSourceSession(
+  source: InstalledSource,
+  options: {
+    getSourceSettings?: (
+      sourceKey: string,
+      source: InstalledSource,
+    ) => Promise<Record<string, unknown>>;
+    sessionCache?: MobileSourceSessionCache;
+  },
+) {
+  const normalized = normalizeInstalledSource(source);
+  const sourceKey = makeMobileRuntimeSourceKey(normalized);
+  const settings = await (
+    options.getSourceSettings ?? defaultMobileSourceSettings
+  )(sourceKey, source);
+  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
+  return { normalized, sourceKey, settings, cache };
+}
