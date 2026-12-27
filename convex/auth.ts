@@ -6,6 +6,11 @@ import type { DataModel } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import type { ActionCtx } from "./_generated/server";
 import { betterAuth } from "better-auth";
+import {
+  appleSignInConfigured,
+  appleSigningEnv,
+  resolveAppleClientSecret,
+} from "./appleClientSecret";
 import authConfig from "./auth.config";
 import { getAuthCrossSubDomainCookieConfig } from "./authCookiePolicy";
 import { createMobileOriginBridge } from "./authMobileOriginBridge";
@@ -28,9 +33,8 @@ const mobileTrustedOrigins = [
 
 export const authComponent = createClient<DataModel>(components.betterAuth);
 
-const appleConfigured = Boolean(
-  process.env.APPLE_CLIENT_ID && process.env.APPLE_CLIENT_SECRET
-);
+const appleEnv = appleSigningEnv();
+const appleConfigured = appleSignInConfigured(appleEnv);
 
 export const createAuth = (ctx: GenericCtx<DataModel>) => {
   return betterAuth({
@@ -56,11 +60,11 @@ export const createAuth = (ctx: GenericCtx<DataModel>) => {
         clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
       },
       ...(appleConfigured && {
-        apple: {
+        apple: async () => ({
           clientId: process.env.APPLE_CLIENT_ID!,
-          clientSecret: process.env.APPLE_CLIENT_SECRET!,
+          clientSecret: (await resolveAppleClientSecret(appleEnv)) ?? "",
           appBundleIdentifier: process.env.APPLE_APP_BUNDLE_ID,
-        },
+        }),
       }),
     },
     advanced: {
