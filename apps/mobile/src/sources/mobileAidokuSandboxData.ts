@@ -22,3 +22,21 @@ export async function clearMobileAidokuSandboxDataForSource(
 ): Promise<void> {
   makeMobileSourceExecutionKey(canonicalSourceKey, profileScope);
 }
+
+export async function readMobileAidokuSandboxSettings(
+  canonicalSourceKey: string,
+  profileScope = getActiveMobileSourceProfileScope(),
+): Promise<Record<string, unknown>> {
+  makeMobileSourceExecutionKey(canonicalSourceKey, profileScope);
+  return {};
+}
+
+export async function commitMobileAidokuSandboxSettings(
+  canonicalSourceKey: string,
+  _patch: Record<string, unknown>,
+  _deleteKeys: string[],
+  profileScope = getActiveMobileSourceProfileScope(),
+): Promise<void> {
+  makeMobileSourceExecutionKey(canonicalSourceKey, profileScope);
+  throw new Error("Expo web has no native Aidoku settings store.");
+}

@@ -977,20 +977,20 @@ describe("Convex bounded sync workers", () => {
         const scheduledOperationIds = new Set(
           scheduled.map((args) => args.operationId),
         );
-        expect(scheduled).toHaveLength(2);
-        expect(scheduledOperationIds.size).toBe(1);
         if (expired) {
           const replacement = patches[0]
             ?.membershipRemovalCascade as Record<string, unknown>;
           expect(replacement.operationId).not.toBe("operation-old");
           expect(replacement.operationVersion).toBe(2);
           expect(replacement.recoveryAttempts).toBe(0);
+          expect(scheduled).toHaveLength(2);
           expect(scheduledOperationIds).toEqual(
             new Set([replacement.operationId]),
           );
         } else {
+          // The live operation's own worker and watchdog are still scheduled.
           expect(patches).toHaveLength(0);
-          expect(scheduledOperationIds).toEqual(new Set(["operation-old"]));
+          expect(scheduled).toHaveLength(0);
         }
       }
     } finally {
@@ -1056,15 +1056,10 @@ describe("Convex bounded sync workers", () => {
           updatedAt: 10,
         });
 
+        // Completed: nothing to do. Live: the operation's own worker and
+        // watchdog are still scheduled, so nothing is scheduled again.
         expect(patches).toHaveLength(0);
-        if (completed) {
-          expect(scheduled).toHaveLength(0);
-        } else {
-          expect(scheduled).toHaveLength(2);
-          expect(new Set(scheduled.map((args) => args.operationId))).toEqual(
-            new Set(["operation-a"]),
-          );
-        }
+        expect(scheduled).toHaveLength(0);
       }
     } finally {
       Date.now = originalNow;

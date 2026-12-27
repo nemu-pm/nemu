@@ -734,6 +734,94 @@ enum NemuCloudflareChallengePolicyTests {
       sheetVisible: true
     ) == nil)
 
+    assertSharedSolvePolicyTable()
+
     print("NemuCloudflareChallengePolicyTests passed.")
+  }
+
+  /// The policy table both solvers share, `runtime/fixtures/cloudflare-solve-policy.json`.
+  /// The Kotlin twin is `runtime/kotlinTest/NemuCloudflareSolvePolicyTest.kt`;
+  /// the prose is `CLOUDFLARE_SOLVE_POLICY.md`. The executable runs from the
+  /// directory `swiftc` was given the paths in, so a relative `#filePath`
+  /// resolves the same way at compile and run time.
+  static func assertSharedSolvePolicyTable() {
+    let fixtureURL = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .appendingPathComponent("fixtures/cloudflare-solve-policy.json")
+    guard
+      let data = try? Data(contentsOf: fixtureURL),
+      let fixture = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else {
+      preconditionFailure("cannot read \(fixtureURL.path)")
+    }
+    func milliseconds(_ key: String) -> TimeInterval {
+      guard let value = fixture[key] as? NSNumber else { preconditionFailure("fixture lacks \(key)") }
+      return value.doubleValue
+    }
+    func rows(_ key: String) -> [[String: Any]] {
+      guard let value = fixture[key] as? [[String: Any]] else { preconditionFailure("fixture lacks \(key)") }
+      return value
+    }
+    func flag(_ row: [String: Any], _ key: String) -> Bool {
+      guard let value = row[key] as? Bool else { preconditionFailure("row lacks \(key): \(row)") }
+      return value
+    }
+    func names(_ key: String) -> [String] {
+      guard let value = fixture[key] as? [String] else { preconditionFailure("fixture lacks \(key)") }
+      return value
+    }
+
+    // Timings and bounds. `ms / 1000` is the same double as the literal.
+    precondition(NemuCloudflareChallengePolicy.hiddenTimeoutSeconds == milliseconds("hiddenTimeoutMs") / 1000)
+    precondition(NemuCloudflareChallengePolicy.firstInteractionSeconds == milliseconds("firstInteractionMs") / 1000)
+    precondition(NemuCloudflareChallengePolicy.probeIntervalSeconds == milliseconds("probeIntervalMs") / 1000)
+    precondition(NemuCloudflareChallengePolicy.clearedDocumentGraceSeconds == milliseconds("clearedDocumentGraceMs") / 1000)
+    precondition(Double(NemuCloudflareChallengePolicy.maxQueuedSolves) == milliseconds("maxQueuedSolves"))
+
+    // The failure reasons: exactly the shared set, and none of Android's own.
+    let shared = names("failureReasons")
+    let raw = NemuCloudflareSolveFailure.allCases.map(\.rawValue)
+    precondition(Set(raw) == Set(shared), "iOS failure reasons differ from the shared table: \(raw)")
+    precondition(raw.count == shared.count)
+    precondition(Set(raw).isDisjoint(with: names("androidOnlyFailureReasons")))
+
+    // The present rule. iOS's evidence for "the user has to act" is the
+    // probe's `needsInteraction`; Android presents on a challenge document.
+    for row in rows("presentRule") {
+      guard let elapsed = row["elapsedMs"] as? NSNumber else { preconditionFailure("row lacks elapsedMs: \(row)") }
+      precondition(
+        NemuCloudflareChallengePolicy.shouldPresentChallenge(
+          needsInteraction: flag(row, "challengeNeedsUser"),
+          elapsed: elapsed.doubleValue / 1000,
+          sheetVisible: flag(row, "sheetVisible")
+        ) == flag(row, "present"),
+        "presentRule row failed: \(row)"
+      )
+    }
+
+    for row in rows("hiddenDeadlineExtension") {
+      let expected = (row["extendMs"] as? NSNumber).map { $0.doubleValue / 1000 }
+      precondition(
+        NemuCloudflareChallengePolicy.hiddenDeadlineExtension(
+          clearedDocumentCommitted: flag(row, "clearedDocumentCommitted"),
+          alreadyExtended: flag(row, "alreadyExtended"),
+          sheetVisible: flag(row, "sheetVisible")
+        ) == expected,
+        "hiddenDeadlineExtension row failed: \(row)"
+      )
+    }
+
+    for row in rows("solveComplete") {
+      precondition(
+        NemuCloudflareChallengePolicy.isSolveComplete(
+          clearance: row["clearance"] as? String,
+          baselineClearance: row["baselineClearance"] as? String,
+          committedDocumentCleared: flag(row, "committedDocumentCleared"),
+          probeReportsChallenge: flag(row, "probeReportsChallenge")
+        ) == flag(row, "complete"),
+        "solveComplete row failed: \(row)"
+      )
+    }
   }
 }

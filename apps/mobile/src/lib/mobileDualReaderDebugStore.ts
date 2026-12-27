@@ -11,60 +11,13 @@
  */
 import { useSyncExternalStore } from "react";
 import { registerMobileSourceProfileTransitionHandler } from "@/sources/mobileSourceProfileScope";
-
-export type DualReadDebugEvent = {
-  ts: number;
-  type: string;
-  data?: Record<string, unknown>;
-};
-
-export type DualReadDebugSnapshot = {
-  ts: number;
-  sessionKey: string | null;
-  overlayEnabled: boolean;
-  dualReadEnabled: boolean;
-
-  visiblePageIndices: number[];
-  stableVisiblePageIndices: number[];
-
-  // Render plan matching
-  lastRenderPlanRunTs: number | null;
-  lastRenderPlanSummary: string | null;
-
-  // Alignment scheduling
-  lastAlignmentQueueTs: number | null;
-  alignmentQueueTotal: number;
-  alignmentQueueStable: number;
-  alignmentQueueBackfill: number;
-  alignmentQueueAvailableSlots: number;
-  alignmentPending: number;
-  alignmentControllers: number;
-  alignmentRunQueue: number[];
-};
-
-const MAX_EVENTS = 120;
-const MAX_QUEUE_PREVIEW = 80;
-
-function emptySnapshot(): DualReadDebugSnapshot {
-  return {
-    ts: Date.now(),
-    sessionKey: null,
-    overlayEnabled: false,
-    dualReadEnabled: false,
-    visiblePageIndices: [],
-    stableVisiblePageIndices: [],
-    lastRenderPlanRunTs: null,
-    lastRenderPlanSummary: null,
-    lastAlignmentQueueTs: null,
-    alignmentQueueTotal: 0,
-    alignmentQueueStable: 0,
-    alignmentQueueBackfill: 0,
-    alignmentQueueAvailableSlots: 0,
-    alignmentPending: 0,
-    alignmentControllers: 0,
-    alignmentRunQueue: [],
-  };
-}
+import {
+  DUAL_READ_DEBUG_MAX_EVENTS as MAX_EVENTS,
+  DUAL_READ_DEBUG_MAX_QUEUE_PREVIEW as MAX_QUEUE_PREVIEW,
+  emptyDualReadDebugSnapshot as emptySnapshot,
+  type DualReadDebugEvent,
+  type DualReadDebugSnapshot,
+} from "@nemu/core/dual-reader";
 
 type DualReadDebugData = {
   snapshot: DualReadDebugSnapshot;

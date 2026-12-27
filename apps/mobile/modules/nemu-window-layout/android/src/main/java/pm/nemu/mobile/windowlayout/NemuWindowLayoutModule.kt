@@ -3,12 +3,15 @@ package pm.nemu.mobile.windowlayout
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
+import android.view.WindowManager
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.viewevent.EventDispatcher
@@ -24,6 +27,33 @@ private const val TAG = "NemuWindowLayout"
 class NemuWindowLayoutModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("NemuWindowLayout")
+
+    // The reader's brightness swipe: this window's brightness over the
+    // system's (no permission needed); a negative level follows the system.
+    Function("screenBrightness") {
+      val window = appContext.currentActivity?.window?.attributes?.screenBrightness ?: -1f
+      if (window >= 0f) {
+        window.toDouble()
+      } else {
+        val system = appContext.reactContext?.contentResolver?.let {
+          Settings.System.getInt(it, Settings.System.SCREEN_BRIGHTNESS, -1)
+        } ?: -1
+        if (system < 0) -1.0 else (system / 255.0).coerceIn(0.0, 1.0)
+      }
+    }
+    AsyncFunction("setScreenBrightness") { level: Double ->
+      appContext.currentActivity?.window?.let { window ->
+        window.attributes = window.attributes.apply {
+          screenBrightness = if (level < 0) {
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+          } else {
+            level.toFloat().coerceIn(0.01f, 1f)
+          }
+        }
+      }
+      Unit
+    }.runOnQueue(Queues.MAIN)
+
     View(NemuWindowLayoutView::class) {
       Events("onRegionsChange")
       Prop("enabled") { view: NemuWindowLayoutView, enabled: Boolean ->

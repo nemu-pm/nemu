@@ -56,16 +56,20 @@ export function readerSettingsNativeContentHeight(rows: ReaderSettingsNativeRows
     height += row * 2 + footer;
     sections += 1;
   }
-  // 4. "More": image processing, page width, keep awake, Avoid Camera Area
-  //    (outer display, with the group's footnote), orientation lock,
-  //    plugins, mark complete — one headed section.
+  // 4. "More": image processing, page width and page spacing (scroll), keep
+  //    awake, page turn haptics, Avoid Camera Area (outer display, with the
+  //    group's footnote), orientation lock, plugins, mark complete — one
+  //    headed section.
   height += READER_SETTINGS_POPOVER_HEADER
-    + row * 2
+    + row * 3
     + (rows.showCameraMode ? row + footer : 0)
     + (rows.showOrientationLock !== false ? row : 0)
-    + (rows.scrolling ? READER_SETTINGS_POPOVER_SLIDER_ROW : 0)
+    + (rows.scrolling ? READER_SETTINGS_POPOVER_SLIDER_ROW + row : 0)
     + (rows.showPlugins ? row : 0)
     + (rows.showMarkComplete ? row : 0);
+  sections += 1;
+  // 5. Swipe for Brightness, with its footnote.
+  height += row + footer;
   sections += 1;
   return Math.round(height + (sections - 1) * READER_SETTINGS_POPOVER_SECTION_SPACING + READER_SETTINGS_POPOVER_MARGIN * 2);
 }

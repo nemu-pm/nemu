@@ -13,13 +13,36 @@ import {
   createHttpsOnlyMobileAuthFetch,
 } from "./mobileAuthSecureStorage";
 import { mobileSyncConfig } from "./mobileSyncConfig";
+import { createMobileSecureStoreAccessibilityMigration } from "@/data/mobileSecureStoreAccessibility";
 import { mobileNativeFetch } from "@/sources/mobileNativeHttp";
+
+// Readable after the first unlock since boot, so a launch while the device is
+// locked (background sync, a continued download) still restores the session.
+const mobileAuthSecureStoreOptions: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+};
+const mobileAuthAccessibility = createMobileSecureStoreAccessibilityMigration({
+  enabled: Platform.OS === "ios",
+  rewrite: (key, value) =>
+    SecureStore.setItem(key, value, mobileAuthSecureStoreOptions),
+});
 
 const mobileAuthChunkStorage = createMobileAuthChunkCleanupStorage(
   {
-    getItem: (key) => SecureStore.getItem(key),
-    setItem: (key, value) => SecureStore.setItem(key, value),
-    deleteItem: (key) => SecureStore.deleteItemAsync(key),
+    getItem: (key) => {
+      const token = mobileAuthAccessibility.readToken(key);
+      const value = SecureStore.getItem(key, mobileAuthSecureStoreOptions);
+      mobileAuthAccessibility.afterRead(key, value, token);
+      return value;
+    },
+    setItem: (key, value) =>
+      mobileAuthAccessibility.track(key, () =>
+        SecureStore.setItem(key, value, mobileAuthSecureStoreOptions),
+      ),
+    deleteItem: (key) =>
+      mobileAuthAccessibility.track(key, () =>
+        SecureStore.deleteItemAsync(key, mobileAuthSecureStoreOptions),
+      ),
   },
   {
     storagePrefix: mobileSyncConfig.scheme,

@@ -232,19 +232,42 @@ describe("Nemu chat session (web useNemuChatStore + chat/actions.ts lifetime)", 
     expect(second.request.isCurrent()).toBe(true);
   });
 
-  test("reset (plugin disabled) clears the thread and aborts the reply", () => {
-    const { timers } = createFakeTimers();
+  test("a replaced reply leaves the streaming flag to its replacement; nothing of it runs later", () => {
+    const { timers, advance } = createFakeTimers();
     const session = mobileJapaneseLearningChatSessionFor(freshKey());
-    const { request } = sendFromScreen(session, timers, "question");
+    const first = sendFromScreen(session, timers, "one");
+    first.controller.onSpeak("first bubble");
+    first.controller.onSpeak("queued bubble");
+    sendFromScreen(session, timers, "two");
+    expect(session.getState().streaming).toBe(true);
+    // The queued bubble and the speak gap timer went with the cancel, so the
+    // replaced reply never calls `setStreaming(false)` on the shared session.
+    advance(10_000);
+    expect(session.getState().streaming).toBe(true);
+    expect(visibleAssistantTexts(session)).toEqual(["first bubble"]);
+  });
+
+  test("reset (plugin disabled) clears the thread and aborts the reply", () => {
+    const { timers, advance } = createFakeTimers();
+    const session = mobileJapaneseLearningChatSessionFor(freshKey());
+    const { request, controller } = sendFromScreen(session, timers, "question");
+    controller.onSpeak("first bubble");
+    controller.onSpeak("queued bubble");
     session.reset();
     expect(request.signal.aborted).toBe(true);
-    expect(session.getState()).toEqual({
+    const empty = {
       messages: [],
       followUps: [],
       streaming: false,
       showTypingIndicator: false,
-    });
+    };
+    expect(session.getState()).toEqual(empty);
     expect(session.isDisposed()).toBe(false);
+    // A cancel with no replacing request: the session clears the flags itself
+    // (the controller's `onCancelled` leaves them alone, as on web), and the
+    // cancelled reply's timers are gone, so nothing lands in the empty thread.
+    advance(10_000);
+    expect(session.getState()).toEqual(empty);
   });
 
   test("subscribers hear every change; snapshots are stable between changes", () => {

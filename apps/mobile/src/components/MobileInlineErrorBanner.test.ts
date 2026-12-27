@@ -46,11 +46,11 @@ describe("mobile inline error banner", () => {
     expect(source).toContain("splitMobileInlineErrorDetail(detail)");
     // Both variants collapse it: the glass banner used to print the raw
     // exception as body copy, untranslated and unbounded.
-    expect(source).toContain("{diagnostic ? (");
-    expect(source).not.toContain("{embedded && diagnostic ? (");
+    expect(source).toMatch(
+      /<MobileDiagnosticDisclosure\s+diagnostic=\{diagnostic\}/,
+    );
+    expect(source).not.toContain("embedded && diagnostic");
     expect(source).not.toContain("{embedded ? description : detail}");
-    expect(source).toContain("accessibilityState={{ expanded: diagnosticOpen }}");
-    expect(source).toContain("styles.diagnosticMono");
   });
 
   test("keeps the live region and announcement behavior intact", () => {

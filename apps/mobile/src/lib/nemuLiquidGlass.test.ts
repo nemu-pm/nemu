@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   NEMU_LIQUID_GLASS_MIN_IOS_VERSION,
+  nemuGlassShadowOutgrowsRow,
   supportsNemuLiquidGlass,
   supportsNemuLiquidGlassButtonStyle,
 } from "./nemuLiquidGlass";
@@ -40,5 +41,22 @@ describe("supportsNemuLiquidGlass", () => {
     expect(supportsNemuLiquidGlass("android", 36)).toBe(false);
     expect(supportsNemuLiquidGlass("web", "26.0")).toBe(false);
     expect(supportsNemuLiquidGlass("ios", null)).toBe(false);
+  });
+});
+
+describe("nemuGlassShadowOutgrowsRow", () => {
+  it("is iOS 26 only", () => {
+    expect(nemuGlassShadowOutgrowsRow("ios", "26.0")).toBe(true);
+    expect(nemuGlassShadowOutgrowsRow("ios", "26.6")).toBe(true);
+    expect(nemuGlassShadowOutgrowsRow("ios", "27.0")).toBe(false);
+    expect(nemuGlassShadowOutgrowsRow("ios", "27.2")).toBe(false);
+    expect(nemuGlassShadowOutgrowsRow("ios", "18.7")).toBe(false);
+  });
+
+  it("is never true off iOS or for unusable versions", () => {
+    expect(nemuGlassShadowOutgrowsRow("android", 26)).toBe(false);
+    expect(nemuGlassShadowOutgrowsRow("web", "26.0")).toBe(false);
+    expect(nemuGlassShadowOutgrowsRow("ios", null)).toBe(false);
+    expect(nemuGlassShadowOutgrowsRow("ios", "")).toBe(false);
   });
 });

@@ -78,9 +78,6 @@ export function createNemuNativeScreenOptions(
   };
 }
 
-/** Every native screen is soft-edged now; an alias of `createNemuNativeScreenOptions`. */
-export const createNemuSoftEdgeScreenOptions = createNemuNativeScreenOptions;
-
 /**
  * Bar items take the platform's own colour: no tint is passed, so on iOS 26+
  * they are the system's monochrome Liquid Glass items and on Android they

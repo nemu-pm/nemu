@@ -1,6 +1,4 @@
-import { useState } from "react";
 import {
-  Platform,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -14,10 +12,10 @@ import {
   useNemuTheme,
   NEMU_PROMINENT_CTA_SIZE,
   NemuButton,
-  NemuPressable,
 } from "@/design-system";
 import { getMobileStrings } from "@/lib/mobileI18n";
 import { shouldUseCompactMobilePageEmptyLayout } from "@/lib/mobilePageEmptyLayout";
+import { MobileDiagnosticDisclosure } from "./MobileDiagnosticDisclosure";
 
 type MobilePageEmptyProps = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -66,7 +64,6 @@ export function MobilePageEmpty({
   const { height } = useWindowDimensions();
   const compactHeight = shouldUseCompactMobilePageEmptyLayout(height);
   const disabled = Boolean(actionDisabled || actionLoading);
-  const [diagnosticOpen, setDiagnosticOpen] = useState(false);
 
   return (
     <View
@@ -109,45 +106,10 @@ export function MobilePageEmpty({
             {description}
           </Text>
         ) : null}
-        {diagnostic && !compactHeight ? (
-          <View style={styles.diagnostic}>
-            <NemuPressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: diagnosticOpen }}
-              accessibilityLabel={detailsLabel}
-              hapticFeedback="selection"
-              pressProfile="row"
-              onPress={() => setDiagnosticOpen((open) => !open)}
-              style={styles.diagnosticToggle}
-            >
-              <Ionicons
-                name={diagnosticOpen ? "chevron-down-outline" : "chevron-forward-outline"}
-                size={12}
-                color={tokens.mutedForeground}
-              />
-              <Text
-                style={[nemuText.caption, { color: tokens.mutedForeground }]}
-              >
-                {detailsLabel}
-              </Text>
-            </NemuPressable>
-            {diagnosticOpen ? (
-              <Text
-                selectable
-                style={[
-                  styles.diagnosticBody,
-                  styles.diagnosticMono,
-                  {
-                    backgroundColor: tokens.secondary,
-                    color: tokens.mutedForeground,
-                  },
-                ]}
-              >
-                {diagnostic}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
+        <MobileDiagnosticDisclosure
+          diagnostic={compactHeight ? undefined : diagnostic}
+          label={detailsLabel}
+        />
       </View>
       {actionLabel && onActionPress ? (
         <NemuButton
@@ -166,12 +128,6 @@ export function MobilePageEmpty({
     </View>
   );
 }
-
-const MONOSPACE_FONT_FAMILY = Platform.select({
-  ios: "Menlo",
-  android: "monospace",
-  default: "monospace",
-});
 
 const styles = StyleSheet.create({
   root: {
@@ -221,27 +177,5 @@ const styles = StyleSheet.create({
   },
   description: {
     textAlign: "center",
-  },
-  diagnostic: {
-    alignSelf: "stretch",
-    alignItems: "center",
-    gap: 4,
-  },
-  diagnosticToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  diagnosticBody: {
-    alignSelf: "stretch",
-    padding: 10,
-    borderRadius: 8,
-  },
-  diagnosticMono: {
-    fontFamily: MONOSPACE_FONT_FAMILY,
-    fontSize: 11,
-    lineHeight: 15,
   },
 });

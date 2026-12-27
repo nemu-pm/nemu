@@ -8,8 +8,7 @@ private let nemuSyncHttpMaxTimeoutSeconds = 12.0
 private let nemuIOSAidokuMaxHttpResponseBytes = 16 * 1024 * 1024
 private let nemuMaxCookieScopeCharacters = 512
 /// Platform-browser UA for native requests that name none and carry no source
-/// cookie scope. Source-scoped requests fall back to
-/// `nemuAidokuDefaultUserAgent` instead; see
+/// cookie scope. Source-scoped requests get none from native; see
 /// `NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent`.
 private let nemuMobileUserAgent =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1"
@@ -129,6 +128,10 @@ struct NemuAidokuHttpRequest: Record {
 
   @Field
   var requireHttps: Bool = false
+
+  /// false: a 3xx response is returned instead of followed.
+  @Field
+  var followRedirects: Bool = true
 }
 
 struct NemuAidokuHttpFileRequest: Record, @unchecked Sendable {
@@ -584,6 +587,11 @@ private final class NemuScopedCookieSessionDelegate: NSObject, URLSessionDownloa
     newRequest request: URLRequest,
     completionHandler: @escaping (URLRequest?) -> Void
   ) {
+    // The caller wants the redirect response itself: it completes the task.
+    guard NemuNativeHttpRedirectPolicy.followsRedirects(task.originalRequest) else {
+      completionHandler(nil)
+      return
+    }
     // Preserve the early policy error, while the loopback proxy independently
     // resolves and pins an exact public address before this redirect is sent.
     guard let proposedURL = request.url else {
@@ -1526,6 +1534,21 @@ public class NemuAidokuModule: Module {
       )
     }
 
+    // Downloaded chapters live under Documents (never purged) but can be
+    // fetched again, so they stay out of iCloud and device backups. Only a
+    // file:// directory the app created is accepted.
+    Function("excludeFromBackup") { (uri: String) -> Bool in
+      guard var url = URL(string: uri), url.isFileURL else { return false }
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      do {
+        try url.setResourceValues(values)
+        return true
+      } catch {
+        return false
+      }
+    }
+
     AsyncFunction("resetMobileSourceProfileAuthState") { (promise: Promise) in
       // All source sessions use isolated jars. Clear them directly so neither
       // scoped nor stateless authentication can cross a profile transition.
@@ -1658,6 +1681,24 @@ public class NemuAidokuModule: Module {
       self.iosSandboxManager.updateSettings(
         sessionId: sessionId,
         settingsJson: settingsJson
+      ) { result in
+        Self.settleSandboxPromise(result, promise: promise)
+      }
+    }
+
+    AsyncFunction("readAidokuSandboxSettings") {
+        (sourceKey: String, promise: Promise) in
+      self.iosSandboxManager.readPersistedSettings(sourceKey: sourceKey) { result in
+        Self.settleSandboxPromise(result, promise: promise)
+      }
+    }
+
+    AsyncFunction("commitAidokuSandboxSettings") {
+        (sourceKey: String, patchJson: String, deleteKeys: [String], promise: Promise) in
+      self.iosSandboxManager.commitPersistedSettings(
+        sourceKey: sourceKey,
+        patchJson: patchJson,
+        deleteKeys: deleteKeys
       ) { result in
         Self.settleSandboxPromise(result, promise: promise)
       }
@@ -2599,21 +2640,26 @@ public class NemuAidokuModule: Module {
       request.headers,
       to: &urlRequest
     )
-    if !hasHeader(urlRequest, "User-Agent") {
-      urlRequest.setValue(
-        NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
-          cookieScope: request.cookieScope,
-          sourceDefault: nemuAidokuDefaultUserAgent,
-          platformDefault: nemuMobileUserAgent
-        ),
-        forHTTPHeaderField: "User-Agent"
+    if !hasHeader(urlRequest, "User-Agent"),
+      let userAgent = NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
+        cookieScope: request.cookieScope,
+        platformDefault: nemuMobileUserAgent
       )
+    {
+      urlRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
     }
     attachStoredCookies(
       to: &urlRequest,
       url: url,
       cookieStorage: cookieStorage
     )
+    if let userAgent = NemuNativeHttpRequestHeaderPolicy.clearanceUserAgent(
+      cookieHeader: urlRequest.value(forHTTPHeaderField: "Cookie"),
+      requestUserAgent: urlRequest.value(forHTTPHeaderField: "User-Agent"),
+      solverUserAgent: nemuAidokuDefaultUserAgent
+    ) {
+      urlRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+    }
 
     if let body = request.body, let bodyData = body.data(using: .utf8) {
       urlRequest.httpBody = bodyData
@@ -2622,6 +2668,9 @@ public class NemuAidokuModule: Module {
       &urlRequest,
       scope: request.cookieScope?.trimmingCharacters(in: .whitespacesAndNewlines)
     )
+    if !request.followRedirects {
+      NemuNativeHttpRedirectPolicy.markNotFollowingRedirects(&urlRequest)
+    }
 
     return urlRequest
   }

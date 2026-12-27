@@ -101,10 +101,26 @@ type NormalizedRequest = {
   body: string | null;
 };
 
-type ReplayResponse = {
-  request: NormalizedRequest;
-  response: HttpResponse;
-};
+/**
+ * One recorded answer to a source request: the server's response, or the
+ * transport failure (timeout, reset, unreachable host) the native host hit.
+ * A failure is thrown from the bridge, which the runtime's `net.send` turns
+ * into a `RequestError` the source handles itself — as Aidoku does — so a
+ * source can fall through to its next domain instead of the whole operation
+ * aborting.
+ */
+type ReplayResponse =
+  | { request: NormalizedRequest; response: HttpResponse; failure?: never }
+  | { request: NormalizedRequest; failure: string; response?: never };
+
+const MAX_REPLAY_FAILURE_LENGTH = 512;
+
+export class AidokuReplayTransportError extends Error {
+  constructor(detail: string) {
+    super(detail || "Aidoku HTTP request failed.");
+    this.name = "AidokuReplayTransportError";
+  }
+}
 
 type SandboxOperation = SandboxJsReplayState & {
   id: string;
@@ -996,6 +1012,7 @@ async function executeSourceOperation(
 function createReplayBridge(state: SandboxOperation): {
   bridge: HttpBridge;
   consumedResponses: () => number;
+  lastTransportFailure: () => string | null;
 } {
   let cursor = 0;
   return {
@@ -1016,11 +1033,42 @@ function createReplayBridge(state: SandboxOperation): {
           );
         }
         cursor += 1;
+        if (replay.failure !== undefined) {
+          throw new AidokuReplayTransportError(replay.failure);
+        }
         return replay.response;
       },
     },
     consumedResponses: () => cursor,
+    lastTransportFailure: () => state.replay[cursor - 1]?.failure ?? null,
   };
+}
+
+/**
+ * A login that ends right after its last request failed in transport never
+ * reached the server, whether the source declines it or gives up with its own
+ * message (JM: "目前所有網域都暫時無法使用"): report the network failure, not
+ * rejected credentials.
+ */
+function loginTransportFailure(
+  state: SandboxOperation,
+  transportFailure: string | null,
+): string | null {
+  if (
+    transportFailure === null ||
+    (state.input.kind !== "handle-basic-login" &&
+      state.input.kind !== "handle-web-login")
+  ) {
+    return null;
+  }
+  return result({
+    status: "error",
+    code: "runtime-failed",
+    detail: transportFailure || "Aidoku HTTP request failed.",
+    // Lets the login copy name the network failure whatever language the
+    // platform worded it in.
+    errorName: "AidokuReplayTransportError",
+  });
 }
 
 async function runOperation(state: SandboxOperation): Promise<string> {
@@ -1036,6 +1084,7 @@ async function runOperation(state: SandboxOperation): Promise<string> {
   const originalDateNow = Date.now;
   let replayClockStartedAt = 0;
   let source: AidokuSource | null = null;
+  let lastTransportFailure: () => string | null = () => null;
   state.pendingRequest = null;
   try {
     if (isImageProcessingOperation(state.input) && state.imageBytes == null) {
@@ -1059,6 +1108,7 @@ async function runOperation(state: SandboxOperation): Promise<string> {
     });
     const loadSource = createLoadSource(canvasModule);
     const replayBridge = createReplayBridge(state);
+    lastTransportFailure = replayBridge.lastTransportFailure;
     state.pendingJs = null;
     const jsBridge = session.hostJsEvaluatorAvailable
       ? createSandboxJsEvaluator(state)
@@ -1105,6 +1155,10 @@ async function runOperation(state: SandboxOperation): Promise<string> {
         detail:
           "Aidoku source did not consume every recorded replay response.",
       });
+    }
+    if (value === false) {
+      const failure = loginTransportFailure(state, lastTransportFailure());
+      if (failure) return failure;
     }
     const settingsPatch = settingsTransaction.encodedPatch();
     if (isImageProcessingOperation(state.input)) {
@@ -1163,6 +1217,8 @@ async function runOperation(state: SandboxOperation): Promise<string> {
         detail: boundedErrorMessage(error),
       });
     }
+    const failure = loginTransportFailure(state, lastTransportFailure());
+    if (failure) return failure;
     return result({
       status: "error",
       code: "runtime-failed",
@@ -1420,6 +1476,52 @@ export const NemuAidokuSandbox = {
         },
       });
       state.replayByteLength += bytes.byteLength;
+      state.pendingRequest = null;
+      return result({ status: "appended" });
+    } catch (error) {
+      return result({
+        status: "error",
+        code: "replay-rejected",
+        detail: boundedErrorMessage(error),
+      });
+    }
+  },
+
+  /**
+   * Records that the pending request failed in transport (no HTTP response),
+   * so the next replay hands the source a request error to handle.
+   */
+  appendReplayFailure(
+    operationId: string,
+    cursor: number,
+    rawRequest: unknown,
+    detail: unknown,
+  ): string {
+    try {
+      const state = operations.get(operationId);
+      if (!state) throw new Error("Aidoku operation expired.");
+      if (!Number.isSafeInteger(cursor) || cursor !== state.replay.length) {
+        throw new Error("Aidoku replay cursor is invalid.");
+      }
+      const request = normalizeRequest(
+        assertPlainRecord(rawRequest, "Aidoku HTTP request"),
+      );
+      if (
+        !state.pendingRequest ||
+        state.pendingRequest.cursor !== cursor ||
+        !sameRequest(state.pendingRequest.request, request)
+      ) {
+        throw new Error(
+          "Aidoku replay failure does not match the pending request.",
+        );
+      }
+      state.replay.push({
+        request,
+        failure:
+          typeof detail === "string"
+            ? detail.slice(0, MAX_REPLAY_FAILURE_LENGTH)
+            : "",
+      });
       state.pendingRequest = null;
       return result({ status: "appended" });
     } catch (error) {

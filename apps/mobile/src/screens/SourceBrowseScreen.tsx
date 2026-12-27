@@ -65,7 +65,6 @@ import {
 import {
   type SourcePackageListing,
   type SourcePackageMetadata,
-  type SourcePackageSetting,
   type InstalledSource,
 } from "@/data/schema";
 import {
@@ -1511,6 +1510,10 @@ export function SourceBrowseScreen() {
     useCallback(
       () => () => {
         sourceSearchIdleTasks.cancel();
+        // The search tap's focus is spent once the page is left: the iOS
+        // field focuses again on every SwiftUI onAppear, so coming back from
+        // a manga would raise the keyboard and scroll the results to the top.
+        setSourceSearchFieldFocusOnMount(false);
       },
       [sourceSearchIdleTasks],
     ),
@@ -3723,6 +3726,7 @@ export function SourceBrowseScreen() {
         onSubmit={() => submitSourceSearchText(sourceSearchQueryRef.current, { haptic: true })}
         onSearch={enterSourceSearch} onCancel={clearSourceSearch}
         onFilters={showSourceSearchControls ? openSourceFilterPanel : undefined}
+        focusOnMount={sourceSearchFieldFocusOnMount}
       /> : null}
       {!compactHeader && (nativeHeaderActions.length || sourceExploreMenuShown) ? (
         <Stack.Toolbar placement="right">

@@ -16,11 +16,14 @@ const MAX_SANDBOX_ERROR_HOST_LENGTH = 255;
  * The isolate can only flatten a thrown error to JSON, so a typed source
  * failure (`AidokuResultError`) and a Cloudflare challenge
  * (`CloudflareBlockedError`) would otherwise arrive as an indistinguishable
- * `Error`. The list is closed: a hostile source must never be able to make the
- * host reconstruct an arbitrary error identity.
+ * `Error`. `AidokuReplayTransportError` marks a login whose last request failed
+ * in transport; only the isolate sets it, never a source. The list is closed: a
+ * hostile source must never be able to make the host reconstruct an arbitrary
+ * error identity.
  */
 const RECONSTRUCTABLE_SANDBOX_ERROR_NAMES = new Set([
   "AidokuResultError",
+  "AidokuReplayTransportError",
   "CloudflareBlockedError",
 ]);
 

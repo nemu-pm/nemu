@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
+  dispatchMobileCachedImageKey,
+  initialMobileCachedImageKeyState,
+  MOBILE_IMAGE_CACHE_HIT_RESOLVE_MS,
   MobileImageCacheCoordinator,
+  reduceMobileCachedImageKey,
   shouldRetryCachedMobileImageError,
   type MobileImageCacheUriStore,
 } from "./mobileImageCacheCoordinator";
@@ -490,5 +494,92 @@ describe("MobileImageCacheCoordinator", () => {
     await invalidating;
     await expect(repairing).resolves.toBe("file:///cache/repaired.jpg");
     expect(downloads).toBe(1);
+  });
+});
+
+describe("reduceMobileCachedImageKey (one MobileCachedImage view's source key)", () => {
+  const fresh = (sourceKey = "a") => initialMobileCachedImageKeyState(sourceKey);
+
+  test("a new key starts a fresh record; the same key keeps it", () => {
+    const retried = { ...fresh(), retried: true, reported: true, diskHit: true };
+    expect(reduceMobileCachedImageKey(retried, { type: "source-changed", sourceKey: "a" })).toEqual({
+      state: retried,
+      effects: [],
+    });
+    expect(reduceMobileCachedImageKey(retried, { type: "source-changed", sourceKey: "b" })).toEqual({
+      state: fresh("b"),
+      effects: [],
+    });
+  });
+
+  test("a resolve as fast as a disk stat marks the key; a slower or stale one does not", () => {
+    expect(
+      reduceMobileCachedImageKey(fresh(), {
+        type: "resolved",
+        sourceKey: "a",
+        elapsedMs: MOBILE_IMAGE_CACHE_HIT_RESOLVE_MS,
+      }).state.diskHit,
+    ).toBe(true);
+    expect(
+      reduceMobileCachedImageKey(fresh(), {
+        type: "resolved",
+        sourceKey: "a",
+        elapsedMs: MOBILE_IMAGE_CACHE_HIT_RESOLVE_MS + 1,
+      }).state.diskHit,
+    ).toBe(false);
+    expect(
+      reduceMobileCachedImageKey(fresh(), { type: "resolved", sourceKey: "old", elapsedMs: 0 }).state
+        .diskHit,
+    ).toBe(false);
+  });
+
+  test("an error latches every time but reports once per key; a load clears both", () => {
+    const first = reduceMobileCachedImageKey(fresh(), { type: "error", sourceKey: "a" });
+    expect(first.effects).toEqual(["fail", "report"]);
+    const second = reduceMobileCachedImageKey(first.state, { type: "error", sourceKey: "a" });
+    expect(second.effects).toEqual(["fail"]);
+    const loaded = reduceMobileCachedImageKey(second.state, { type: "loaded", sourceKey: "a" });
+    expect(loaded).toEqual({ state: fresh(), effects: ["clear-failure"] });
+    expect(reduceMobileCachedImageKey(loaded.state, { type: "error", sourceKey: "a" }).effects).toEqual([
+      "fail",
+      "report",
+    ]);
+    // A key the view has moved on from is dropped whole.
+    expect(reduceMobileCachedImageKey(fresh(), { type: "error", sourceKey: "old" })).toEqual({
+      state: fresh(),
+      effects: [],
+    });
+    expect(reduceMobileCachedImageKey(fresh(), { type: "loaded", sourceKey: "old" })).toEqual({
+      state: fresh(),
+      effects: [],
+    });
+  });
+
+  test("a native load error gets one bounded retry per key, only with a cached file", () => {
+    const none = reduceMobileCachedImageKey(fresh(), { type: "load-error", sourceKey: "a", cachedUri: null });
+    expect(none).toEqual({ state: fresh(), effects: [] });
+    const first = reduceMobileCachedImageKey(fresh(), {
+      type: "load-error",
+      sourceKey: "a",
+      cachedUri: "file:///a",
+    });
+    expect(first).toEqual({ state: { ...fresh(), retried: true }, effects: ["retry"] });
+    expect(
+      reduceMobileCachedImageKey(first.state, { type: "load-error", sourceKey: "a", cachedUri: "file:///a" }),
+    ).toEqual({ state: first.state, effects: [] });
+    // A stale key's error may still start its repair (the result is dropped
+    // by key) without spending the active key's retry.
+    expect(
+      reduceMobileCachedImageKey(first.state, { type: "load-error", sourceKey: "old", cachedUri: "file:///o" }),
+    ).toEqual({ state: first.state, effects: ["retry"] });
+  });
+
+  test("the view's dispatch advances its ref", () => {
+    const holder = { current: fresh() };
+    expect(dispatchMobileCachedImageKey(holder, { type: "error", sourceKey: "a" })).toEqual([
+      "fail",
+      "report",
+    ]);
+    expect(holder.current.reported).toBe(true);
   });
 });

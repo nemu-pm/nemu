@@ -5,7 +5,7 @@
  */
 import { toast } from "sonner";
 import i18n from "@/lib/i18n";
-import { useCloudflareBypassStore } from "@/components/cloudflare-bypass-dialog";
+import { useCloudflareBypassStore } from "@/stores/cloudflare-bypass";
 import {
   extractCfUrlFromMessage,
   isCloudflareErrorMessage,
@@ -93,21 +93,3 @@ export function handleSourceError(error: unknown, context?: string): boolean {
   console.error(`[Source Error] ${context || "Unknown context"}:`, error);
   return false;
 }
-
-/**
- * Wrap an async function with error handling
- */
-export function withSourceErrorHandling<T extends (...args: unknown[]) => Promise<unknown>>(
-  fn: T,
-  context?: string
-): T {
-  return (async (...args: Parameters<T>) => {
-    try {
-      return await fn(...args);
-    } catch (error) {
-      handleSourceError(error, context);
-      throw error; // Re-throw so caller can also handle
-    }
-  }) as T;
-}
-

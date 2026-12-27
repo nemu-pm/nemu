@@ -80,3 +80,105 @@ export function shouldRearmMobileConvexAuth(
   );
   return timing.now - timing.lastAttemptAt >= minIntervalMs;
 }
+
+// ---------------------------------------------------------------------------
+// Stall watchdog schedule
+// ---------------------------------------------------------------------------
+//
+// The watchdog in mobileConvexAuth.tsx feeds every observation, poll tick and
+// foreground return through this reducer and runs the `rearm` effect. The
+// manual retry from the Settings card bypasses the schedule by design (the
+// user asked), so it is not an event here.
+
+export type MobileConvexAuthRearmState = {
+  phase: "ok" | "stalled";
+  /** Re-arms made for the current, uninterrupted stall. */
+  attempts: number;
+  /** Wall-clock time of the last re-arm; 0 once a stall ends. */
+  lastAttemptAt: number;
+};
+
+export type MobileConvexAuthRearmEvent =
+  | {
+      type: "observe";
+      observation: MobileConvexAuthStallObservation;
+      now: number;
+    }
+  | { type: "tick"; now: number }
+  | { type: "app-active"; now: number };
+
+export type MobileConvexAuthRearmEffect = "rearm";
+
+export const initialMobileConvexAuthRearmState: MobileConvexAuthRearmState = {
+  phase: "ok",
+  attempts: 0,
+  lastAttemptAt: 0,
+};
+
+/** The stall observation the current phase stands for. */
+const STALLED_OBSERVATION: MobileConvexAuthStallObservation = {
+  sessionPresent: true,
+  sessionPending: false,
+  convexAuthLoading: false,
+  convexAuthenticated: false,
+};
+
+function attemptRearm(
+  state: MobileConvexAuthRearmState,
+  now: number,
+): { state: MobileConvexAuthRearmState; effects: MobileConvexAuthRearmEffect[] } {
+  if (
+    state.phase !== "stalled" ||
+    !shouldRearmMobileConvexAuth(STALLED_OBSERVATION, {
+      lastAttemptAt: state.lastAttemptAt,
+      now,
+      consecutiveAttempts: state.attempts,
+    })
+  ) {
+    return { state, effects: [] };
+  }
+  return {
+    state: { phase: "stalled", attempts: state.attempts + 1, lastAttemptAt: now },
+    effects: ["rearm"],
+  };
+}
+
+/**
+ * One step of the stall watchdog. Returns the same state object when nothing
+ * changed. A stall is re-armed the moment it is observed (the first attempt is
+ * owed from `lastAttemptAt = 0`); later attempts come from the poll tick and
+ * the foreground return, paced by `mobileConvexAuthRearmDelayMs`. A settled
+ * recovery or sign-out ends the stall; an unsettled observation (either auth
+ * layer still loading) changes nothing, so a re-arm's own `loading` moment
+ * cannot reset the backoff.
+ */
+export function reduceMobileConvexAuthRearm(
+  state: MobileConvexAuthRearmState,
+  event: MobileConvexAuthRearmEvent,
+): { state: MobileConvexAuthRearmState; effects: MobileConvexAuthRearmEffect[] } {
+  switch (event.type) {
+    case "observe": {
+      const { observation } = event;
+      if (isMobileConvexAuthStalled(observation)) {
+        if (state.phase === "stalled") return { state, effects: [] };
+        return attemptRearm({ ...state, phase: "stalled" }, event.now);
+      }
+      const settled = !observation.sessionPending && !observation.convexAuthLoading;
+      if (state.phase === "ok" || !settled) return { state, effects: [] };
+      return { state: initialMobileConvexAuthRearmState, effects: [] };
+    }
+    case "tick":
+    case "app-active":
+      return attemptRearm(state, event.now);
+  }
+}
+
+/** Applies one event to the state held in `holder` and returns the effects. */
+export function dispatchMobileConvexAuthRearm(
+  holder: { current: MobileConvexAuthRearmState },
+  event: MobileConvexAuthRearmEvent,
+): MobileConvexAuthRearmEffect[] {
+  const next = reduceMobileConvexAuthRearm(holder.current, event);
+  holder.current = next.state;
+  return next.effects;
+}

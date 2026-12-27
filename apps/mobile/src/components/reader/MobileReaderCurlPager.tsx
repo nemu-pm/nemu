@@ -99,7 +99,8 @@ export function MobileReaderCurlPager({
   isWide: (pageIndex: number) => boolean;
   mode: ReadingMode;
   onEdgeIntent: (intent: "next" | "previous") => void;
-  onSettleFrame: (frame: number) => void;
+  /** `gesture`: the reader's own swipe or drag turned it (not a requested turn). */
+  onSettleFrame: (frame: number, gesture: boolean) => void;
   /** A leaf is turning (overlays wait for the settled page). */
   onTurningChange?: (turning: boolean) => void;
   /**
@@ -234,7 +235,7 @@ export function MobileReaderCurlPager({
       if (!mobileReaderCurlSettleIsCurrent(event, navigationRef.current.token)) return;
       const frame = mobileReaderCurlFrameForSlot(slot, spreadMode);
       setSettledFrame(frame);
-      onSettleFrame(frame);
+      onSettleFrame(frame, event.gesture === true);
     },
     [onSettleFrame, spreadMode],
   );

@@ -1,5 +1,4 @@
-import type { AppLanguage, ChapterSummary } from "@/data/schema";
-import { LOCAL_ARCHIVE_REGISTRY_ID, LOCAL_ARCHIVE_SOURCE_ID } from "./policy";
+import type { AppLanguage } from "@/data/schema";
 import { volumeIdForContentHash } from "./hash";
 
 /** Synced (metadata only): a volume is a chapter of its work. */
@@ -38,19 +37,6 @@ export const LOCAL_ARCHIVE_MISSING_FILE_LABELS: Record<AppLanguage, string> = {
   ja: "このデバイスには読み込まれていません",
 };
 
-/** The source-link identity the existing sync/progress code already understands. */
-export function localArchiveSourceLink(workId: string) {
-  return {
-    registryId: LOCAL_ARCHIVE_REGISTRY_ID,
-    sourceId: LOCAL_ARCHIVE_SOURCE_ID,
-    sourceMangaId: workId,
-  };
-}
-
-export function isLocalArchiveSource(registryId: string): boolean {
-  return registryId === LOCAL_ARCHIVE_REGISTRY_ID;
-}
-
 export function volumeAvailability(
   volumeId: string,
   deviceFiles: readonly LocalArchiveDeviceFile[],
@@ -60,21 +46,6 @@ export function volumeAvailability(
 
 export function liveVolumes(volumes: readonly LocalArchiveVolume[]): LocalArchiveVolume[] {
   return volumes.filter((volume) => volume.removed !== true);
-}
-
-/** Chapters of one work, newest import first (the order the list expects). */
-export function workChapters(
-  workId: string,
-  volumes: readonly LocalArchiveVolume[],
-): ChapterSummary[] {
-  return liveVolumes(volumes)
-    .filter((volume) => volume.workId === workId)
-    .sort((a, b) => b.importedAt - a.importedAt || a.title.localeCompare(b.title))
-    .map((volume) => ({
-      id: volume.volumeId,
-      title: volume.title,
-      dateUploaded: volume.importedAt,
-    }));
 }
 
 export type ImportOutcome =
@@ -115,20 +86,6 @@ export async function registerImportedArchive(
   };
   await storage.saveVolume(volume);
   return { kind: "created", volume };
-}
-
-/** Manual grouping: move a volume into another work. */
-export async function moveVolumeToWork(
-  storage: LocalArchiveStorage,
-  volumeId: string,
-  workId: string,
-  now: number,
-): Promise<LocalArchiveVolume | null> {
-  const volume = liveVolumes(await storage.getVolumes()).find((item) => item.volumeId === volumeId);
-  if (!volume) return null;
-  const moved = { ...volume, workId, updatedAt: Math.max(now, volume.updatedAt + 1) };
-  await storage.saveVolume(moved);
-  return moved;
 }
 
 /** Deleting the file keeps the synced volume (progress stays; it reads "missing-file"). */

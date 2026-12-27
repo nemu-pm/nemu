@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useReducer } from "react";
 import { useTranslation } from "react-i18next";
+import { INITIAL_WELCOME_WIZARD_STATE, reduceWelcomeWizard } from "@nemu/core/welcome-wizard";
 import { useStores } from "@/data/context";
-import { Keys, parseSourceKey } from "@/data/keys";
+import { Keys } from "@/data/keys";
 import { languageStore, type Language } from "@/stores/language";
 import { formatLanguageDisplay } from "@/lib/utils";
+import { runWelcomeInstalls } from "@/lib/welcome-install";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -59,8 +61,6 @@ function WelcomeHeader() {
 }
 
 const WELCOME_COMPLETED_KEY = "nemu:welcome-completed";
-
-type Step = "welcome" | "language" | "sources" | "done";
 
 interface RecommendedSourceRef {
   registryId: string;
@@ -121,12 +121,14 @@ export function WelcomeWizard({ open, onComplete }: WelcomeWizardProps) {
   const { useSettingsStore } = useStores();
   const { installSource, availableSources, loading: sourcesLoading } = useSettingsStore();
   
-  const [step, setStep] = useState<Step>("welcome");
+  // Step order and the install outcome are the shared machine in @nemu/core/welcome-wizard;
+  // this component owns the install run and the completion write.
+  const [wizard, dispatch] = useReducer(reduceWelcomeWizard, INITIAL_WELCOME_WIZARD_STATE);
+  const { step, installing, failedSourceKeys } = wizard;
   const [selectedLanguage, setSelectedLanguage] = useState<Language>(
     () => languageStore?.getState().language ?? "en"
   );
   const [selectedSources, setSelectedSources] = useState<Set<string>>(new Set());
-  const [installing, setInstalling] = useState(false);
   const [skipConfirm, setSkipConfirm] = useState(false);
 
   // Initialize selected sources based on language
@@ -170,51 +172,39 @@ export function WelcomeWizard({ open, onComplete }: WelcomeWizardProps) {
     return formatLanguageDisplay(languages, t, selectedLanguage);
   };
 
+  // Installs what is selected and not yet installed; a failed source keeps
+  // the wizard on this step with the failure shown, and the same button
+  // retries only what is still missing.
   const handleInstallSources = async () => {
-    if (selectedSources.size === 0) {
-      setStep("done");
-      return;
-    }
-
-    setInstalling(true);
-    try {
-      for (const key of selectedSources) {
-        const { registryId, sourceId } = parseSourceKey(key);
-        // Check if already installed
-        const isInstalled = availableSources.find(
-          s => s.registryId === registryId && s.id === sourceId
-        )?.installed;
-        
-        if (!isInstalled) {
-          try {
-            await installSource(registryId, sourceId);
-          } catch (e) {
-            console.error(`Failed to install ${key}:`, e);
-          }
-        }
-      }
-    } finally {
-      setInstalling(false);
-      setStep("done");
-    }
+    dispatch({ type: "install-start" });
+    const failed = await runWelcomeInstalls({
+      selectedSourceKeys: selectedSources,
+      isInstalled: (registryId, sourceId) =>
+        availableSources.find(s => s.registryId === registryId && s.id === sourceId)
+          ?.installed === true,
+      installSource,
+    });
+    dispatch({ type: "install-finished", failedSourceKeys: failed });
   };
 
   const handleNext = () => {
     switch (step) {
       case "welcome":
-        setStep("language");
-        break;
       case "language":
-        setStep("sources");
+        dispatch({ type: "next" });
         break;
       case "sources":
-        handleInstallSources();
+        void handleInstallSources();
         break;
       case "done":
         onComplete();
         break;
     }
   };
+
+  const failedSourceNames = failedSourceKeys
+    .map((key) => availableSources.find((s) => Keys.source(s.registryId, s.id) === key)?.name ?? key)
+    .join(", ");
 
   const handleSkip = () => {
     if (skipConfirm) {
@@ -341,13 +331,27 @@ export function WelcomeWizard({ open, onComplete }: WelcomeWizardProps) {
                   </p>
                 </>
               )}
+              {failedSourceKeys.length > 0 && (
+                <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {t("welcome.sourceInstallFailed")}: {failedSourceNames}
+                </p>
+              )}
             </div>
             <ResponsiveDialogFooter>
               <Button variant="ghost" onClick={handleSkip}>
                 {skipConfirm ? t("welcome.confirmSkip") : t("welcome.skip")}
               </Button>
-              <Button 
-                onClick={handleNext} 
+              {failedSourceKeys.length > 0 && (
+                <Button
+                  variant="outline"
+                  disabled={installing}
+                  onClick={() => dispatch({ type: "skip-install" })}
+                >
+                  {t("welcome.continueWithoutInstalling")}
+                </Button>
+              )}
+              <Button
+                onClick={handleNext}
                 disabled={installing || sourcesLoading || availableSources.length === 0}
               >
                 {installing ? (

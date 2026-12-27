@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+  <!-- Chapter downloads keep running after the app leaves the foreground: a
+       WorkManager worker promoted to a dataSync foreground service. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <!-- The progress notification (Android 13+ asks when the first download starts). -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+  <application>
+    <service
+      android:name="androidx.work.impl.foreground.SystemForegroundService"
+      android:foregroundServiceType="dataSync"
+      tools:node="merge" />
+    <receiver
+      android:name="pm.nemu.mobile.backgrounddownloads.NemuDownloadStopReceiver"
+      android:exported="false" />
+  </application>
+</manifest>

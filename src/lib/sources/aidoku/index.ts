@@ -3,7 +3,7 @@ export { createAidokuMangaSource, type BrowsableSource, type CreateAidokuSourceR
 export { AidokuUrlRegistry, AIDOKU_REGISTRIES } from "./url-registry";
 
 // Re-export from @nemu.pm/aidoku-runtime
-export { extractAix, isAixPackage, loadSource, type AixContents, type AsyncAidokuSource } from "@nemu.pm/aidoku-runtime";
+export { extractAix, loadSource, type AsyncAidokuSource } from "@nemu.pm/aidoku-runtime";
 
 // Re-export types from @nemu.pm/aidoku-runtime for convenience
 export type {
@@ -13,7 +13,6 @@ export type {
   MangaPageResult,
   SourceManifest,
   SourceInfo,
-  DiscoveredSource,
   Filter,
   FilterValue,
   FilterInfo,
@@ -23,4 +22,4 @@ export type {
   HomeComponentValue,
 } from "@nemu.pm/aidoku-runtime";
 
-export { FilterType, MangaStatus, ContentRating, Viewer, CloudflareBlockedError } from "@nemu.pm/aidoku-runtime";
+export { FilterType, MangaStatus, Viewer, CloudflareBlockedError } from "@nemu.pm/aidoku-runtime";

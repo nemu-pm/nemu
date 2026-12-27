@@ -113,10 +113,6 @@ import {
   reportSyncMutationError,
   subscribeSyncRecovery,
 } from "./sync-error-recovery";
-import {
-  getSyncSnapshotRetryAttempt,
-  subscribeSyncSnapshotRetry,
-} from "./snapshot-retry";
 
 const IDB_UI_EVENT_BUFFER_KEY = "nemu:idb-ui-event";
 const SYNC_SNAPSHOT_PAGE_SIZE = 128;
@@ -195,11 +191,11 @@ async function prepareWebSnapshotGeneration(
 }
 
 /**
- * One snapshot run. Remounted (never re-rendered into) when a run has to start
- * over, because the paginated snapshot subscriptions can only be re-driven
- * from page one by fresh `usePaginatedQuery` state.
+ * One snapshot run per mount. The paginated snapshot subscriptions can only be
+ * re-driven from page one by fresh `usePaginatedQuery` state, so a round that
+ * stopped on a hard limit runs again on the next app start.
  */
-function SyncSetupRun() {
+export function SyncSetup() {
   const { t } = useTranslation();
 
   const { isAuthenticated, isLoading } = useConvexAuth();
@@ -711,9 +707,9 @@ function SyncSetupRun() {
     if (snapshotPaginationPlan.status === "budget-exceeded") {
       // Reported through the sync status below as "limit-exceeded" rather than
       // "offline": nothing here recovers on its own, and the round only runs
-      // again on a remount (next app start, or requestSyncSnapshotRetry()).
+      // again on a remount (the next app start).
       console.warn(
-        `[SyncSetup] Snapshot budget exceeded (${snapshotPaginationPlan.key}, ${snapshotPaginationPlan.totalRows} rows, ${snapshotPaginationPlan.totalEstimatedBytes} estimated bytes); sync is paused until it is retried.`,
+        `[SyncSetup] Snapshot budget exceeded (${snapshotPaginationPlan.key}, ${snapshotPaginationPlan.totalRows} rows, ${snapshotPaginationPlan.totalEstimatedBytes} estimated bytes); sync is paused until the next app start.`,
       );
       return;
     }
@@ -1914,19 +1910,4 @@ function SyncSetupRun() {
       </ResponsiveDialog>
     </>
   );
-}
-
-/**
- * SyncSetup keys its run on the retry counter so `requestSyncSnapshotRetry()`
- * (and every fresh app start) restarts a sync round that stopped on a hard
- * limit. Without the remount, an exhausted snapshot budget disabled sync for
- * the entire session with no way back.
- */
-export function SyncSetup() {
-  const attempt = useSyncExternalStore(
-    subscribeSyncSnapshotRetry,
-    getSyncSnapshotRetryAttempt,
-    getSyncSnapshotRetryAttempt,
-  );
-  return <SyncSetupRun key={attempt} />;
 }

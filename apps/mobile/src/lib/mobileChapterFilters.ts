@@ -49,11 +49,10 @@ export function getMobileChapterLanguages(
 }
 
 /**
- * The chapter list as shown: `chapters` arrive newest first in the source's
- * order (`orderMobileChaptersNewestFirst`), so "desc" keeps that order and
- * "asc" reverses it — the web detail page's and Aidoku's "source order".
- * Chapter numbers never reorder it: many sources omit them, and falling back
- * to an id comparison sorted numeric ids lexicographically.
+ * The chapter list as shown: `chapters` arrive newest first, numbered ones in
+ * number order (`orderMobileChaptersNewestFirst`), so "desc" keeps that order
+ * and "asc" reverses it. Never an id comparison, which sorted numeric ids
+ * lexicographically.
  */
 export function filterAndSortMobileChapters(
   chapters: ChapterSummary[],

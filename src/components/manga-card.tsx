@@ -17,10 +17,12 @@ interface MangaCardProps {
   subtitle?: string
   /** Badge text shown on top-right of cover (e.g., "Updated") */
   badge?: string
+  /** Library: the cover is drawn blurred (Blur explicit covers) */
+  coverBlurred?: boolean
   className?: string
 }
 
-export function MangaCard({ to, params, cover, title, subtitle, badge, className }: MangaCardProps) {
+export function MangaCard({ to, params, cover, title, subtitle, badge, coverBlurred, className }: MangaCardProps) {
   return (
     <Link
       to={to}
@@ -42,7 +44,7 @@ export function MangaCard({ to, params, cover, title, subtitle, badge, className
           <CoverImage
             src={cover}
             alt={title}
-            className="size-full object-cover"
+            className={cn("size-full object-cover", coverBlurred && "scale-110 blur-xl")}
           />
           {/* Subtle gradient overlay for depth */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />

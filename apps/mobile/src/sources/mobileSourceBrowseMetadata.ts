@@ -14,19 +14,13 @@ import {
   normalizeMobileSourceListings,
 } from "@/lib/mobileSourceListingsPresentation";
 import {
-  type Listing,
   type MobileSourceExecutorOptions,
   type MobileSourceExecutorRuntime,
 } from "./mobileSourceExecutor";
 import {
-  defaultMobileSourceSessionCache,
   type MobileSourceSessionCache,
+  prepareMobileSourceSession,
 } from "./mobileSourceExecutorCache";
-import {
-  defaultMobileSourceSettings,
-  makeMobileRuntimeSourceKey,
-  normalizeInstalledSource,
-} from "./mobileSourceRuntime";
 import { parseMobileRuntimeSettingsSchema } from "./mobileSourceSettingsSafety";
 
 type MobilePresentedFilter = Filter & {
@@ -346,12 +340,10 @@ export async function fetchMobileSourceBrowseMetadata(
   options: MobileSourceBrowseMetadataOptions = {},
 ): Promise<MobileSourceBrowseMetadataResult> {
   const display = toSearchSourceDisplay(source);
-  const normalized = normalizeInstalledSource(source);
-  const sourceKey = makeMobileRuntimeSourceKey(normalized);
-  const settings = await (
-    options.getSourceSettings ?? defaultMobileSourceSettings
-  )(sourceKey, source);
-  const cache = options.sessionCache ?? defaultMobileSourceSessionCache;
+  const { normalized, settings, cache } = await prepareMobileSourceSession(
+    source,
+    options,
+  );
 
   return cache.withSession(
     normalized,

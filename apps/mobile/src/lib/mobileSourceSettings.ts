@@ -5,14 +5,40 @@ import {
   MAX_CORE_SETTING_DEPTH,
   MAX_CORE_SETTING_NODES,
   MAX_CORE_SETTING_OPTIONS,
+  MAX_SOURCE_SETTING_VALUE_ARRAY_ITEMS,
+  MAX_SOURCE_SETTING_VALUES_STRING_CHARS,
   countCoreSettings,
-  extractCoreSettingDefaults,
   flattenCoreSettings,
   formatSettingDisplayValue,
   isCoreSettingVisible,
   mergeCoreSettingValues,
   sanitizeSourceSettingValues,
 } from "@nemu/core";
+
+/**
+ * A list setting's add field: the trimmed draft, the characters the stored
+ * list still has room for, and whether the draft can be added now.
+ */
+export function getMobileSourceSettingListDraft(
+  settingKey: string,
+  items: readonly string[],
+  draft: string,
+  disabled: boolean,
+) {
+  const trimmedDraft = draft.trim();
+  const remainingListStringChars = Math.max(
+    0,
+    MAX_SOURCE_SETTING_VALUES_STRING_CHARS -
+      settingKey.length -
+      items.reduce((total, item) => total + item.length, 0),
+  );
+  const listIsFull =
+    items.length >= MAX_SOURCE_SETTING_VALUE_ARRAY_ITEMS ||
+    remainingListStringChars === 0;
+  const draftIsTooLong = trimmedDraft.length > remainingListStringChars;
+  const addDisabled = disabled || !trimmedDraft || listIsFull || draftIsTooLong;
+  return { trimmedDraft, remainingListStringChars, addDisabled };
+}
 
 export type MobileSourceSettingFeatureFlags = Record<string, boolean>;
 
@@ -103,18 +129,6 @@ export function canSelectMobileSourceSettingOption({
   disabled: boolean;
 }): boolean {
   return !selected && !disabled;
-}
-
-export function canRunMobileSourceTextSettingBlurFeedback({
-  initialValue,
-  currentValue,
-  disabled,
-}: {
-  initialValue: string | null;
-  currentValue: string;
-  disabled: boolean;
-}): boolean {
-  return !disabled && initialValue !== null && initialValue !== currentValue;
 }
 
 /**

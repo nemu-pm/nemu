@@ -45,3 +45,43 @@ export function isJapaneseSource(ctx: ReaderPluginContext): boolean {
   return isJapaneseEnabled(ctx, settings.enableForAllLanguages)
 }
 
+/**
+ * Fetch a page image and crop one detected box (with a 10px margin) to a JPEG
+ * object URL for the floating popout preview. Null when the crop is empty or
+ * no 2D context is available.
+ */
+export async function cropPopoutImage(
+  imageUrl: string,
+  box: { x1: number; y1: number; x2: number; y2: number }
+): Promise<{ url: string; width: number; height: number } | null> {
+  const res = await fetch(imageUrl)
+  if (!res.ok) throw new Error(`Failed to fetch image for popout: ${res.status} ${res.statusText}`)
+  const sourceBlob = await res.blob()
+  const bitmap = await createImageBitmap(sourceBlob)
+
+  const padding = 10
+  const cropX = Math.max(0, box.x1 - padding)
+  const cropY = Math.max(0, box.y1 - padding)
+  const cropWidth = Math.min(bitmap.width - cropX, box.x2 - box.x1 + padding * 2)
+  const cropHeight = Math.min(bitmap.height - cropY, box.y2 - box.y1 + padding * 2)
+  if (cropWidth <= 1 || cropHeight <= 1) return null
+
+  const canvas = document.createElement('canvas')
+  canvas.width = cropWidth
+  canvas.height = cropHeight
+  const ctx2d = canvas.getContext('2d')
+  if (!ctx2d) return null
+  ctx2d.drawImage(bitmap, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight)
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('Failed to create blob'))),
+      'image/jpeg',
+      0.9
+    )
+  })
+
+  const url = URL.createObjectURL(blob)
+  bitmap.close()
+  return { url, width: cropWidth, height: cropHeight }
+}

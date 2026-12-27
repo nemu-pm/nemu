@@ -14,8 +14,6 @@ import {
   presentMobileLiveSearchGroup,
   resolveMobileLiveSearchSourceConcurrency,
   searchMobileSource,
-  searchMobileSources,
-  selectInstalledSourcesForSearch,
   sortMobileLiveSearchGroupsBySimilarity,
 } from "./mobileSourceSearch";
 import type {
@@ -169,58 +167,6 @@ describe("mobile source search", () => {
     });
   });
 
-  test("selects installed sources using the saved search source selection", () => {
-    const sources = [
-      installedSource({ id: "aidoku-community:en.alpha", sourceId: "en.alpha" }),
-      installedSource({ id: "aidoku-community:en.beta", sourceId: "en.beta" }),
-    ];
-
-    expect(selectInstalledSourcesForSearch(sources, ["aidoku-community:en.beta"])).toEqual([
-      sources[1],
-    ]);
-    expect(selectInstalledSourcesForSearch(sources, null)).toEqual(sources);
-  });
-
-  test("never executes unsupported installed source kinds", () => {
-    const supported = installedSource({
-      id: "aidoku-community:en.alpha",
-      sourceId: "en.alpha",
-    });
-    const unsupported = installedSource({
-      id: "tachiyomi:en.beta",
-      registryId: "tachiyomi",
-      sourceKind: "tachiyomi",
-      sourceId: "en.beta",
-    });
-
-    expect(selectInstalledSourcesForSearch([supported, unsupported], null)).toEqual([
-      supported,
-    ]);
-    expect(
-      selectInstalledSourcesForSearch([supported, unsupported], [unsupported.id]),
-    ).toEqual([]);
-  });
-
-  test("never searches a disabled installed source", () => {
-    const enabled = installedSource({
-      id: "aidoku-community:en.alpha",
-      sourceId: "en.alpha",
-    });
-    const off = installedSource({
-      id: "aidoku-community:en.beta",
-      sourceId: "en.beta",
-      disabled: true,
-    });
-
-    expect(selectInstalledSourcesForSearch([enabled, off], null)).toEqual([
-      enabled,
-    ]);
-    // A stale selection that still names the disabled source must not revive it.
-    expect(
-      selectInstalledSourcesForSearch([enabled, off], [off.id]),
-    ).toEqual([]);
-  });
-
   test("blocks unsupported sources at the single-source execution boundary", async () => {
     const source = installedSource({
       id: "tachiyomi:en.beta",
@@ -263,17 +209,6 @@ describe("mobile source search", () => {
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(settingsCalls).toBe(0);
-  });
-
-  test("selects installed sources when saved selection uses a source alias", () => {
-    const source = installedSource({
-      id: "aidoku-community:registry-id",
-      sourceId: "manifest.id",
-    });
-
-    expect(selectInstalledSourcesForSearch([source], ["aidoku-community:manifest.id"])).toEqual([
-      source,
-    ]);
   });
 
   test("scores normalized title similarity", () => {
@@ -695,153 +630,6 @@ describe("mobile source search", () => {
     ]);
   });
 
-  test("searches each source with title-pool language query and sorts by the full pool", async () => {
-    const observedSearches: Array<{ sourceKey: string; query: string | null }> = [];
-    const bridge: MobileAidokuExecutorBridge = {
-      async loadSource(input) {
-        return {
-          status: "ready",
-          runtime: "native-aidoku",
-          source: {
-            ...makeExecutorSource(({ query }) => {
-              observedSearches.push({ sourceKey: input.sourceKey, query });
-            }),
-            async getSearchMangaList(query) {
-              observedSearches.push({ sourceKey: input.sourceKey, query });
-              return {
-                entries:
-                  input.sourceKey.endsWith("::aidoku-community:ja.example")
-                    ? [
-                        { key: "ja-period", title: "ブルーピリオド" },
-                        { key: "ja-lock", title: "ブルーロック" },
-                      ]
-                    : [
-                        { key: "en-period", title: "Blue Period" },
-                        { key: "en-lock", title: "Blue Lock" },
-                      ],
-                hasNextPage: false,
-              };
-            },
-          },
-        };
-      },
-    };
-    const titlePool = {
-      en: ["Blue Lock"],
-      ja: ["ブルーロック"],
-      zh: [],
-      all: ["Blue Lock", "ブルーロック"],
-    };
-
-    const groups = await searchMobileSources(
-      [
-        installedSource({
-          sourceId: "en.example",
-          name: "English",
-          languages: ["en"],
-        }),
-        installedSource({
-          sourceId: "ja.example",
-          name: "Japanese",
-          languages: ["ja"],
-        }),
-      ],
-      "Blue Lock",
-      null,
-      {
-        titlePool,
-        executor: {
-          bridge,
-          readBytes: async (key) =>
-            key.endsWith(":ja.example")
-              ? makeAixPackage("ja.example", "ja")
-              : makeAixPackage("en.example", "en"),
-        },
-      }
-    );
-
-    expect(observedSearches).toEqual([
-      { sourceKey: "local::aidoku-community:en.example", query: "Blue Lock" },
-      { sourceKey: "local::aidoku-community:ja.example", query: "ブルーロック" },
-    ]);
-    expect(
-      groups.map((group) =>
-        group.status === "ready" ? group.items.map((item) => item.id) : []
-      )
-    ).toEqual([
-      ["en-lock", "en-period"],
-      ["ja-lock", "ja-period"],
-    ]);
-  });
-
-  test("keeps successful source search groups when another source fails", async () => {
-    const bridge: MobileAidokuExecutorBridge = {
-      async loadSource(input) {
-        return {
-          status: "ready",
-          runtime: "native-aidoku",
-          source: {
-            ...makeExecutorSource(),
-            async getSearchMangaList(query) {
-              if (input.sourceKey.endsWith("::aidoku-community:bad.example")) {
-                throw new Error("source search failed");
-              }
-              return {
-                entries: [
-                  {
-                    key: "lock",
-                    title: query ? `Result ${query}` : "Result",
-                  },
-                ],
-                hasNextPage: false,
-              };
-            },
-          },
-        };
-      },
-    };
-
-    const groups = await searchMobileSources(
-      [
-        installedSource({
-          sourceId: "good.example",
-          name: "Good",
-          languages: ["en"],
-        }),
-        installedSource({
-          sourceId: "bad.example",
-          name: "Bad",
-          languages: ["en"],
-        }),
-      ],
-      "Blue Lock",
-      null,
-      {
-        executor: {
-          bridge,
-          readBytes: async (key) =>
-            key.endsWith(":bad.example")
-              ? makeAixPackage("bad.example", "en")
-              : makeAixPackage("good.example", "en"),
-        },
-      }
-    );
-
-    expect(groups).toMatchObject([
-      {
-        status: "ready",
-        source: { name: "Good" },
-        items: [{ id: "lock", title: "Result Blue Lock" }],
-      },
-      {
-        status: "blocked",
-        source: { name: "Bad" },
-        reason: "search-failed",
-        detail: "source search failed",
-      },
-    ]);
-  });
-
   test("passes page and filters into a live source search", async () => {
     const observedSearches: Array<{
       query: string | null;
@@ -883,21 +671,6 @@ describe("mobile source search", () => {
         query: null,
         page: 3,
         filters,
-      },
-    ]);
-  });
-
-  test("returns blocked groups when the executor cannot load", async () => {
-    await expect(
-      searchMobileSources([installedSource()], "blue", null, {
-        executor: {
-          readBytes: async () => makeAixPackage(),
-        },
-      })
-    ).resolves.toMatchObject([
-      {
-        status: "blocked",
-        reason: "native-bridge-missing",
       },
     ]);
   });

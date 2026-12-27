@@ -36,7 +36,7 @@ import {
   shouldApplySiblingSplitPlan,
   shouldMarkMissing,
 } from '@nemu/core/dual-reader';
-import type { MultiDhash, SecondaryMatch } from '@nemu/core/dual-reader';
+import type { DualReadDebugSnapshot, MultiDhash, SecondaryMatch } from '@nemu/core/dual-reader';
 import { findBestSecondaryMatch, updateDriftDelta } from '@nemu/core/dual-reader';
 import { isDualReadDebugEnabled } from '@nemu/core/dual-reader';
 import type { SecondaryRenderPlan } from '@nemu/core/dual-reader';
@@ -44,7 +44,7 @@ import { buildAlignmentQueue, getAlignmentPlanSignature } from '@nemu/core/dual-
 import { buildAlignmentOptions } from '@nemu/core/dual-reader';
 import { useDualReadStore, type DualReadFabPosition, type DualReadSide } from './store';
 import { useDualReadPluginSettingsStore } from './settings';
-import { useDualReadDebugStore, type DualReadDebugSnapshot } from './debug-store';
+import { useDualReadDebugStore } from './debug-store';
 import type { Chapter, Page } from '@/lib/sources/types';
 import {
   clearDualReadWorkerCache,

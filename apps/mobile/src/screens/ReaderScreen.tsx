@@ -14,7 +14,6 @@ import {
   pageCurlAvailable,
   pageSlideAvailable,
   pagePushAvailable,
-  VerticalBarBehavior,
   WindowLayoutObserver,
 } from "../../modules/nemu-window-layout";
 import { useMobileExploreZoomLandsAt } from "@/components/explore/mobileExploreZoomLanded";
@@ -247,11 +246,9 @@ import {
 import { ReaderChapterDivider } from "@/components/reader/ReaderChapterDivider";
 import {
   buildMobileReaderPagedStrip,
-  isMobileReaderPagedStripPlaceholderKey,
   mobileReaderPagedStripCrossing,
   mobileReaderPagedStripFrameBase,
   mobileReaderPagedStripLocate,
-  mobileReaderPagedStripLocatePage,
   mobileReaderPagedStripPlaceholderKey,
   sameMobileReaderPagedStripFrames,
   shouldWarmMobileReaderPagedStripPrevious,
@@ -320,6 +317,11 @@ import {
   readerSideBarColumnRect,
 } from "@/components/reader/readerTapZones";
 import {
+  ReaderBrightnessIndicator,
+  useReaderBrightnessSwipe,
+  type ReaderBrightnessIndicatorHandle,
+} from "@/components/reader/ReaderBrightnessSwipe";
+import {
   ReaderPairingShiftToast,
   type ReaderPairingShiftToastState,
 } from "@/components/reader/ReaderPairingShiftToast";
@@ -376,11 +378,9 @@ import { useMobileDataStore } from "@/data/mobileDataContext";
 import { emitMobileDataChanged } from "@/data/mobileDataEvents";
 import {
   makeChapterProgressId,
-  makeMangaProgressId,
   type ChapterSummary,
   type InstalledSource,
   type LocalChapterProgress,
-  type LocalMangaProgress,
 } from "@/data/schema";
 import { formatChapterRowLabel, formatChapterRowTitle, formatChapterTitle } from "@/lib/formatChapter";
 import { getMobileChapterVolumeHeaders } from "@/lib/mobileExploreChapterList";
@@ -396,6 +396,7 @@ import {
   useMobileLanguageSettings,
   useMobileReaderPlugins,
   useReadingMode,
+  useMobileReaderPageSpacing,
 } from "@/data/mobileHooks";
 import { useMobileReaderTitleReadingMode } from "@/data/useMobileReaderTitleReadingMode";
 import {
@@ -564,9 +565,9 @@ import {
 } from "@/lib/mobileReaderPagePrefetch";
 import { createMobileReaderLivePageStore, mobileReaderLivePageIndex } from "@/lib/mobileReaderLivePage";
 import {
-  MOBILE_READER_SCROLL_PAGE_SPACING,
   MOBILE_READER_SCROLL_SIDE_MARGIN,
   mobileReaderScrollPageGaps,
+  mobileReaderScrollPageSpacing,
   mobileReaderScrollSideMargin,
 } from "@/lib/mobileReaderScrollPresentation";
 import {
@@ -621,6 +622,7 @@ import {
   mobileReaderScreenOptions,
 } from "@/lib/mobileReaderRouteOptions";
 import { useMobileConnectivity } from "@/lib/useMobileConnectivity";
+import { useMobileJapaneseLearningPackPrefetch } from "@/lib/useMobileJapaneseLearningPackPrefetch";
 import {
   READER_CHROME_MATERIAL_CURVE,
   readerChromeHasScrubber,
@@ -712,6 +714,7 @@ import {
   type MobileImageSize,
 } from "@/lib/mobileJapaneseLearningOverlay";
 import {
+  createMobileReaderRestoredPageProcessor,
   refreshMobileReaderPages,
   resolveMobileReaderChapterIndex,
   type MobileReaderPage,
@@ -755,6 +758,9 @@ import {
   applyMobileSourcePackageHydration,
   type MobileSourcePackageHydration,
 } from "@/sources/mobileSourcePackageLoader";
+import { mobileDownloads } from "@/lib/downloads/mobileDownloads";
+import { getMobileReaderOfflineChapterState } from "@/lib/mobileReaderOfflineChapter";
+import { mobileDownloadChapterKey } from "@/lib/downloads/mobileDownloadPaths";
 import type {
   MobileReaderPluginId,
   MobileReaderPluginState,
@@ -1641,8 +1647,13 @@ export function ReaderScreen() {
     processPageImages,
     setProcessPageImages,
   } = useReadingMode();
+  const readerSourceViewerKey = makeMobileSourceDetailCacheKey(registryId, sourceId, mangaId);
+  const {
+    spacing: readerPageSpacing,
+    setSpacing: setReaderPageSpacing,
+  } = useMobileReaderPageSpacing(readerSourceViewerKey);
   const { mode, setMode } = useMobileReaderTitleReadingMode(
-    makeMobileSourceDetailCacheKey(registryId, sourceId, mangaId),
+    readerSourceViewerKey,
     readerDefaultMode,
   );
   const {
@@ -1651,6 +1662,8 @@ export function ReaderScreen() {
     setKeepAwake: setReaderKeepAwake,
     pageTurnHaptics: readerPageTurnHaptics,
     setPageTurnHaptics: setReaderPageTurnHaptics,
+    brightnessSwipe: readerBrightnessSwipe,
+    setBrightnessSwipe: setReaderBrightnessSwipe,
     outerDisplayView: readerOuterDisplayView,
     outerDisplayViewKnown: readerOuterDisplayViewKnown,
     setOuterDisplayView: setReaderOuterDisplayView,
@@ -1664,6 +1677,9 @@ export function ReaderScreen() {
     setFitMode: setReaderFitMode,
   } = useReaderDisplayPrefs();
   const readerConnectivity = useMobileConnectivity();
+  // Read by the page request's failure paths, which outlive the render.
+  const readerOfflineRef = useRef(readerConnectivity.offline);
+  readerOfflineRef.current = readerConnectivity.offline;
   const readerPlugins = useMobileReaderPlugins();
   const installedReaderSources = useInstalledSources({ includeLocalArchive: true });
   // The gallery's own handle (list rows and list offsets) ...
@@ -3608,6 +3624,20 @@ export function ReaderScreen() {
         .onStart(() => readerTwoFingerDoubleTapRef.current()),
     [],
   );
+  const readerBrightnessIndicatorRef = useRef<ReaderBrightnessIndicatorHandle | null>(null);
+  const readerBrightnessPan = useReaderBrightnessSwipe({
+    enabled: readerBrightnessSwipe && !readerCoverViewShown,
+    leftInset: insets.left,
+    height: readerStageHeight,
+    indicatorRef: readerBrightnessIndicatorRef,
+  });
+  const readerStageGesture = useMemo(
+    () =>
+      readerBrightnessPan
+        ? Gesture.Simultaneous(readerTwoFingerDoubleTap, readerBrightnessPan)
+        : readerTwoFingerDoubleTap,
+    [readerBrightnessPan, readerTwoFingerDoubleTap],
+  );
   // What the user chose: changing it re-pairs the whole chapter around the
   // page they are on (that page leads, Komikku-style).
   const readerPairingChoiceKey = `${readerSpreadPairing}:${readerPairingShiftApplied.shift ? "shift" : readerPairingShiftApplied.fallbackShift ? "learned" : "base"}`;
@@ -3941,7 +3971,6 @@ export function ReaderScreen() {
     && readerWindowLayout.divisions.length > 0
     && readerPose.posture === "flat"
   );
-  const readerSourceViewerKey = makeMobileSourceDetailCacheKey(registryId, sourceId, mangaId);
   const readerImageWidth = pagedMode
     ? isTwoPageMode
       ? Math.max(1, readerSafeContentWidth / 2)
@@ -3957,8 +3986,10 @@ export function ReaderScreen() {
         : [],
     [currentSegmentedImage, pageCount, readerImageWidth],
   );
-  // Vertical list spacing: webtoon strips meet edge to edge, ordinary pages
-  // keep 8pt; a 100% page width has no side margin. Paged mode ignores both.
+  // Automatic vertical list spacing: webtoon strips meet edge to edge; ordinary pages
+  // keep 8pt and a side margin below a 100% page width, neither at 100%.
+  // Paged mode ignores both.
+  const readerScrollPageSpacing = mobileReaderScrollPageSpacing(activeScrollWidthPct);
   const readerScrollPageGaps = useMemo(
     () =>
       galleryPagedMode
@@ -3969,11 +4000,16 @@ export function ReaderScreen() {
             readerSourceViewer?.key === readerSourceViewerKey
               ? readerSourceViewer.viewer
               : null,
+            pagedMode ? "auto" : readerPageSpacing,
+            readerScrollPageSpacing,
           ),
     [
       displayedPages.length,
+      readerPageSpacing,
       galleryPagedMode,
+      pagedMode,
       readerPageSizeAt,
+      readerScrollPageSpacing,
       readerSourceViewer,
       readerSourceViewerKey,
     ],
@@ -4018,7 +4054,7 @@ export function ReaderScreen() {
     const layout = buildMobileReaderScrollLayout(
       ratios.map((ratio) => readerImageWidth * ratio),
       readerScrollPageGaps,
-      MOBILE_READER_SCROLL_PAGE_SPACING,
+      readerScrollPageSpacing,
       // Real heights: decoded now or earlier this session. A size the source
       // reported may still differ from the decoded picture.
       displayedPages.map(
@@ -4041,6 +4077,7 @@ export function ReaderScreen() {
     readerPageSizeAt,
     readerScrollLayoutEnabled,
     readerScrollPageGaps,
+    readerScrollPageSpacing,
   ]);
   const scrollingPageEstimatedHeight = readerImageWidth * 1.45;
   const scrollingPageOffsetForIndex = useCallback(
@@ -4059,11 +4096,11 @@ export function ReaderScreen() {
       }
       // Each page's gap sits above it, the target page's own gap included.
       for (let index = 1; index <= targetIndex; index += 1) {
-        offset += readerScrollPageGaps?.[index] ?? MOBILE_READER_SCROLL_PAGE_SPACING;
+        offset += readerScrollPageGaps?.[index] ?? readerScrollPageSpacing;
       }
       return offset;
     },
-    [pageCount, readerScrollLayout, readerScrollPageGaps, scrollingPageEstimatedHeight],
+    [pageCount, readerScrollLayout, readerScrollPageGaps, readerScrollPageSpacing, scrollingPageEstimatedHeight],
   );
   const readyFetchedAt =
     pagesState.status === "ready" ? pagesState.fetchedAt : 0;
@@ -4239,8 +4276,14 @@ export function ReaderScreen() {
       );
       return buildMobileReaderScrollLayout(
         ratios.map((ratio) => readerImageWidth * ratio),
-        mobileReaderScrollPageGaps(count, sizeAt, readerStripViewer),
-        MOBILE_READER_SCROLL_PAGE_SPACING,
+        mobileReaderScrollPageGaps(
+          count,
+          sizeAt,
+          readerStripViewer,
+          readerPageSpacing,
+          readerScrollPageSpacing,
+        ),
+        readerScrollPageSpacing,
         segment.pages.map((page) => {
           const identity = readerPageIdentityForChapter(segment.chapter.id, page);
           return readerImageSizes.has(identity) || recallMobileReaderPageNaturalSize(identity) != null;
@@ -4249,10 +4292,12 @@ export function ReaderScreen() {
     });
     return combineMobileReaderStripLayouts(readerStripRows, layouts);
   }, [
+    readerPageSpacing,
     readerImageSizes,
     readerImageWidth,
     readerPageIdentityForChapter,
     readerScrollLayout,
+    readerScrollPageSpacing,
     readerStrip,
     readerStripPageSize,
     readerStripRows,
@@ -5369,7 +5414,10 @@ export function ReaderScreen() {
   // the list at their real heights.
   readerStripLoadChapterRef.current = async (target) => {
     const installedSource = selectedInstalledSource;
-    if (!installedSource) return null;
+    const downloaded = await mobileDownloads
+      .loadDownloadedChapter({ registryId, sourceId, mangaId, chapterId: target.id })
+      .catch(() => null);
+    if (!installedSource && !downloaded) return null;
     const sizes = loadMobileReaderPageSizes(
       makeMobileReaderPageSizeChapterKey({
         registryId: routeRef.registryId,
@@ -5385,9 +5433,23 @@ export function ReaderScreen() {
       chapterId: target.id,
       processPageImages,
     });
-    const prefetched = mobileReaderPagesPrefetchCache.take(pageListCacheKey);
-    let result: MobileReaderPagesRefresh | null = prefetched ? await prefetched : null;
-    if (!result) {
+    const prefetched = downloaded ? null : mobileReaderPagesPrefetchCache.take(pageListCacheKey);
+    let result: MobileReaderPagesRefresh | null = downloaded
+      ? {
+          status: "ready",
+          runtime: "native-aidoku",
+          pages: downloaded.pages,
+          chapters: downloaded.chapters,
+          chapterIndexStatus: downloaded.chapters.length ? "ready" : "unavailable",
+          chapter: downloaded.chapter,
+          fetchedAt: downloaded.fetchedAt,
+        }
+      : prefetched
+        ? await prefetched
+        : null;
+    // Offline, a neighbour that is neither downloaded nor prefetched has no
+    // answer to wait for: the chapter's own open says it is not downloaded.
+    if (!result && installedSource && !readerOfflineRef.current) {
       // A source call in the opening window of a cache-painted open would boot
       // a cold sandbox under the cover's fade: it waits for the fade to end.
       await waitForReaderOpeningWindow(readerOpeningGateRef.current, {
@@ -5402,13 +5464,15 @@ export function ReaderScreen() {
         priority: "normal",
       });
     }
+    if (!result) return null;
     for (const [pageId, size] of (await sizes) ?? []) {
       const stableKey = readerStablePageSizeKeyForChapter(target.id, { id: pageId });
       if (!recallMobileReaderPageNaturalSize(stableKey)) {
         rememberMobileReaderPageNaturalSize(stableKey, size);
       }
     }
-    if (result.status === "ready" && result.pages.length > 0) {
+    // Downloaded pages are this device's files: never the page-list cache's.
+    if (!downloaded && result.status === "ready" && result.pages.length > 0) {
       const cacheableChapters = resolveMobileReaderChapterIndex({
         chapterIndexStatus: result.chapterIndexStatus,
         chapters: result.chapters,
@@ -5759,6 +5823,7 @@ export function ReaderScreen() {
       resetJapaneseLearningChat();
     }
   }, [japaneseLearningPluginEnabled, resetJapaneseLearningChat]);
+  useMobileJapaneseLearningPackPrefetch(japaneseLearningPluginEnabled === true);
 
   useEffect(() => {
     return () => {
@@ -6160,6 +6225,12 @@ export function ReaderScreen() {
     noteReaderStripGate,
     recheckReaderStripPrevious,
   ]);
+  // A swipe on the native pager (curl, slide, push): its drags never reach
+  // the list's scroll begin, so the turn is noted as it settles — a swipe
+  // back from p1 onto the chapter before (or its placeholder) crosses.
+  const noteReaderPagerGestureTurn = useCallback(() => {
+    noteReaderStripGate({ kind: "user-gesture" });
+  }, [noteReaderStripGate]);
   /** Seamless scroll: the chapter just opened was scrolled into (mid-scroll). */
   const readerStripCrossedIntoRef = useRef<string | null>(null);
   useEffect(() => {
@@ -8388,28 +8459,23 @@ export function ReaderScreen() {
 
     void (async () => {
       let restoredPersistedPageList = false;
+      let processRestoredPageList: (() => Promise<void>) | null = null;
       try {
         const installedSource = selectedInstalledSource;
-
-        if (!installedSource) {
-          if (readerPagesRequestRunRef.current === requestRun) {
-            setPagesState({
-              status: "blocked",
-              pages: [],
-              detail: effectStrings.reader.sourcePackageUnavailable,
-            });
-          }
-          return;
-        }
 
         const pageSizeChapterKey = readerPageSizeChapterKeyRef.current;
         const stablePageSizeKeyFor = readerStablePageSizeKeyForRef.current;
         const sourceImageProcessorKey = `${registryId}:${sourceId}`;
+        // A downloaded chapter reads from its own files: no source, no network.
+        const downloadedRead = mobileDownloads
+          .loadDownloadedChapter({ registryId, sourceId, mangaId, chapterId })
+          .catch(() => null);
         const [persisted, persistedPageSizes, sourceImageProcessor] = await Promise.all([
           loadMobileReaderPageListCache(pageListCacheKey),
           loadMobileReaderPageSizes(pageSizeChapterKey),
           loadMobileReaderSourceImageProcessor(sourceImageProcessorKey).catch(() => null),
         ]);
+        const downloaded = await downloadedRead;
         // The source's own answer about processing its images: remembered
         // for the source, for page lists saved before it was recorded.
         const noteSourceImageProcessor = (imageProcessor: boolean | undefined) => {
@@ -8425,6 +8491,33 @@ export function ReaderScreen() {
             rememberMobileReaderPageNaturalSize(stableKey, size);
           }
         }
+        if (downloaded) {
+          if (readerPagesRequestRunRef.current !== requestRun) return;
+          readerOpenPaintedFromCacheRef.current = true;
+          readerPagesLoadedKeyRef.current = pagesRequestKey;
+          setPagesState({
+            status: "ready",
+            pages: downloaded.pages,
+            // The page-list cache's index is the newer one when it has one.
+            chapters: persisted?.chapters.length ? persisted.chapters : downloaded.chapters,
+            detail: formatReaderLoadedPages(downloaded.pages.length, effectStrings),
+            fetchedAt: downloaded.fetchedAt,
+            chapter: downloaded.chapter,
+          });
+          return;
+        }
+
+        if (!installedSource) {
+          if (readerPagesRequestRunRef.current === requestRun) {
+            setPagesState({
+              status: "blocked",
+              pages: [],
+              detail: effectStrings.reader.sourcePackageUnavailable,
+            });
+          }
+          return;
+        }
+
         // The source's answer, when it is the very list already painted from
         // the cache, keeps the cache's `fetchedAt`: no second remount.
         const fetchedAtFor = (fetched: {
@@ -8462,6 +8555,31 @@ export function ReaderScreen() {
             fetchedAt: persisted.fetchedAt,
             chapter: persisted.chapter,
           });
+          // When the source cannot refresh the painted list (offline, or its
+          // request failed), its pages still need a processor or they wait as
+          // plates for good: a page on disk shows, one that is not fails with
+          // Retry (and comes back with the network, as any failed page does).
+          processRestoredPageList = async () => {
+            const pageProcessor = await createMobileReaderRestoredPageProcessor(
+              installedSource,
+              restoredPages,
+              {
+                getSourceSettings: getReaderSourceSettings,
+                processPageImages,
+                imageProcessor:
+                  resolveReaderImageProcessor({
+                    listed: persisted.imageProcessor,
+                    sourceRecord: sourceImageProcessor,
+                  }).imageProcessor === true,
+              },
+            ).catch(() => undefined);
+            if (!pageProcessor || readerPagesRequestRunRef.current !== requestRun) return;
+            setPagesState((current) =>
+              current.status === "ready" && !current.pageProcessor
+                ? { ...current, pageProcessor }
+                : current,
+            );
+          };
         }
 
         // A background chapter-turn prefetch (started while the previous
@@ -8475,6 +8593,21 @@ export function ReaderScreen() {
             processPageImages,
           }),
         );
+        // Offline with neither this chapter's files nor a page list to paint:
+        // the source cannot answer, so say so now instead of after its
+        // requests time out. The reader retries it once the network is back.
+        if (!persisted && !prefetched && readerOfflineRef.current) {
+          setPagesState({ ...getMobileReaderOfflineChapterState(effectStrings), pages: [] });
+          return;
+        }
+        // Offline with the list painted from the cache: the source cannot
+        // answer (nor a prefetch started at the tap), so its pages resolve
+        // now instead of after its requests time out.
+        if (processRestoredPageList && readerOfflineRef.current) {
+          void prefetched?.then(disposeMobileReaderPagesPrefetchResult);
+          await processRestoredPageList();
+          return;
+        }
         let refreshed: MobileReaderPagesRefresh | null = null;
         if (prefetched) {
           // The title / source page starts this prefetch at the tap, so it
@@ -8535,6 +8668,10 @@ export function ReaderScreen() {
         }
 
         if (readerPagesRequestRunRef.current !== requestRun) return;
+        if (refreshed.status === "blocked" && readerOfflineRef.current) {
+          setPagesState({ ...getMobileReaderOfflineChapterState(effectStrings), pages: [] });
+          return;
+        }
         if (refreshed.status === "blocked") {
           // The executor's refusal detail is an English log line (for a
           // disabled source it carries the `[source-disabled]` marker); the
@@ -8628,7 +8765,10 @@ export function ReaderScreen() {
         }));
       } catch (nextError) {
         if (readerPagesRequestRunRef.current !== requestRun) return;
-        if (restoredPersistedPageList) return;
+        if (restoredPersistedPageList) {
+          await processRestoredPageList?.();
+          return;
+        }
         cloudflareSheetRef.current?.reportError(nextError, {
           sourceKey: selectedInstalledSource
             ? makeMobileRuntimeSourceKey(
@@ -8647,6 +8787,10 @@ export function ReaderScreen() {
             ...getMobileReaderLockedChapterState(effectStrings),
             pages: [],
           });
+          return;
+        }
+        if (readerOfflineRef.current) {
+          setPagesState({ ...getMobileReaderOfflineChapterState(effectStrings), pages: [] });
           return;
         }
         const presentation = getMobileSourceErrorPresentation(
@@ -8704,6 +8848,14 @@ export function ReaderScreen() {
 
     const installedSource = selectedInstalledSource;
     if (!installedSource) return;
+    // A downloaded next chapter opens from its files: nothing to warm up.
+    if (
+      mobileDownloads.getState().chapters[
+        mobileDownloadChapterKey({ registryId, sourceId, mangaId, chapterId: nextChapter.id })
+      ]
+    ) {
+      return;
+    }
 
     const timeout = setTimeout(() => {
       try {
@@ -13515,7 +13667,7 @@ export function ReaderScreen() {
           zoomedReaderPageId === currentDisplayedPageKey
         }
         tapGesturesEnabled={!readerStageTapOwned && !readerCoverViewShown}
-        stageGesture={readerTwoFingerDoubleTap}
+        stageGesture={readerStageGesture}
         pagedMode={galleryPagedMode}
         fitClip={readerFitClip}
         pageTurnAccessibilityEnabled={
@@ -13535,6 +13687,7 @@ export function ReaderScreen() {
         renderScrollRow={readerStrip ? renderReaderStripRow : undefined}
         renderImageSegment={renderReaderImageSegment}
         scrollPageGaps={readerStripLayout?.gaps ?? readerScrollPageGaps}
+        scrollSpacing={pagedMode ? undefined : readerPageSpacing}
         scrollPageRenderEpoch={readerScrollPageRenderEpoch}
         scrollPageRenderKeys={readerStripRenderKeys ?? readerScrollPageRenderKeys}
         scrollSideMargin={readerScrollSideMargin}
@@ -13568,6 +13721,7 @@ export function ReaderScreen() {
         pageTurnTransition={readerPageTurnTransition}
         pageBackgroundFor={readerPageBackgroundFor}
         onPageTurningChange={setReaderPageTurning}
+        onPagerGestureTurn={noteReaderPagerGestureTurn}
         pageOverlaysMounted={japaneseLearningDetections.length > 0}
         isWidePage={readerPagedGallery ? readerPagedIsWidePage : readerIsWidePage}
         pageFrameSize={readerPagedGallery ? readerPagedPageFrameSize : getReaderImageFrameSize}
@@ -13725,6 +13879,10 @@ export function ReaderScreen() {
           visible={readerDisplaySettingsOpen && !endOfChapterPromptVisible}
           mode={mode}
           activeScrollWidthPct={activeScrollWidthPct}
+          pageSpacing={readerPageSpacing}
+          onSetPageSpacing={(value) => {
+            void runReaderSettingsAction("page-spacing", () => setReaderPageSpacing(value));
+          }}
           isTwoPageMode={readerSettingsTwoPage}
           twoPageSupported={readerPageLayoutVisible}
           showPagePairingControls={showPagePairingControls}
@@ -13779,6 +13937,12 @@ export function ReaderScreen() {
           onTogglePageTurnHaptics={() => {
             void runReaderSettingsAction("page-turn-haptics", () =>
               setReaderPageTurnHaptics(!readerPageTurnHaptics),
+            );
+          }}
+          brightnessSwipe={readerBrightnessSwipe}
+          onToggleBrightnessSwipe={() => {
+            void runReaderSettingsAction("brightness-swipe", () =>
+              setReaderBrightnessSwipe(!readerBrightnessSwipe),
             );
           }}
           showOrientationLock={readerOrientationLockAvailable}
@@ -13850,6 +14014,10 @@ export function ReaderScreen() {
           visible={readerDisplaySettingsOpen && !endOfChapterPromptVisible}
           mode={mode}
           activeScrollWidthPct={activeScrollWidthPct}
+          pageSpacing={readerPageSpacing}
+          onSetPageSpacing={(value) => {
+            void runReaderSettingsAction("page-spacing", () => setReaderPageSpacing(value));
+          }}
           isTwoPageMode={readerSettingsTwoPage}
           twoPageSupported={readerPageLayoutVisible}
           showPagePairingControls={showPagePairingControls}
@@ -13876,6 +14044,12 @@ export function ReaderScreen() {
           onTogglePageTurnHaptics={() => {
             void runReaderSettingsAction("page-turn-haptics", () =>
               setReaderPageTurnHaptics(!readerPageTurnHaptics),
+            );
+          }}
+          brightnessSwipe={readerBrightnessSwipe}
+          onToggleBrightnessSwipe={() => {
+            void runReaderSettingsAction("brightness-swipe", () =>
+              setReaderBrightnessSwipe(!readerBrightnessSwipe),
             );
           }}
           showOrientationLock={readerOrientationLockAvailable}
@@ -13991,6 +14165,9 @@ export function ReaderScreen() {
         strings={strings}
         connectivity={readerConnectivity}
       />
+      <ReaderDarkThemeScope>
+        <ReaderBrightnessIndicator ref={readerBrightnessIndicatorRef} leftInset={insets.left} />
+      </ReaderDarkThemeScope>
       <ReaderPairingShiftToast
         toast={readerPairingShiftToast}
         onDone={dismissReaderPairingShiftToast}

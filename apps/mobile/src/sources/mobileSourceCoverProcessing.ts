@@ -1,3 +1,5 @@
+import type { MobileAidokuExecutorSource } from "./mobileSourceExecutor";
+
 /**
  * Bounded, platform-neutral rules for source-processed cover images.
  *
@@ -48,6 +50,24 @@ export type MobileProcessedCoverImageRequest = {
   url: string;
   headers: Record<string, string>;
 };
+
+export type MobileProcessedCoverSource = Pick<
+  MobileAidokuExecutorSource,
+  "hasCoverImageProcessor" | "processCoverImage"
+>;
+
+export type MobileProcessedCoverInput = {
+  source: MobileProcessedCoverSource;
+  /** The source's own rewrite for this cover (url plus any headers). */
+  request: MobileProcessedCoverImageRequest;
+  /** Same identity the image-request cache keys on. */
+  cacheKey: string;
+  signal?: AbortSignal | null;
+};
+
+export type ResolveMobileProcessedCoverUri = (
+  input: MobileProcessedCoverInput,
+) => Promise<string | null>;
 
 export type MobileProcessedCoverFileStat = {
   name: string;

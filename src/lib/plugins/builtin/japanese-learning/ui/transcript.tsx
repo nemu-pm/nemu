@@ -10,6 +10,7 @@ import { AudioWaveform } from '@/components/tts/audio-waveform'
 import { getOcrPageRef } from '../page-ref'
 import { buildLineTimings } from './transcript-timing'
 import { hapticSelection } from '@/lib/haptics'
+import { cropPopoutImage } from './utils'
 
 interface TranscriptColumnProps {
   pageKey: string
@@ -174,42 +175,15 @@ function TranscriptColumn({ pageKey, lines, imageUrl }: TranscriptColumnProps) {
 
                     ;(async () => {
                       try {
-                        const res = await fetch(imageUrl)
-                        if (!res.ok) throw new Error(`Failed to fetch image for popout: ${res.status} ${res.statusText}`)
-                        const sourceBlob = await res.blob()
-                        const bitmap = await createImageBitmap(sourceBlob)
-
-                        const padding = 10
-                        const cropX = Math.max(0, line.x1 - padding)
-                        const cropY = Math.max(0, line.y1 - padding)
-                        const cropWidth = Math.min(bitmap.width - cropX, line.x2 - line.x1 + padding * 2)
-                        const cropHeight = Math.min(bitmap.height - cropY, line.y2 - line.y1 + padding * 2)
-                        if (cropWidth <= 1 || cropHeight <= 1) return
-
-                        const canvas = document.createElement('canvas')
-                        canvas.width = cropWidth
-                        canvas.height = cropHeight
-                        const ctx2d = canvas.getContext('2d')
-                        if (!ctx2d) return
-                        ctx2d.drawImage(bitmap, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight)
-
-                        const blob = await new Promise<Blob>((resolve, reject) => {
-                          canvas.toBlob(
-                            (b) => (b ? resolve(b) : reject(new Error('Failed to create blob'))),
-                            'image/jpeg',
-                            0.9
-                          )
-                        })
-
-                        const blobUrl = URL.createObjectURL(blob)
+                        const cropped = await cropPopoutImage(imageUrl, line)
+                        if (!cropped) return
                         setBoxPopout({
                           pageKey,
                           box,
                           clickPosition,
-                          croppedImageUrl: blobUrl,
-                          croppedDimensions: { width: cropWidth, height: cropHeight },
+                          croppedImageUrl: cropped.url,
+                          croppedDimensions: { width: cropped.width, height: cropped.height },
                         })
-                        bitmap.close()
                       } catch (err) {
                         console.warn('[JapaneseLearning] Failed to crop transcript selection for popout:', err)
                       }

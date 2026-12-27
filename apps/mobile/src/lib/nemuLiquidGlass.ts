@@ -26,3 +26,17 @@ export function supportsNemuLiquidGlass(
     platformOS === "ios" && supportsNemuLiquidGlassButtonStyle(platformVersion)
   );
 }
+
+/**
+ * iOS 26 glass casts a shadow reaching about 30pt below a capsule and 24pt
+ * above it. A scroller clipping a row of glass capsules cuts that shadow flat
+ * along the row's top and bottom: a hard-edged band that ends just past the
+ * last capsule. From iOS 27 the shadow fits the row's own padding.
+ */
+export function nemuGlassShadowOutgrowsRow(
+  platformOS: string,
+  platformVersion: string | number | null | undefined,
+): boolean {
+  const major = Number.parseInt(String(platformVersion ?? "").split(".")[0] ?? "", 10);
+  return supportsNemuLiquidGlass(platformOS, platformVersion) && major < 27;
+}

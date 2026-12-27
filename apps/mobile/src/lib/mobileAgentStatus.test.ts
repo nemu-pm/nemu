@@ -12,10 +12,8 @@ mock.module("@/sources/mobileNativeHttp", () => ({
 }));
 
 import {
-  canCheckMobileAgentStatus,
   fetchMobileAgentStatus,
   getMobileAgentCapability,
-  isMobileAgentActionBusy,
 } from "./mobileAgentStatus";
 
 describe("mobile agent status", () => {
@@ -104,18 +102,4 @@ describe("mobile agent status", () => {
     ).toBe("unavailable");
   });
 
-  test("gates status refresh while native work is active", () => {
-    const idle = {
-      checkingStatus: false,
-    };
-
-    expect(isMobileAgentActionBusy(idle)).toBe(false);
-    expect(canCheckMobileAgentStatus(idle)).toBe(true);
-    expect(
-      isMobileAgentActionBusy({ ...idle, checkingStatus: true }),
-    ).toBe(true);
-    expect(
-      canCheckMobileAgentStatus({ ...idle, checkingStatus: true }),
-    ).toBe(false);
-  });
 });

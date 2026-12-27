@@ -24,14 +24,6 @@ export async function registerMobileBackgroundSyncAsync(): Promise<void> {
 
 export async function unregisterMobileBackgroundSyncAsync(): Promise<void> {}
 
-export async function isMobileBackgroundSyncRegisteredAsync(): Promise<boolean> {
-  return false;
-}
-
-export function isMobileBackgroundSyncExpiring(): boolean {
-  return false;
-}
-
 export function setMobileBackgroundSyncStore(store: MobileDataStore | null): void {
   mobileBackgroundStoreRef.current = store;
 }

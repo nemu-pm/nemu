@@ -8,10 +8,19 @@ import {
   parseSourceOAuthPendingRequest,
   resolveSafeSourceExternalUrl,
   resolveSourceOAuthLogin,
+  clearSourceOAuthPendingRequest,
+  prepareSourceOAuthPendingRequest,
+  readSourceOAuthPendingRequest,
   serializeSourceOAuthPendingRequest,
   SOURCE_OAUTH_CALLBACK_MAX_BYTES,
+  type SourceLoginSettingWrites,
   type SourceOAuthMessages,
 } from "./source-settings-auth";
+import {
+  LOGIN_CODE_VERIFIER_SUFFIX,
+  LOGIN_OAUTH_REQUEST_SUFFIX,
+  LOGIN_OAUTH_STATE_SUFFIX,
+} from "@nemu/core";
 
 const messages: SourceOAuthMessages = {
   invalidLoginUrl: "invalid-login-url",
@@ -441,5 +450,77 @@ describe("resolveSourceOAuthLogin — non-PKCE logins", () => {
         resolveSourceOAuthLogin(nonPkce(callback, state)),
       ).rejects.toThrow(expected);
     }
+  });
+});
+
+describe("source OAuth pending request", () => {
+  const envelopeKey = `login${LOGIN_OAUTH_REQUEST_SUFFIX}`;
+
+  test("reads the persisted attempt and ignores a missing or corrupt one", () => {
+    const envelope = serializeSourceOAuthPendingRequest({
+      version: 1,
+      authUrl: AUTH_URL,
+      state: STATE,
+      codeVerifier: VERIFIER,
+    });
+    expect(readSourceOAuthPendingRequest({ [envelopeKey]: envelope }, "login")).toMatchObject({
+      state: STATE,
+      codeVerifier: VERIFIER,
+    });
+    expect(readSourceOAuthPendingRequest(undefined, "login")).toBeNull();
+    expect(readSourceOAuthPendingRequest({}, "login")).toBeNull();
+    expect(readSourceOAuthPendingRequest({ [envelopeKey]: "{" }, "login")).toBeNull();
+  });
+
+  test("a new attempt retires the old envelope first and writes the new one last", async () => {
+    const log: string[] = [];
+    const stored = new Map<string, unknown>();
+    const writes: SourceLoginSettingWrites = {
+      setSetting: (key, value) => {
+        log.push(`set ${key}`);
+        stored.set(key, value);
+      },
+      deleteSetting: (key) => {
+        log.push(`delete ${key}`);
+        stored.delete(key);
+      },
+    };
+
+    const { url } = await prepareSourceOAuthPendingRequest({
+      settingKey: "login",
+      pkce: true,
+      authUrl: AUTH_URL,
+      writes,
+    });
+
+    expect(log[0]).toBe(`delete ${envelopeKey}`);
+    expect(log[log.length - 1]).toBe(`set ${envelopeKey}`);
+    const pending = readSourceOAuthPendingRequest(Object.fromEntries(stored), "login");
+    expect(pending?.authUrl).toBe(new URL(AUTH_URL).toString());
+    expect(new URL(url).searchParams.get("state")).toBe(pending?.state ?? "");
+    expect(stored.get(`login${LOGIN_CODE_VERIFIER_SUFFIX}`)).toBe(pending?.codeVerifier);
+    expect(stored.get(`login${LOGIN_OAUTH_STATE_SUFFIX}`)).toBe(pending?.state);
+  });
+
+  test("a non-PKCE attempt deletes the verifier and stores a null one", async () => {
+    const stored = new Map<string, unknown>();
+    const writes: SourceLoginSettingWrites = {
+      setSetting: (key, value) => stored.set(key, value),
+      deleteSetting: (key) => stored.delete(key),
+    };
+    stored.set(`login${LOGIN_CODE_VERIFIER_SUFFIX}`, VERIFIER);
+
+    await prepareSourceOAuthPendingRequest({
+      settingKey: "login",
+      pkce: false,
+      authUrl: AUTH_URL,
+      writes,
+    });
+
+    expect(stored.has(`login${LOGIN_CODE_VERIFIER_SUFFIX}`)).toBe(false);
+    expect(readSourceOAuthPendingRequest(Object.fromEntries(stored), "login")?.codeVerifier).toBeNull();
+
+    clearSourceOAuthPendingRequest("login", writes);
+    expect(stored.size).toBe(0);
   });
 });

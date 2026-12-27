@@ -12,7 +12,6 @@ import {
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useConvexAuth, useQuery } from "convex/react";
 import {
-  MobileNativeSheetScaffold,
   nemuColorWithAlpha,
   NemuPressable,
   radius,
@@ -41,8 +40,6 @@ import { MOBILE_EXPLORE_GROUP_SHAPE } from "@/lib/mobileExploreRadius";
 import { mobileAuthClient } from "@/sync/mobileAuthClient";
 import { retryMobileConvexAuth } from "@/sync/mobileConvexAuthRetry";
 import { isMobileAuthStorageUnavailable } from "@/sync/mobileAuthSecureStorage";
-import { unregisterMobileBackgroundSyncAsync } from "@/sync/mobileBackgroundSync";
-import { signOutAndUnregisterMobileBackgroundSync } from "@/sync/mobileBackgroundSyncLifecycle";
 import { mobileSyncConfig } from "@/sync/mobileSyncConfig";
 import { useMobileSecureStorageUnavailable } from "@/data/mobileSecureStorageFallback";
 import {
@@ -52,11 +49,7 @@ import {
 } from "@/sync/mobileSyncRuntime";
 import { runMobileForegroundSyncNow } from "@/sync/mobileSyncSnapshotState";
 import {
-  canSelectMobileCloudSignOutChoice,
-  canStartMobileCloudSignOut,
   canStartMobileOAuthSignIn,
-  completeMobileCloudSignOut,
-  getMobileCloudSignOutResultAction,
   normalizeMobileOAuthProvider,
   resolveMobileCloudSignInErrorDetail,
   resolveMobileOAuthSignInOutcome,
@@ -68,15 +61,6 @@ import {
   runMobileWebOAuthSession,
 } from "@/sync/mobileOAuthSession";
 import { useMobileDataStore } from "@/data/mobileDataContext";
-import { clearMobileAidokuSandboxDataForProfile } from "@/sources/mobileAidokuSandboxData";
-import {
-  makeMobileProfileId,
-  retainMobileDataProfile,
-} from "@/data/mobileDataProfile";
-import {
-  MOBILE_LOCAL_DATA_CLEANUP_UNAVAILABLE,
-  removeMobileDataProfileAfterSignOut,
-} from "@/data/mobileDataProfileCleanup";
 import {
   emitMobileDataChanged,
   useMobileDataRevision,
@@ -139,8 +123,7 @@ function MobileCloudSyncConfiguredCard({
   const [retryingSync, setRetryingSync] = useState(false);
   const retryingSyncRef = useRef(false);
   // Re-arming the Convex token fetch is fire-and-forget (it bumps an epoch the
-  // provider watches), so the button gets a bounded busy window of its own
-  // rather than borrowing the unrelated snapshot-retry state.
+  // provider watches), so the button gets a bounded busy window of its own.
   const [transportRetryPending, setTransportRetryPending] = useState(false);
   const [recoverySheetOpen, setRecoverySheetOpen] = useState(false);
   const [recoverySheetAccountId, setRecoverySheetAccountId] = useState<
@@ -684,8 +667,10 @@ function MobileCloudSyncConfiguredCard({
                 detail={strings.settings.cloudSyncTransportStalledDetail}
                 iconName="cloud-offline-outline"
                 onActionPress={() => {
-                  setTransportRetryPending(true);
-                  retryMobileConvexAuth();
+                  // No waiting state for a retry that had no provider to reach.
+                  if (retryMobileConvexAuth() === "retried") {
+                    setTransportRetryPending(true);
+                  }
                 }}
                 title={strings.settings.cloudSyncTransportStalled}
                 variant="embedded"

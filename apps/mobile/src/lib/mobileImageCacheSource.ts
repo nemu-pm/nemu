@@ -1,4 +1,4 @@
-import type { MobileImageCacheSource } from "@/lib/mobileImageCache";
+import type { MobileImageCacheSource } from "./mobileImageCacheTypes";
 import { sanitizeMobileHotlinkImageHeaders } from "@/lib/mobileCoverPlaceholder";
 import { selfHostedImageCookieScope } from "@/lib/selfHosted/imageScopes";
 

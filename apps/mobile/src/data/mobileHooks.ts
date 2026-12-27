@@ -1,5 +1,9 @@
+import {
+  resolveMobileReaderPageSpacing,
+  type MobileReaderPageSpacing,
+} from "@/lib/mobileReaderPageSpacing";
 import { mobileProfilePreferenceCarry } from "@/lib/mobileProfilePreferences";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { syncMobileJapaneseLearningEnginePreference } from "@/lib/mobileJapaneseLearningEngineSettings";
 import {
   addNetworkStateListener,
@@ -29,14 +33,11 @@ import type {
   AppLanguage,
   InstalledSource,
   LibraryEntry,
-  LocalChapterProgress,
   LocalCollection,
-  LocalLibraryItem,
   LocalMangaProgress,
   MetadataLanguagePreference,
   PagePairingMode,
   ReadingModeSetting,
-  SourcePackageSetting,
 } from "./schema";
 import { getMobileReadingModeSetting } from "@/lib/mobileReaderTitleReadingMode";
 import { LOCAL_ARCHIVE_REGISTRY_ID } from "@/lib/localArchives/policy";
@@ -139,12 +140,6 @@ import { sanitizeMobileErrorDiagnostic } from "@/lib/mobileSourceErrors";
 import { unregisterMobileBackgroundSyncAsync } from "@/sync/mobileBackgroundSync";
 import { signOutAndUnregisterMobileBackgroundSync } from "@/sync/mobileBackgroundSyncLifecycle";
 import { MobileSourceOperationTimeoutError } from "@/sources/mobileSourceOperationTimeout";
-import {
-  applyMobileSourceSettingsPatch,
-  loadMobileSourceSettingsByKeys,
-  mergeSourceSettingValues,
-  normalizeMobileSourceSettingsKeys,
-} from "@/lib/mobileSourceSettings";
 import { removeMobileSourceAfterSettingsCleanup } from "@/lib/mobileSourceUninstall";
 import { setMobileInstalledSourceDisabled } from "./mobileSourceEnablement";
 import {
@@ -152,10 +147,6 @@ import {
   emitMobileSettingsDataChanged,
   useMobileDataRevision,
 } from "./mobileDataEvents";
-import {
-  isMobileSourceSettingsLoadPending,
-  makeMobileSourceSettingsLoadSignature,
-} from "./mobileSourceSettingsLoad";
 import {
   clearMobileCloudData,
   mobileIsAuthenticatedRef,
@@ -184,8 +175,6 @@ type LoadState<T> = {
   error: string | null;
   reload: () => Promise<void>;
 };
-
-const EMPTY_SOURCE_SETTINGS_KEYS: Array<string | null | undefined> = [];
 
 export type MobileDataClearMode = "cache" | "all";
 
@@ -592,70 +581,6 @@ export function useInstalledSources(
   return { data, loading, error, reload };
 }
 
-export function useInstalledSource(
-  sourceId: string | null | undefined,
-): LoadState<InstalledSource | null> {
-  const store = useMobileDataStore();
-  const revision = useMobileDataRevision(["sources"]);
-  const normalizedSourceId = sourceId?.trim() || null;
-  const [data, setData] = useState<InstalledSource | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    try {
-      setError(null);
-      const source = normalizedSourceId
-        ? await store.getInstalledSource(normalizedSourceId)
-        : null;
-      setData((current) => keepReferenceIfUnchanged(current, source));
-    } catch (nextError) {
-      setError(errorMessage(nextError));
-      throw nextError;
-    } finally {
-      setLoading(false);
-    }
-  }, [normalizedSourceId, store]);
-
-  useEffect(() => {
-    ignoreReloadError(reload);
-  }, [reload, revision]);
-
-  return { data, loading, error, reload };
-}
-
-export function useLibraryItem(
-  libraryItemId: string | null | undefined,
-): LoadState<LocalLibraryItem | null> {
-  const store = useMobileDataStore();
-  const revision = useMobileDataRevision(["library"]);
-  const normalizedLibraryItemId = libraryItemId?.trim() || null;
-  const [data, setData] = useState<LocalLibraryItem | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    try {
-      setError(null);
-      const item = normalizedLibraryItemId
-        ? await store.getLibraryItem(normalizedLibraryItemId)
-        : null;
-      setData((current) => keepReferenceIfUnchanged(current, item));
-    } catch (nextError) {
-      setError(errorMessage(nextError));
-      throw nextError;
-    } finally {
-      setLoading(false);
-    }
-  }, [normalizedLibraryItemId, store]);
-
-  useEffect(() => {
-    ignoreReloadError(reload);
-  }, [reload, revision]);
-
-  return { data, loading, error, reload };
-}
-
 const NO_COMPLETED_CHAPTERS: MobileLibraryCompletedChapters = new Set();
 
 /**
@@ -701,296 +626,7 @@ export function useCompletedChapters(
   return completed;
 }
 
-export function useMangaChapterProgress(
-  registryId: string | null | undefined,
-  sourceId: string | null | undefined,
-  mangaId: string | null | undefined,
-): LoadState<Record<string, LocalChapterProgress>> {
-  const store = useMobileDataStore();
-  const revision = useMobileDataRevision(["progress"]);
-  const normalizedRegistryId = registryId?.trim() || null;
-  const normalizedSourceId = sourceId?.trim() || null;
-  const normalizedMangaId = mangaId?.trim() || null;
-  const [data, setData] = useState<Record<string, LocalChapterProgress>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    try {
-      setError(null);
-      const progress =
-        normalizedRegistryId && normalizedSourceId && normalizedMangaId
-          ? await store.getMangaChapterProgress(
-              normalizedRegistryId,
-              normalizedSourceId,
-              normalizedMangaId,
-            )
-          : {};
-      // Progress emits fire on every page turn; an unchanged map must not
-      // re-key chapter-list memos.
-      setData((current) => keepReferenceIfUnchanged(current, progress));
-    } catch (nextError) {
-      setError(errorMessage(nextError));
-      throw nextError;
-    } finally {
-      setLoading(false);
-    }
-  }, [normalizedMangaId, normalizedRegistryId, normalizedSourceId, store]);
-
-  useEffect(() => {
-    ignoreReloadError(reload);
-  }, [reload, revision]);
-
-  return { data, loading, error, reload };
-}
-
-export function useSourceSettings(
-  sourceKey: string | null | undefined,
-  schema: SourcePackageSetting[],
-  sourceKeys: Iterable<string | null | undefined> = EMPTY_SOURCE_SETTINGS_KEYS,
-): LoadState<Record<string, unknown>> & {
-  setSetting: (key: string, value: unknown) => Promise<void>;
-  setSettings: (
-    patch: Record<string, unknown>,
-    deleteKeys?: string[],
-  ) => Promise<void>;
-  resetSettings: () => Promise<void>;
-} {
-  const store = useMobileDataStore();
-  const revision = useMobileDataRevision(["sourceSettings"]);
-  const [data, setData] = useState<Record<string, unknown>>(() =>
-    mergeSourceSettingValues(schema, null),
-  );
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const mutationRun = useRef(0);
-  const dataRef = useRef<Record<string, unknown>>(
-    mergeSourceSettingValues(schema, null),
-  );
-  const savedData = useRef<Record<string, unknown>>(
-    mergeSourceSettingValues(schema, null),
-  );
-  const userDataRef = useRef<Record<string, unknown>>({});
-  const savedUserData = useRef<Record<string, unknown>>({});
-  const mutationQueue = useRef(Promise.resolve());
-  const activeSourceKey = useRef<string | null>(sourceKey ?? null);
-  const loadRun = useRef(0);
-  const sourceSettingsKeys = useMemo(
-    () => normalizeMobileSourceSettingsKeys(sourceKey, sourceKeys),
-    [sourceKey, sourceKeys],
-  );
-  const sourceSettingsLoadSignature = useMemo(
-    () =>
-      makeMobileSourceSettingsLoadSignature({
-        sourceKey,
-        sourceKeys: sourceSettingsKeys,
-        schema,
-      }),
-    [schema, sourceKey, sourceSettingsKeys],
-  );
-  const loadedSourceSettingsSignature = useRef<string | null>(null);
-
-  const reload = useCallback(async () => {
-    const currentSourceKey = sourceKey ?? null;
-    const run = loadRun.current + 1;
-    const sourceChanged = activeSourceKey.current !== currentSourceKey;
-    loadRun.current = run;
-    activeSourceKey.current = currentSourceKey;
-    if (sourceChanged) {
-      mutationRun.current += 1;
-      const defaults = mergeSourceSettingValues(schema, null);
-      dataRef.current = defaults;
-      savedData.current = defaults;
-      userDataRef.current = {};
-      savedUserData.current = {};
-      setData(defaults);
-    }
-    // Only a new source (or schema) starts from a loading state. A revision
-    // reload for the same source refreshes in the background, so consumers
-    // keyed on `loading` (browse search/filter effects, the login probe) do
-    // not reset on every settings write.
-    if (
-      sourceChanged ||
-      loadedSourceSettingsSignature.current !== sourceSettingsLoadSignature
-    ) {
-      setLoading(true);
-    }
-    try {
-      setError(null);
-      if (!currentSourceKey) {
-        const defaults = mergeSourceSettingValues(schema, null);
-        if (
-          activeSourceKey.current === currentSourceKey &&
-          loadRun.current === run
-        ) {
-          dataRef.current = defaults;
-          savedData.current = defaults;
-          userDataRef.current = {};
-          savedUserData.current = {};
-          setData(defaults);
-        }
-        return;
-      }
-      const settings = await loadMobileSourceSettingsByKeys(
-        store,
-        sourceSettingsKeys,
-      );
-      const userValues = settings?.values ?? {};
-      const values = mergeSourceSettingValues(schema, userValues);
-      if (
-        activeSourceKey.current === currentSourceKey &&
-        loadRun.current === run &&
-        dataRef.current === savedData.current
-      ) {
-        dataRef.current = values;
-        savedData.current = values;
-        userDataRef.current = userValues;
-        savedUserData.current = userValues;
-        setData((current) => keepReferenceIfUnchanged(current, values));
-      }
-    } catch (nextError) {
-      if (
-        activeSourceKey.current === currentSourceKey &&
-        loadRun.current === run
-      ) {
-        setError(errorMessage(nextError));
-        throw nextError;
-      }
-    } finally {
-      if (
-        activeSourceKey.current === currentSourceKey &&
-        loadRun.current === run
-      ) {
-        loadedSourceSettingsSignature.current = sourceSettingsLoadSignature;
-        setLoading(false);
-      }
-    }
-  }, [
-    schema,
-    sourceKey,
-    sourceSettingsKeys,
-    sourceSettingsLoadSignature,
-    store,
-  ]);
-
-  useEffect(() => {
-    ignoreReloadError(reload);
-  }, [reload, revision]);
-
-  const setSettings = useCallback(
-    async (patch: Record<string, unknown>, deleteKeys: string[] = []) => {
-      if (!sourceKey) return;
-      const operationSourceKey = sourceKey;
-      const { values, userValues } = applyMobileSourceSettingsPatch(
-        schema,
-        userDataRef.current,
-        patch,
-        deleteKeys,
-      );
-      const run = mutationRun.current + 1;
-      mutationRun.current = run;
-      setError(null);
-      dataRef.current = values;
-      userDataRef.current = userValues;
-      setData(values);
-      const operation = mutationQueue.current
-        .catch(() => undefined)
-        .then(async () => {
-          await store.saveSourceSettings({
-            sourceKey: operationSourceKey,
-            values: userValues,
-            updatedAt: Date.now(),
-          });
-          if (activeSourceKey.current === operationSourceKey) {
-            savedData.current = values;
-            savedUserData.current = userValues;
-          }
-          emitMobileDataChanged("sourceSettings");
-        });
-      mutationQueue.current = operation.catch(() => undefined);
-      try {
-        await operation;
-        if (mutationRun.current === run) {
-          setError(null);
-        }
-      } catch (nextError) {
-        if (
-          activeSourceKey.current === operationSourceKey &&
-          mutationRun.current === run
-        ) {
-          dataRef.current = savedData.current;
-          userDataRef.current = savedUserData.current;
-          setData(savedData.current);
-          setError(errorMessage(nextError));
-        }
-        throw nextError;
-      }
-    },
-    [schema, sourceKey, store],
-  );
-
-  const setSetting = useCallback(
-    (key: string, value: unknown) => setSettings({ [key]: value }),
-    [setSettings],
-  );
-
-  const resetSettings = useCallback(async () => {
-    if (!sourceKey) return;
-    const operationSourceKey = sourceKey;
-    const operationSourceKeys = sourceSettingsKeys;
-    const run = mutationRun.current + 1;
-    mutationRun.current = run;
-    const values = mergeSourceSettingValues(schema, null);
-    setError(null);
-    dataRef.current = values;
-    userDataRef.current = {};
-    setData(values);
-    const operation = mutationQueue.current
-      .catch(() => undefined)
-      .then(async () => {
-        await Promise.all(
-          operationSourceKeys.map((key) => store.resetSourceSettings(key)),
-        );
-        if (activeSourceKey.current === operationSourceKey) {
-          savedData.current = values;
-          savedUserData.current = {};
-        }
-        emitMobileDataChanged("sourceSettings");
-      });
-    mutationQueue.current = operation.catch(() => undefined);
-    try {
-      await operation;
-      if (mutationRun.current === run) {
-        setError(null);
-      }
-    } catch (nextError) {
-      if (
-        activeSourceKey.current === operationSourceKey &&
-        mutationRun.current === run
-      ) {
-        dataRef.current = savedData.current;
-        userDataRef.current = savedUserData.current;
-        setData(savedData.current);
-        setError(errorMessage(nextError));
-      }
-      throw nextError;
-    }
-  }, [schema, sourceKey, sourceSettingsKeys, store]);
-
-  return {
-    data,
-    loading: isMobileSourceSettingsLoadPending({
-      loading,
-      loadedSignature: loadedSourceSettingsSignature.current,
-      currentSignature: sourceSettingsLoadSignature,
-    }),
-    error,
-    reload,
-    setSetting,
-    setSettings,
-    resetSettings,
-  };
-}
+export { useSourceSettings } from "./useSourceSettings";
 
 export function useCollections(): LoadState<LocalCollection[]> & {
   membership: Map<string, Set<string>>;
@@ -1234,6 +870,110 @@ export function useMobileFeedbackSettings(): {
     chapterCompleteCelebration,
     setHapticsFeedbackEnabled,
     setChapterCompleteCelebration,
+  };
+}
+
+const NO_COVER_BLUR_CHOICES: Readonly<Record<string, boolean>> = {};
+
+/**
+ * Library cover blur: "Blur NSFW Covers" and each title's own choice
+ * (`isLibraryCoverBlurred`). Device settings, like the other Library and
+ * appearance choices.
+ */
+export function useMobileLibraryCoverBlur(): {
+  blurNsfwCovers: boolean;
+  choices: Readonly<Record<string, boolean>>;
+  setBlurNsfwCovers: (enabled: boolean) => Promise<void>;
+  /** `undefined` drops the title's choice. */
+  setCoverBlurChoice: (libraryItemId: string, choice: boolean | undefined) => Promise<void>;
+} {
+  const store = useMobileDataStore();
+  const revision = useMobileDataRevision(["settings"]);
+  const [blurNsfwCovers, setBlurNsfwCoversState] = useState(false);
+  const [choices, setChoices] = useState<Readonly<Record<string, boolean>>>(NO_COVER_BLUR_CHOICES);
+
+  useEffect(() => {
+    let mounted = true;
+    store
+      .getSettings()
+      .then((settings) => {
+        if (!mounted) return;
+        setBlurNsfwCoversState(settings.libraryBlurNsfwCovers === true);
+        setChoices(settings.libraryCoverBlurChoices ?? NO_COVER_BLUR_CHOICES);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [revision, store]);
+
+  const setBlurNsfwCovers = useCallback(
+    async (enabled: boolean) => {
+      setBlurNsfwCoversState(enabled);
+      // The reload this triggers puts back the stored value if the write failed.
+      try {
+        await store.updateSettings((settings) => ({ ...settings, libraryBlurNsfwCovers: enabled }));
+      } finally {
+        emitMobileDataChanged("settings");
+      }
+    },
+    [store],
+  );
+
+  const setCoverBlurChoice = useCallback(
+    async (libraryItemId: string, choice: boolean | undefined) => {
+      const withChoice = (current: Readonly<Record<string, boolean>> | undefined) => {
+        const next = { ...current };
+        if (choice === undefined) delete next[libraryItemId];
+        else next[libraryItemId] = choice;
+        return next;
+      };
+      setChoices(withChoice);
+      try {
+        await store.updateSettings((settings) => ({
+          ...settings,
+          libraryCoverBlurChoices: withChoice(settings.libraryCoverBlurChoices),
+        }));
+      } finally {
+        emitMobileDataChanged("settings");
+      }
+    },
+    [store],
+  );
+
+  return { blurNsfwCovers, choices, setBlurNsfwCovers, setCoverBlurChoice };
+}
+
+/** A title's space between pages when scrolling. */
+export function useMobileReaderPageSpacing(titleKey: string) {
+  const store = useMobileDataStore();
+  const revision = useMobileDataRevision(["settings"]);
+  const [loaded, setLoaded] = useState<{ store: typeof store; settings: Awaited<ReturnType<typeof store.getSettings>> } | null>(null);
+  const settings = loaded?.store === store ? loaded.settings : null;
+
+  useEffect(() => {
+    let active = true;
+    void store.getSettings().then((settings) => {
+      if (active) setLoaded({ store, settings });
+    }).catch(() => {
+      // Automatic spacing is safe when settings cannot be loaded.
+    });
+    return () => { active = false; };
+  }, [revision, store]);
+
+  const setSpacing = useCallback(async (value: MobileReaderPageSpacing) => {
+    await store.updateSettings((current) => {
+      const overrides = { ...current.readerTitleScrollPageSpacing };
+      if (value === "auto") delete overrides[titleKey];
+      else overrides[titleKey] = value;
+      return { ...current, readerTitleScrollPageSpacing: overrides };
+    });
+    emitMobileDataChanged("settings");
+  }, [store, titleKey]);
+
+  return {
+    spacing: resolveMobileReaderPageSpacing(settings?.readerTitleScrollPageSpacing?.[titleKey]),
+    setSpacing,
   };
 }
 

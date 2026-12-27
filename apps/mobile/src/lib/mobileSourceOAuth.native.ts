@@ -2,12 +2,11 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 import { mobileNativeFetch } from "@/sources/mobileNativeHttp";
-import { hasOAuthTokenPayload } from "@nemu/core";
 import {
-  buildMobileSourceOAuthExchangeBody,
   buildMobileSourceOAuthAuthRequest,
   canStartMobileSourceOAuthFlow,
   classifyMobileSourceLoginCallback,
+  exchangeMobileSourceOAuthCode,
   isMobileSourceOAuthStoredValueWithinLimit,
   isMobileSourceOAuthCallbackAllowed,
   isMobileSourceOAuthCallbackSchemeSupported,
@@ -164,52 +163,17 @@ export async function runMobileSourceOAuthLogin(
     return { ok: false, code: "missing-token-endpoint" };
   }
 
-  let response;
-  try {
-    const body = buildMobileSourceOAuthExchangeBody({
-      code: classified.code,
-      codeVerifier,
-      authUrl,
-    });
-    response = await mobileNativeFetch(tokenUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json",
-        // Ask for an uncompressed response so the body is a plain string we
-        // can parse directly — mirrors the web agent path's
-        // `x-proxy-accept-encoding: identity`. RN has no DecompressionStream,
-        // so we cannot decode gzip/deflate here the way web does.
-        "Accept-Encoding": "identity",
-      },
-      body,
-      responseMode: "text",
-      maxResponseBytes: MOBILE_SOURCE_OAUTH_TOKEN_RESPONSE_MAX_BYTES,
-      // The authorization code and PKCE verifier are single-use credentials.
-      // Keep them off any HTTPS -> HTTP redirect while preserving general
-      // source-network compatibility for callers that do not opt in.
-      requireHttps: true,
-    });
-  } catch {
-    return {
-      ok: false,
-      code: "token-request-failed",
-    };
-  }
-
-  const responseText = typeof response.body === "string" ? response.body : "";
-  if (!response.ok || !hasOAuthTokenPayload(responseText)) {
-    return {
-      ok: false,
-      code: "token-exchange-failed",
-    };
-  }
-  // `responseMode: "text"` intentionally omits the base64 byte payload, so
-  // `response.bytes` is empty on native. Bound the actual UTF-8 string that
-  // will be persisted instead of relying on that transport optimization.
-  if (!isMobileSourceOAuthStoredValueWithinLimit(responseText)) {
-    return { ok: false, code: "oversized-token" };
-  }
-
-  return { ok: true, token: responseText };
+  return exchangeMobileSourceOAuthCode(
+    { tokenUrl, code: classified.code, codeVerifier, authUrl },
+    (url, init) =>
+      mobileNativeFetch(url, {
+        ...init,
+        responseMode: "text",
+        maxResponseBytes: MOBILE_SOURCE_OAUTH_TOKEN_RESPONSE_MAX_BYTES,
+        // The authorization code and PKCE verifier are single-use credentials.
+        // Keep them off any HTTPS -> HTTP redirect while preserving general
+        // source-network compatibility for callers that do not opt in.
+        requireHttps: true,
+      }),
+  );
 }

@@ -1,4 +1,5 @@
 import type { SyncSnapshotResourceKey } from "@nemu/core";
+import type { MobileReaderPageSpacing } from "@/lib/mobileReaderPageSpacing";
 
 export {
   makeChapterProgressId,
@@ -195,6 +196,8 @@ export type UserSettings = {
   readingMode?: ReadingMode;
   readerReadingMode?: ReadingModeSetting;
   readerScrollWidthPct?: number;
+  /** Space between pages when scrolling, per title (set in the reader). Absent titles use "auto". */
+  readerTitleScrollPageSpacing?: Record<string, MobileReaderPageSpacing>;
   readerTwoPageMode?: boolean;
   /**
    * Page layout for paged reading: single, double or auto (a spread when the
@@ -254,10 +257,19 @@ export type UserSettings = {
   readerOuterDisplayView?: "cover" | "pages";
   /** A tap with every page turn; `undefined` means disabled. */
   readerPageTurnHaptics?: boolean;
+  /** Swipe the left edge for brightness; `undefined` means disabled. */
+  readerBrightnessSwipe?: boolean;
   /** Lock the reader to portrait; `undefined` means disabled. */
   readerLockPortrait?: boolean;
   /** Outer foldable display: keep the physical camera clear (default false: full screen). */
   readerAvoidCamera?: boolean;
+  /** Library: blur the covers of titles from sources rated NSFW; `undefined` means off. */
+  libraryBlurNsfwCovers?: boolean;
+  /**
+   * Library: the reader's own blur choice per library item (true: blurred),
+   * used while `libraryBlurNsfwCovers` is on. Absent when it matches the setting.
+   */
+  libraryCoverBlurChoices?: Record<string, boolean>;
   mobileChapterListPreferences?: Record<
     string,
     {

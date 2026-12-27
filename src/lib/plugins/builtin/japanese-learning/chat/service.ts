@@ -112,6 +112,21 @@ export async function executeTool(toolCall: ToolCall, toolContext?: ChatToolCont
   }
 }
 
+/** The page a tool call names, or the error to report for it. */
+function resolveToolPage(
+  args: Record<string, unknown>,
+  toolContext?: ChatToolContext
+): { pageNumber: number; pageIndex: number; pageKey: string } | string {
+  const pageNumber = args.pageNumber as number
+  if (!Number.isFinite(pageNumber) || pageNumber < 1) return 'Invalid page number provided.'
+  const resolvedIndex = toolContext?.resolvePageIndex?.(pageNumber, toolContext.chapterId)
+  if (toolContext?.resolvePageIndex && resolvedIndex == null) return 'Page not found in the current chapter.'
+  const pageIndex = resolvedIndex ?? pageNumber - 1
+  const pageKey = toolContext?.getPageKey?.(pageIndex)
+  if (!pageKey) return 'Page not available in the current chapter.'
+  return { pageNumber, pageIndex, pageKey }
+}
+
 /**
  * Execute the request_transcript tool
  */
@@ -121,19 +136,9 @@ async function executeRequestTranscript(
   args: Record<string, unknown>,
   toolContext?: ChatToolContext
 ): Promise<ToolResult> {
-  const pageNumber = args.pageNumber as number
-  if (!Number.isFinite(pageNumber) || pageNumber < 1) {
-    return { toolCallId, toolName, result: 'Invalid page number provided.', isError: true }
-  }
-  const resolvedIndex = toolContext?.resolvePageIndex?.(pageNumber, toolContext.chapterId)
-  if (toolContext?.resolvePageIndex && resolvedIndex == null) {
-    return { toolCallId, toolName, result: 'Page not found in the current chapter.', isError: true }
-  }
-  const pageIndex = resolvedIndex ?? pageNumber - 1
-  const pageKey = toolContext?.getPageKey?.(pageIndex)
-  if (!pageKey) {
-    return { toolCallId, toolName, result: 'Page not available in the current chapter.', isError: true }
-  }
+  const page = resolveToolPage(args, toolContext)
+  if (typeof page === 'string') return { toolCallId, toolName, result: page, isError: true }
+  const { pageNumber, pageIndex, pageKey } = page
   const store = useTextDetectorStore.getState()
 
   // Check existing transcript
@@ -186,19 +191,9 @@ async function executeTriggerOcr(
   args: Record<string, unknown>,
   toolContext?: ChatToolContext
 ): Promise<ToolResult> {
-  const pageNumber = args.pageNumber as number
-  if (!Number.isFinite(pageNumber) || pageNumber < 1) {
-    return { toolCallId, toolName, result: 'Invalid page number provided.', isError: true }
-  }
-  const resolvedIndex = toolContext?.resolvePageIndex?.(pageNumber, toolContext.chapterId)
-  if (toolContext?.resolvePageIndex && resolvedIndex == null) {
-    return { toolCallId, toolName, result: 'Page not found in the current chapter.', isError: true }
-  }
-  const pageIndex = resolvedIndex ?? pageNumber - 1
-  const pageKey = toolContext?.getPageKey?.(pageIndex)
-  if (!pageKey) {
-    return { toolCallId, toolName, result: 'Page not available in the current chapter.', isError: true }
-  }
+  const page = resolveToolPage(args, toolContext)
+  if (typeof page === 'string') return { toolCallId, toolName, result: page, isError: true }
+  const { pageNumber, pageIndex, pageKey } = page
   const store = useTextDetectorStore.getState()
 
   if (store.transcripts.has(pageKey)) {

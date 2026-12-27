@@ -9,7 +9,6 @@ import {
   DEFAULT_READER_SCROLL_WIDTH_PCT,
   DEFAULT_READER_TWO_PAGE_MODE,
   canRetryMobileReaderPluginSettingsLoadError,
-  canSelectMobileReaderSettingsOption,
   canStartMobileReaderSettingsAction,
   isMobileReaderSettingsActionBusy,
   normalizeReaderPagePairingMode,
@@ -139,24 +138,4 @@ describe("mobile reader settings helpers", () => {
     ).toBe(false);
   });
 
-  test("gates selected reader setting tabs as no-op selections", () => {
-    expect(
-      canSelectMobileReaderSettingsOption({
-        selected: false,
-        disabled: false,
-      }),
-    ).toBe(true);
-    expect(
-      canSelectMobileReaderSettingsOption({
-        selected: true,
-        disabled: false,
-      }),
-    ).toBe(false);
-    expect(
-      canSelectMobileReaderSettingsOption({
-        selected: false,
-        disabled: true,
-      }),
-    ).toBe(false);
-  });
 });

@@ -1206,7 +1206,8 @@ function SourceSettingLoginRow({
       } else if (!(mobileDesignExploreFlag && result.code === "cancelled")) {
         // Design-explore: closing the login page is the reader's own choice,
         // not a failure: the row goes back to "Not signed in", no red line.
-        setError(strings.settings.sourceOAuthErrors[result.code]);
+        const message = strings.settings.sourceOAuthErrors[result.code];
+        setError(result.detail ? `${message}\n${result.detail}` : message);
       }
     } catch (nextError) {
       if (

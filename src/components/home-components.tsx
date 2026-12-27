@@ -742,19 +742,6 @@ export function ScrollerSectionSkeleton({ count = 6 }: { count?: number }) {
   );
 }
 
-export function BigScrollerSectionSkeleton() {
-  return (
-    <section className="space-y-4">
-      <div className="px-4 py-1">
-        <Skeleton className="h-6 w-40" />
-      </div>
-      <div className="px-4">
-        <BigScrollerSkeleton />
-      </div>
-    </section>
-  );
-}
-
 export function MangaListSectionSkeleton({ count = 5, ranking = false }: { count?: number; ranking?: boolean }) {
   return (
     <section className="space-y-3">
@@ -764,48 +751,6 @@ export function MangaListSectionSkeleton({ count = 5, ranking = false }: { count
       <div className="space-y-1 px-4">
         {Array.from({ length: count }).map((_, i) => (
           <MangaListItemSkeleton key={i} showRank={ranking} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-export function MangaChapterListSectionSkeleton({ count = 5 }: { count?: number }) {
-  return (
-    <section className="space-y-3">
-      <div className="px-4 py-1">
-        <Skeleton className="h-6 w-48" />
-      </div>
-      <div className="space-y-1 px-4">
-        {Array.from({ length: count }).map((_, i) => (
-          <MangaChapterItemSkeleton key={i} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-export function ImageScrollerSectionSkeleton({
-  count = 4,
-  width = 280,
-  height = 160,
-}: {
-  count?: number;
-  width?: number;
-  height?: number;
-}) {
-  return (
-    <section className="space-y-4">
-      <div className="px-4 py-1">
-        <Skeleton className="h-6 w-32" />
-      </div>
-      <div className="flex gap-4 overflow-hidden [&>*:first-child]:ml-4">
-        {Array.from({ length: count }).map((_, i) => (
-          <Skeleton
-            key={i}
-            className="shrink-0 rounded-xl"
-            style={{ width, height }}
-          />
         ))}
       </div>
     </section>

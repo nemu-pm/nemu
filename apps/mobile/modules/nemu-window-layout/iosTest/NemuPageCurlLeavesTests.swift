@@ -11,6 +11,7 @@ enum NemuPageCurlLeavesTests {
     singlePageTurnsShowTheTurningLeafOnTheBack()
     walksVisitEverySlotOnceInOrder()
     endsHaveNoLeafToLift()
+    aBegunPanAlwaysGetsALeaf()
     shownControllersMatchUIKit()
     spreadsKeepTheirSequence()
     onlyANewSizeReseatsThePage()
@@ -85,6 +86,37 @@ enum NemuPageCurlLeavesTests {
     precondition(gestureTurn(from: 0, forward: true, slotCount: 1).landing == nil)
     precondition(NemuPageCurlLeaves.after(.back(5, source: 4), slotCount: 5, spine: .min) == nil)
     precondition(NemuPageCurlLeaves.before(.back(-1, source: -1), slotCount: 5, spine: .min) == nil)
+  }
+
+  /**
+   * UIKit asks before its pan begins (a missing leaf keeps it from beginning)
+   * and again as it begins, where no leaf raises: the second ask always gets
+   * one, a stand-in where there is none (the finger turned round at an end,
+   * the page zoomed, the pager was rebuilt).
+   */
+  static func aBegunPanAlwaysGetsALeaf() {
+    func ask(_ leaf: NemuPageCurlLeaf?, after: Bool, slotCount: Int = 5, spine: NemuPageCurlSpine = .min, turning: Bool = true, began: Bool) -> NemuPageCurlAnswer {
+      NemuPageCurlLeaves.answer(from: leaf, after: after, slotCount: slotCount, spine: spine, turning: turning, panBegan: began)
+    }
+    // A leaf that way: the same answer either time.
+    for began in [false, true] {
+      precondition(ask(.front(2), after: true, began: began) == .leaf(.back(3, source: 2)))
+      precondition(ask(.back(3, source: 2), after: true, began: began) == .leaf(.front(3)))
+      precondition(ask(.front(2), after: false, slotCount: 6, spine: .mid, began: began) == .leaf(.front(1)))
+    }
+    // The first page, the finger turned back: nothing before it begins, a stand-in after.
+    precondition(ask(.front(0), after: false, began: false) == .none)
+    precondition(ask(.front(0), after: false, began: true) == .standIn)
+    precondition(ask(.front(4), after: true, began: true) == .standIn)
+    precondition(ask(.front(5), after: true, slotCount: 6, spine: .mid, began: true) == .standIn)
+    // Its back too: UIKit asks on from the stand-in for a double-sided pair.
+    precondition(ask(nil, after: false, began: true) == .standIn)
+    precondition(ask(nil, after: true, began: false) == .none)
+    // A zoomed page turns nothing, and a pan that began anyway gets a stand-in.
+    precondition(ask(.front(2), after: true, turning: false, began: false) == .none)
+    precondition(ask(.front(2), after: true, turning: false, began: true) == .standIn)
+    // No slots (the reader emptied the strip).
+    precondition(ask(.front(0), after: true, slotCount: 0, began: true) == .standIn)
   }
 
   static func shownControllersMatchUIKit() {

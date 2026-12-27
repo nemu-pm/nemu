@@ -25,6 +25,12 @@ export function getMobileLaunchRevealGroupDelay(group: MobileLaunchRevealGroup):
   );
 }
 
+/** When the last group has finished its stagger, counted from the reveal's start. */
+export function getMobileLaunchRevealDurationMs(): number {
+  const last = MOBILE_LAUNCH_REVEAL_GROUPS[MOBILE_LAUNCH_REVEAL_GROUPS.length - 1]!;
+  return getMobileLaunchRevealGroupDelay(last) + MOBILE_LAUNCH_REVEAL.groupDurationMs;
+}
+
 export type MobileLaunchRevealMode = "full" | "fade";
 
 export function resolveMobileLaunchRevealMode({

@@ -137,7 +137,7 @@ describe("installed source display name", () => {
     state.index.volumes = [volume()];
     state.index.files = [{ volumeId: VID, pageCount: 2, importedAt: 10 }];
     const provider = createLocalArchiveProvider(fs, () => {}, () => 100);
-    for (const [lang, name] of [["zh", "本地漫画"], ["ja", "ローカル漫画"], ["en", "Local comics"]] as const) {
+    for (const [lang, name] of [["zh", "本地漫画"], ["ja", "ローカルマンガ"], ["en", "Local comics"]] as const) {
       setLocalArchiveLanguage(lang);
       const source = await provider.getInstalledSource();
       expect(source?.name).toBe(name);

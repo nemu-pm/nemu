@@ -63,7 +63,7 @@ describe("mobile locale formatting without Intl", () => {
     }
   });
 
-  test("prints chat times 12-hour in every language, like web hour12: true", () => {
+  test("uses the platform's localized 12-hour chat time when Intl is available", () => {
     const locales = { en: "en-US", zh: "zh-CN", ja: "ja-JP" } as const;
     for (const hour of [0, 9, 11, 12, 13, 23]) {
       const timestamp = new Date(2026, 0, 2, hour, 5, 9).getTime();
@@ -73,13 +73,31 @@ describe("mobile locale formatting without Intl", () => {
           minute: "2-digit",
           hour12: true,
         });
-        expect(formatMobileClockTime12h(timestamp, language, ANDROID_JSC)).toBe(sameSpaces(icu));
         expect(formatMobileClockTime12h(timestamp, language, true)).toBe(icu);
       }
     }
-    const oneFive = new Date(2026, 0, 2, 13, 5).getTime();
-    expect(formatMobileClockTime12h(oneFive, "ja", ANDROID_JSC)).toBe("午後1:05");
-    expect(formatMobileClockTime12h(oneFive, "zh", ANDROID_JSC)).toBe("下午1:05");
+  });
+
+  test("formats 12-hour chat times without relying on the installed ICU version", () => {
+    const cases = [
+      [0, "12:05 AM", "凌晨12:05", "午前0:05"],
+      [4, "4:05 AM", "凌晨4:05", "午前4:05"],
+      [5, "5:05 AM", "早上5:05", "午前5:05"],
+      [7, "7:05 AM", "早上7:05", "午前7:05"],
+      [8, "8:05 AM", "上午8:05", "午前8:05"],
+      [11, "11:05 AM", "上午11:05", "午前11:05"],
+      [12, "12:05 PM", "中午12:05", "午後0:05"],
+      [13, "1:05 PM", "下午1:05", "午後1:05"],
+      [18, "6:05 PM", "下午6:05", "午後6:05"],
+      [19, "7:05 PM", "晚上7:05", "午後7:05"],
+      [23, "11:05 PM", "晚上11:05", "午後11:05"],
+    ] as const;
+    for (const [hour, en, zh, ja] of cases) {
+      const timestamp = new Date(2026, 0, 2, hour, 5).getTime();
+      expect(formatMobileClockTime12h(timestamp, "en", ANDROID_JSC)).toBe(en);
+      expect(formatMobileClockTime12h(timestamp, "zh", ANDROID_JSC)).toBe(zh);
+      expect(formatMobileClockTime12h(timestamp, "ja", ANDROID_JSC)).toBe(ja);
+    }
   });
 
   test("user-visible text sorts and counts go through the helpers", () => {

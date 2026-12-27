@@ -1,14 +1,7 @@
 import type { InstalledSource } from "@/data/schema";
 import { makeSourceKey, type MobileRegistrySource } from "@/sources/aidokuRegistry";
 import { isMobileInstalledSourceDisabled } from "@/sources/mobileSourceRuntime";
-import {
-  getMobileInstalledSourceRegistryKey,
-  getMobileInstalledSourceRegistryKeys,
-} from "./mobileInstalledSourceKeys";
-
-export function getInstalledSourceUpdateKey(source: InstalledSource): string {
-  return getMobileInstalledSourceRegistryKey(source);
-}
+import { getMobileInstalledSourceRegistryKeys } from "./mobileInstalledSourceKeys";
 
 export function findMobileSourceUpdates(
   installedSources: InstalledSource[],

@@ -40,7 +40,7 @@ const MOBILE_DESIGN_EXPLORE_COPY: Partial<Record<AppLanguage, CopyOverrides>> = 
   },
   ja: {
     settings: {
-      installedSourcesDescription: "漫画を読み込むソースです。オフにすると一時的に使わなくなります。",
+      installedSourcesDescription: "マンガを読み込むソースです。オフにすると一時的に使わなくなります。",
     },
   },
 };

@@ -60,6 +60,14 @@ type ClearMobileSourceSandbox = (
   executionScope: string,
 ) => Promise<void>;
 
+/** Writes into the source's own settings, where its own writes go. */
+type CommitMobileSourceSandboxSettings = (
+  sourceKey: string,
+  patch: Record<string, unknown>,
+  deleteKeys: string[],
+  executionScope: string,
+) => Promise<void>;
+
 /**
  * `AidokuResultErrorCode.Message` in `@nemu.pm/aidoku-runtime`: the source
  * failed with its own message (aidoku-rs `bail!`). Kept local so the React
@@ -279,6 +287,7 @@ export async function completeMobileSourceLogin({
   submission,
   currentSettings,
   clearSandbox,
+  commitSandboxSettings,
   persistSettings,
   signal,
 }: {
@@ -287,8 +296,10 @@ export async function completeMobileSourceLogin({
   schema: SourcePackageSetting[];
   setting: SourcePackageSetting;
   submission: MobileSourceLoginSubmission;
+  /** The user's settings (never the source's own). */
   currentSettings: Record<string, unknown>;
   clearSandbox: ClearMobileSourceSandbox;
+  commitSandboxSettings: CommitMobileSourceSandboxSettings;
   persistSettings: (
     patch: Record<string, unknown>,
     deleteKeys: string[],
@@ -372,27 +383,40 @@ export async function completeMobileSourceLogin({
     }
     throw error;
   }
-  const deleteKeys = sourceLoginLogoutKeys(setting).filter(
-    (key) => !hasOwnSetting(patch, key),
+  // The login's result is the source's own state, as in Aidoku: it goes where
+  // the source's own writes go, so a token the source refreshes replaces it
+  // and is what the source reads next. A copy among the user settings (a login
+  // stored before) would shadow it, so it goes.
+  const loginKeys = sourceLoginLogoutKeys(setting);
+  const deleteKeys = loginKeys.filter((key) => !hasOwnSetting(patch, key));
+  const userLoginKeys = loginKeys.filter((key) =>
+    hasOwnSetting(currentSettings, key),
   );
   const nextSettings = applyMobileSourceSettingsPatch(
     schema,
     currentSettings,
-    patch,
-    deleteKeys,
+    {},
+    userLoginKeys,
   ).values;
-  const rollback = getSettingsRollback(currentSettings, [
-    ...Object.keys(patch),
-    ...deleteKeys,
-  ]);
+  const rollback = getSettingsRollback(currentSettings, userLoginKeys);
   const notification = setting.notification?.trim();
   let result: MobileSourceSettingsOperationResult = { status: "complete" };
   try {
     throwIfMobileSourceLoginAborted(signal);
     assertActiveMobileSourceProfileScope(executionScope);
-    await persistSettings(patch, deleteKeys);
+    await commitSandboxSettings(
+      makeMobileRuntimeSourceKey(source),
+      patch,
+      deleteKeys,
+      executionScope,
+    );
     throwIfMobileSourceLoginAborted(signal);
     assertActiveMobileSourceProfileScope(executionScope);
+    if (userLoginKeys.length > 0) {
+      await persistSettings({}, userLoginKeys);
+      throwIfMobileSourceLoginAborted(signal);
+      assertActiveMobileSourceProfileScope(executionScope);
+    }
     if (notification) {
       result = await runMobileSourceSettingsOperation({
         cache,
@@ -523,7 +547,7 @@ export async function completeMobileSourceLogout({
   if (notification) {
     try {
       assertActiveMobileSourceProfileScope(executionScope);
-      const result = await runMobileSourceSettingsOperation({
+      await runMobileSourceSettingsOperation({
         cache,
         source,
         settings: nextSettings,
@@ -531,10 +555,6 @@ export async function completeMobileSourceLogout({
         executionScope,
       });
       assertActiveMobileSourceProfileScope(executionScope);
-      if (result.status === "complete") {
-        await clearCookiesIfRequested();
-        return result;
-      }
     } catch (error) {
       if (isMobileSourceProfileChangedError(error)) {
         try {
@@ -550,10 +570,13 @@ export async function completeMobileSourceLogout({
         }
         throw error;
       }
-      // Clearing the source sandbox is the fail-closed logout path below.
+      // A failed notification still logs out: the sandbox is cleared below.
     }
   }
 
+  // Whatever the notification did, the source's sandbox goes: the login lives
+  // there (ours and whatever the source's own login persisted, such as Pika's
+  // username, password and token).
   try {
     await clearNativeSourceState(
       cache,

@@ -110,17 +110,6 @@ export async function searchJikanRaw(query: string): Promise<JikanManga[]> {
 }
 
 /**
- * Fetch Jikan manga by MAL ID
- */
-export async function fetchJikanById(malId: number): Promise<JikanManga | null> {
-  const res = await rateLimitedFetch(`${API_BASE}/manga/${malId}`);
-  if (!res.ok) return null;
-
-  const data = await res.json();
-  return data.data || null;
-}
-
-/**
  * Fetch person details from Jikan
  */
 export async function fetchJikanPerson(personId: number): Promise<JikanPerson | null> {
@@ -208,5 +197,3 @@ function mapToMetadata(m: JikanManga): MangaMetadata {
 
 export { mapToMetadata as mapJikanToMetadata };
 export type { JikanManga };
-
-

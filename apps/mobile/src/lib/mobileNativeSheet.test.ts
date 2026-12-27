@@ -127,7 +127,7 @@ describe("mobile native sheet behavior", () => {
   test("lets long iOS sheet body copy wrap without a line cap", () => {
     for (const language of ["en", "zh", "ja"] as const) {
       const instructions =
-        getMobileStrings(language).settings.sourceSettingsBasicLoginInstructions;
+        getMobileStrings(language).settings.sourceSettingsWebLoginInstructions;
       expect(Array.from(instructions).length).toBeGreaterThan(20);
       expect(
         resolveMobileSheetHeaderMetrics("ios").bodyDescriptionNumberOfLines,

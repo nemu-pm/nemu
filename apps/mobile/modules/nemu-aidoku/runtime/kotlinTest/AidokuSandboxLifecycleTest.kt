@@ -20,6 +20,16 @@ import org.junit.Test
 
 class AidokuSandboxLifecycleTest {
   @Test
+  fun onlyALoginHandsItsFailedRequestsBackToTheSource() {
+    for (kind in listOf("handle-basic-login", "handle-web-login")) {
+      assertTrue(kind, aidokuSandboxHandsTransportFailureToSource(kind))
+    }
+    for (kind in listOf("home", "search", "pages", "handle-notification", "process-page-image", "")) {
+      assertFalse(kind, aidokuSandboxHandsTransportFailureToSource(kind))
+    }
+  }
+
+  @Test
   fun recyclePolicyTripsOnlyAtAnOperationBoundaryAndResetsItsCount() {
     val policy = AidokuSandboxRecyclePolicy(maxEvaluations = 3)
 

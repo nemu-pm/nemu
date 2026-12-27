@@ -46,7 +46,10 @@ import {
   reportMobileSourceImageLoadFailure,
   subscribeMobileSourceImageRepairs,
 } from "@/lib/mobileSourceImageRepair";
-import { shouldRetryCachedMobileImageError } from "@/lib/mobileImageCacheCoordinator";
+import {
+  dispatchMobileCachedImageKey,
+  initialMobileCachedImageKeyState,
+} from "@/lib/mobileImageCacheCoordinator";
 import { retainMobileDecodedReaderImage } from "@/lib/mobileRetainedDecodedImage";
 import {
   getMobileImageUriPolicy,
@@ -138,11 +141,6 @@ const SHOWN_SOURCE_LIMIT = 512;
 const shownSourceKeys = new Set<string>();
 /** After this, a cover's fade is over whatever became of its native animation. */
 const FADE_SETTLE_MS = 400;
-/**
- * A cache resolve that lands this soon after it started was a disk hit (a
- * local stat), not a download: with `fadeFromCache` off it shows unfaded.
- */
-const CACHE_HIT_RESOLVE_MS = 80;
 
 function markSourceShown(sourceKey: string) {
   if (shownSourceKeys.has(sourceKey)) shownSourceKeys.delete(sourceKey);
@@ -361,12 +359,11 @@ function MobileCachedImageView({
   );
   // `fadeFromCache` off: an app-local image or one whose file is already
   // known never waited on the network; a resolve that came back as fast as a
-  // disk stat is marked by source key below.
+  // disk stat is remembered on the key record below.
   const revealedFromCacheAtRender =
     !fadeFromCache &&
     uriPolicy.allowed &&
     (uriPolicy.kind !== "source-remote" || synchronouslyCachedAsset != null);
-  const diskHitSourceKeyRef = useRef<string | null>(null);
   const [cachedState, setCachedState] = useState<{
     sourceKey: string;
     asset: MobileCachedImageAsset | null;
@@ -374,9 +371,9 @@ function MobileCachedImageView({
     sourceKey,
     asset: synchronouslyCachedAsset,
   }));
-  const retriedSourceKeyRef = useRef<string | null>(null);
-  const reportedErrorSourceKeyRef = useRef<string | null>(null);
-  const activeSourceKeyRef = useRef(sourceKey);
+  // The active source key and what is once per key (one repair, one
+  // `onError`, the disk-hit mark). `mobileImageCacheCoordinator` decides.
+  const keyStateRef = useRef(initialMobileCachedImageKeyState(sourceKey));
   const onErrorRef = useRef(onError);
   const onSegmentedImageRef = useRef(onSegmentedImage);
   const cacheResolveAbortControllerRef = useRef<AbortController | null>(null);
@@ -397,9 +394,7 @@ function MobileCachedImageView({
   useLayoutEffect(() => {
     cacheResolveAbortControllerRef.current?.abort();
     cacheResolveAbortControllerRef.current = null;
-    activeSourceKeyRef.current = sourceKey;
-    retriedSourceKeyRef.current = null;
-    reportedErrorSourceKeyRef.current = null;
+    dispatchMobileCachedImageKey(keyStateRef, { type: "source-changed", sourceKey });
     return () => {
       cacheResolveAbortControllerRef.current?.abort();
       cacheResolveAbortControllerRef.current = null;
@@ -418,11 +413,9 @@ function MobileCachedImageView({
 
   const reportError = useCallback(
     (error: string) => {
-      if (activeSourceKeyRef.current !== sourceKey) return;
-      setFailedSourceKey(sourceKey);
-      if (reportedErrorSourceKeyRef.current === sourceKey) return;
-      reportedErrorSourceKeyRef.current = sourceKey;
-      onErrorRef.current?.(error);
+      const effects = dispatchMobileCachedImageKey(keyStateRef, { type: "error", sourceKey });
+      if (effects.includes("fail")) setFailedSourceKey(sourceKey);
+      if (effects.includes("report")) onErrorRef.current?.(error);
     },
     [sourceKey],
   );
@@ -462,9 +455,11 @@ function MobileCachedImageView({
       .then((asset) => {
         if (!active) return;
         if (asset) {
-          if (Date.now() - resolveStartedAt <= CACHE_HIT_RESOLVE_MS) {
-            diskHitSourceKeyRef.current = sourceKey;
-          }
+          dispatchMobileCachedImageKey(keyStateRef, {
+            type: "resolved",
+            sourceKey,
+            elapsedMs: Date.now() - resolveStartedAt,
+          });
           setFailedSourceKey((current) =>
             current === sourceKey ? null : current,
           );
@@ -552,13 +547,12 @@ function MobileCachedImageView({
         reportMobileSourceImageLoadFailure(sourceUri);
       }
       if (
-        shouldRetryCachedMobileImageError({
-          cachedUri,
-          retriedSourceKey: retriedSourceKeyRef.current,
+        dispatchMobileCachedImageKey(keyStateRef, {
+          type: "load-error",
           sourceKey,
-        })
+          cachedUri,
+        }).includes("retry")
       ) {
-        retriedSourceKeyRef.current = sourceKey;
         // Drop the stale file URI immediately while one bounded repair runs.
         // Native never falls back to the original remote URL because that
         // would bypass the native destination policy.
@@ -589,7 +583,7 @@ function MobileCachedImageView({
             );
           })
           .then((asset) => {
-            if (activeSourceKeyRef.current !== sourceKey) return;
+            if (keyStateRef.current.sourceKey !== sourceKey) return;
             if (!asset) {
               reportError("The remote image could not be cached safely.");
               return;
@@ -628,17 +622,21 @@ function MobileCachedImageView({
   const handleImageLoad = useCallback<NonNullable<ImageProps["onLoad"]>>(
     (event) => {
       markSourceShown(sourceKey);
-      if (activeSourceKeyRef.current === sourceKey) {
+      if (
+        dispatchMobileCachedImageKey(keyStateRef, { type: "loaded", sourceKey }).includes(
+          "clear-failure",
+        )
+      ) {
         setFailedSourceKey((current) =>
           current === sourceKey ? null : current,
         );
-        reportedErrorSourceKeyRef.current = null;
       }
+      const keyState = keyStateRef.current;
       if (
         skipFade ||
         shownAtMount ||
         revealedFromCacheAtRender ||
-        (!fadeFromCache && diskHitSourceKeyRef.current === sourceKey)
+        (!fadeFromCache && keyState.sourceKey === sourceKey && keyState.diskHit)
       ) {
         imageFadeRef.setValue(1);
       } else {
@@ -653,7 +651,7 @@ function MobileCachedImageView({
         // happened to the animation.
         if (mobileDesignExploreFlag) {
           setTimeout(() => {
-            if (activeSourceKeyRef.current === sourceKey) imageFadeRef.setValue(1);
+            if (keyStateRef.current.sourceKey === sourceKey) imageFadeRef.setValue(1);
           }, FADE_SETTLE_MS);
         }
       }

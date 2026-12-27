@@ -1,8 +1,10 @@
 import path from "node:path";
 import sharp from "sharp";
-import { toLuma } from "@/lib/dual-reader/image";
-import { computeAlignmentTransform } from "@/lib/dual-reader/visual-alignment";
-import { buildAlignmentOptions } from "@/lib/dual-reader/alignment-options";
+import {
+  buildAlignmentOptions,
+  computeAlignmentTransform,
+  toLuma,
+} from "@nemu/core/dual-reader";
 import { initAlignmentWasm, isAlignmentWasmReady } from "@/lib/dual-reader/fft-wasm";
 
 type Pair = {

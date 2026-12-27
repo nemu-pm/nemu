@@ -1,10 +1,10 @@
 import { useWindowDimensions } from "react-native";
-import { useEffect, useRef, useState } from "react";
 import { Section as SwiftSection, Text as SwiftText } from "@expo/ui/swift-ui";
 import { MobileNativeFormSheet } from "./MobileNativeFormSheet.ios";
 import { useMobileLanguageSettings } from "@/data/mobileHooks";
 import { getMobileStrings } from "@/lib/mobileI18n";
-import { MOBILE_PRIVACY_POLICY_URL, registerMobileAiConsentPresenter } from "@/lib/mobileAiConsent";
+import { MOBILE_PRIVACY_POLICY_URL } from "@/lib/mobileAiConsent";
+import { useMobileAiConsentPresenter } from "@/lib/useMobileAiConsentPresenter";
 
 /** Root host for the one-time third-party AI notice (native iOS sheet). */
 export function MobileAiConsentHost() {
@@ -15,26 +15,7 @@ export function MobileAiConsentHost() {
   const ems = Array.from(body).reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x2e80 ? 1 : 0.55), 0);
   const lines = Math.ceil(ems / Math.max(8, (width - 72) / (17 * fontScale)));
   const sheetHeight = Math.round(150 + lines * 24 * fontScale);
-  const [visible, setVisible] = useState(false);
-  const resolveRef = useRef<((accepted: boolean) => void) | null>(null);
-
-  useEffect(
-    () =>
-      registerMobileAiConsentPresenter(
-        () =>
-          new Promise<boolean>((resolve) => {
-            resolveRef.current = resolve;
-            setVisible(true);
-          }),
-      ),
-    [],
-  );
-
-  const settle = (accepted: boolean) => {
-    resolveRef.current?.(accepted);
-    resolveRef.current = null;
-    setVisible(false);
-  };
+  const { visible, settle } = useMobileAiConsentPresenter();
 
   return (
     <MobileNativeFormSheet

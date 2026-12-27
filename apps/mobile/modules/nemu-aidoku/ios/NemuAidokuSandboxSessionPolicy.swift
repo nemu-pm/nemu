@@ -78,6 +78,22 @@ enum NemuAidokuSandboxSessionPolicy {
     return envelope
   }
 
+  /// Operations whose failed requests (timeout, reset, unreachable host) go
+  /// back to the source as a request error, as in Aidoku, instead of ending
+  /// the operation. In a login the source's own fallback decides the outcome:
+  /// JM walks its domain list. Content operations keep failing natively so the
+  /// network-error copy and the backgrounding retry (`mobileNativeHttpRetry.ts`)
+  /// still see the transport error. Mirrored by the Kotlin policy of the same
+  /// name.
+  private static let transportFailureHandlingOperations: Set<String> = [
+    "handle-basic-login",
+    "handle-web-login",
+  ]
+
+  static func handsTransportFailureToSource(operationKind: String) -> Bool {
+    transportFailureHandlingOperations.contains(operationKind)
+  }
+
   static func indicatesLostRegistration(status parsed: [String: Any]) -> Bool {
     guard parsed["status"] as? String == "error" else { return false }
     let code = parsed["code"] as? String ?? ""

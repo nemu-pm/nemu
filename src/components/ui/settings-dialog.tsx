@@ -51,6 +51,70 @@ interface SettingsDialogProps {
   maxWidth?: string
 }
 
+function settingsDialogIcon(icon: React.ReactNode | string | undefined): React.ReactNode {
+  return typeof icon === "string" ? (
+    <img src={icon} alt="" className="size-10 rounded-md object-cover" />
+  ) : icon ? (
+    icon
+  ) : null
+}
+
+/**
+ * The loading / empty state: the dialog's header and a single message. A plain
+ * render function (not a component) so the root stays the same
+ * ResponsiveDialog element when the dialog moves on to its settings.
+ */
+function renderSettingsStatusDialog({
+  open,
+  onOpenChange,
+  iconElement,
+  title,
+  subtitle,
+  version,
+  maxWidth,
+  message,
+  t,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  iconElement: React.ReactNode
+  title: string
+  subtitle?: string
+  version?: number | string
+  maxWidth: string
+  message: string
+  t: (key: string) => string
+}) {
+  return (
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+      <ResponsiveDialogContent className={`flex flex-col ${maxWidth}`} showCloseButton={false}>
+        <ResponsiveDialogHeader>
+          <div className="flex items-start gap-3">
+            {iconElement ?? <div className="size-10 rounded-md bg-muted" />}
+            <div>
+              <div className="flex items-center gap-1">
+                <ResponsiveDialogTitle>{title}</ResponsiveDialogTitle>
+                {version !== undefined && (
+                  <Badge variant="secondary">v{version}</Badge>
+                )}
+              </div>
+              {subtitle && (
+                <ResponsiveDialogDescription>{subtitle}</ResponsiveDialogDescription>
+              )}
+            </div>
+          </div>
+        </ResponsiveDialogHeader>
+        <div className="flex flex-1 items-center justify-center py-8">
+          <p className="text-muted-foreground text-sm">{message}</p>
+        </div>
+        <ResponsiveDialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.done")}</Button>
+        </ResponsiveDialogFooter>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
+  )
+}
+
 export function SettingsDialog({
   open,
   onOpenChange,
@@ -69,72 +133,20 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const { t } = useTranslation()
   
-  const iconElement = typeof icon === "string" ? (
-    <img src={icon} alt="" className="size-10 rounded-md object-cover" />
-  ) : icon ? (
-    icon
-  ) : null
+  const iconElement = settingsDialogIcon(icon)
 
-  if (loading) {
-    return (
-      <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-        <ResponsiveDialogContent className={`flex flex-col ${maxWidth}`} showCloseButton={false}>
-          <ResponsiveDialogHeader>
-            <div className="flex items-start gap-3">
-              {iconElement ?? <div className="size-10 rounded-md bg-muted" />}
-              <div>
-                <div className="flex items-center gap-1">
-                  <ResponsiveDialogTitle>{title}</ResponsiveDialogTitle>
-                  {version !== undefined && (
-                    <Badge variant="secondary">v{version}</Badge>
-                  )}
-                </div>
-                {subtitle && (
-                  <ResponsiveDialogDescription>{subtitle}</ResponsiveDialogDescription>
-                )}
-              </div>
-            </div>
-          </ResponsiveDialogHeader>
-          <div className="flex flex-1 items-center justify-center py-8">
-            <p className="text-muted-foreground text-sm">{loadingMessage}</p>
-          </div>
-          <ResponsiveDialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.done")}</Button>
-          </ResponsiveDialogFooter>
-        </ResponsiveDialogContent>
-      </ResponsiveDialog>
-    )
-  }
-
-  if (empty) {
-    return (
-      <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-        <ResponsiveDialogContent className={`flex flex-col ${maxWidth}`} showCloseButton={false}>
-          <ResponsiveDialogHeader>
-            <div className="flex items-start gap-3">
-              {iconElement ?? <div className="size-10 rounded-md bg-muted" />}
-              <div>
-                <div className="flex items-center gap-1">
-                  <ResponsiveDialogTitle>{title}</ResponsiveDialogTitle>
-                  {version !== undefined && (
-                    <Badge variant="secondary">v{version}</Badge>
-                  )}
-                </div>
-                {subtitle && (
-                  <ResponsiveDialogDescription>{subtitle}</ResponsiveDialogDescription>
-                )}
-              </div>
-            </div>
-          </ResponsiveDialogHeader>
-          <div className="flex flex-1 items-center justify-center py-8">
-            <p className="text-muted-foreground text-sm">{emptyMessage}</p>
-          </div>
-          <ResponsiveDialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.done")}</Button>
-          </ResponsiveDialogFooter>
-        </ResponsiveDialogContent>
-      </ResponsiveDialog>
-    )
+  if (loading || empty) {
+    return renderSettingsStatusDialog({
+      open,
+      onOpenChange,
+      iconElement,
+      title,
+      subtitle,
+      version,
+      maxWidth,
+      message: loading ? loadingMessage : emptyMessage,
+      t,
+    })
   }
 
   return (
@@ -228,75 +240,23 @@ export function SettingsDialogWithPages({
 }: SettingsDialogWithPagesProps) {
   const { t } = useTranslation()
   
-  const iconElement = typeof icon === "string" ? (
-    <img src={icon} alt="" className="size-10 rounded-md object-cover" />
-  ) : icon ? (
-    icon
-  ) : null
+  const iconElement = settingsDialogIcon(icon)
 
   const currentPage = pageStack[pageStack.length - 1]
   const isOnSubPage = pageStack.length > 0
 
-  if (loading) {
-    return (
-      <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-        <ResponsiveDialogContent className={`flex flex-col ${maxWidth}`} showCloseButton={false}>
-          <ResponsiveDialogHeader>
-            <div className="flex items-start gap-3">
-              {iconElement ?? <div className="size-10 rounded-md bg-muted" />}
-              <div>
-                <div className="flex items-center gap-1">
-                  <ResponsiveDialogTitle>{title}</ResponsiveDialogTitle>
-                  {version !== undefined && (
-                    <Badge variant="secondary">v{version}</Badge>
-                  )}
-                </div>
-                {subtitle && (
-                  <ResponsiveDialogDescription>{subtitle}</ResponsiveDialogDescription>
-                )}
-              </div>
-            </div>
-          </ResponsiveDialogHeader>
-          <div className="flex flex-1 items-center justify-center py-8">
-            <p className="text-muted-foreground text-sm">{loadingMessage}</p>
-          </div>
-          <ResponsiveDialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.done")}</Button>
-          </ResponsiveDialogFooter>
-        </ResponsiveDialogContent>
-      </ResponsiveDialog>
-    )
-  }
-
-  if (empty) {
-    return (
-      <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
-        <ResponsiveDialogContent className={`flex flex-col ${maxWidth}`} showCloseButton={false}>
-          <ResponsiveDialogHeader>
-            <div className="flex items-start gap-3">
-              {iconElement ?? <div className="size-10 rounded-md bg-muted" />}
-              <div>
-                <div className="flex items-center gap-1">
-                  <ResponsiveDialogTitle>{title}</ResponsiveDialogTitle>
-                  {version !== undefined && (
-                    <Badge variant="secondary">v{version}</Badge>
-                  )}
-                </div>
-                {subtitle && (
-                  <ResponsiveDialogDescription>{subtitle}</ResponsiveDialogDescription>
-                )}
-              </div>
-            </div>
-          </ResponsiveDialogHeader>
-          <div className="flex flex-1 items-center justify-center py-8">
-            <p className="text-muted-foreground text-sm">{emptyMessage}</p>
-          </div>
-          <ResponsiveDialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.done")}</Button>
-          </ResponsiveDialogFooter>
-        </ResponsiveDialogContent>
-      </ResponsiveDialog>
-    )
+  if (loading || empty) {
+    return renderSettingsStatusDialog({
+      open,
+      onOpenChange,
+      iconElement,
+      title,
+      subtitle,
+      version,
+      maxWidth,
+      message: loading ? loadingMessage : emptyMessage,
+      t,
+    })
   }
 
   return (

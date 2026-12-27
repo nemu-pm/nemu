@@ -53,8 +53,7 @@ private val NEMU_NATIVE_HTTP_TEMP_FILE_PATTERN = Regex(
 )
 /**
  * Platform-browser UA for native requests that name none and carry no source
- * cookie scope. Source-scoped requests fall back to
- * [NEMU_AIDOKU_DEFAULT_USER_AGENT]; see
+ * cookie scope. Source-scoped requests get none from native; see
  * [NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent].
  */
 private const val MOBILE_USER_AGENT =
@@ -113,6 +112,10 @@ class NemuAidokuHttpRequest : Record {
 
   @Field
   var requireHttps: Boolean = false
+
+  /** false: a 3xx response is returned instead of followed. */
+  @Field
+  var followRedirects: Boolean = true
 }
 
 @OptimizedRecord
@@ -477,6 +480,28 @@ class NemuAidokuModule : Module() {
         promise: Promise ->
       settleSandboxPromise(
         getAidokuSandboxManager().updateSettings(sessionId, settingsJson),
+        promise,
+        20_000
+      )
+    }
+
+    AsyncFunction("readAidokuSandboxSettings") {
+        sourceKey: String,
+        promise: Promise ->
+      settleSandboxPromise(
+        getAidokuSandboxManager().readPersistedSettings(sourceKey),
+        promise,
+        20_000
+      )
+    }
+
+    AsyncFunction("commitAidokuSandboxSettings") {
+        sourceKey: String,
+        patchJson: String,
+        deleteKeys: List<String>,
+        promise: Promise ->
+      settleSandboxPromise(
+        getAidokuSandboxManager().commitPersistedSettings(sourceKey, patchJson, deleteKeys),
         promise,
         20_000
       )
@@ -956,6 +981,7 @@ class NemuAidokuModule : Module() {
         // callTimeout one synchronous host call can consume their sum while the
         // React Native JS thread is unable to process timers or navigation.
         .callTimeout(timeout.toLong(), TimeUnit.MILLISECONDS)
+        .followingRedirects(request.followRedirects)
       val scopedCookieJar = cookieScope?.let(nativeHttpCookieStore::get)
       // Apply redirect policy even without a jar so a stateless request cannot
       // forward a caller-authored Cookie header to another origin.
@@ -1082,14 +1108,10 @@ class NemuAidokuModule : Module() {
         )
       }
       if (!NemuNativeHttpRequestHeaderPolicy.hasUserAgent(request.headers)) {
-        requestBuilder.header(
-          "User-Agent",
-          NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
-            cookieScope = request.cookieScope,
-            sourceDefault = NEMU_AIDOKU_DEFAULT_USER_AGENT,
-            platformDefault = MOBILE_USER_AGENT
-          )
-        )
+        NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
+          cookieScope = request.cookieScope,
+          platformDefault = MOBILE_USER_AGENT
+        )?.let { requestBuilder.header("User-Agent", it) }
       }
       NemuNativeHttpRequestHeaderPolicy.normalize(request.headers).forEach { (key, value) ->
         requestBuilder.header(key, value)
@@ -1304,14 +1326,10 @@ class NemuAidokuModule : Module() {
         )
       }
       if (!NemuNativeHttpRequestHeaderPolicy.hasUserAgent(request.headers)) {
-        requestBuilder.header(
-          "User-Agent",
-          NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
-            cookieScope = request.cookieScope,
-            sourceDefault = NEMU_AIDOKU_DEFAULT_USER_AGENT,
-            platformDefault = MOBILE_USER_AGENT
-          )
-        )
+        NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
+          cookieScope = request.cookieScope,
+          platformDefault = MOBILE_USER_AGENT
+        )?.let { requestBuilder.header("User-Agent", it) }
       }
       NemuNativeHttpRequestHeaderPolicy.normalize(request.headers).forEach { (key, value) ->
         requestBuilder.header(key, value)

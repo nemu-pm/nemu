@@ -4,7 +4,10 @@ import {
   hasCachedSourcePackage,
 } from "@/sources/sourcePackageCache";
 import type { MobileRegistrySource } from "@/sources/aidokuRegistry";
-import { isAixArtifactCacheKey } from "@/sources/aidokuRegistry";
+import {
+  assertCachedAidokuSourcePackage,
+  isAixArtifactCacheKey,
+} from "@/sources/aidokuRegistry";
 import {
   installedSourceIdFromKey,
   normalizeInstalledSource,
@@ -13,7 +16,6 @@ import type {
   SourcePackageCacheOptions,
   SourcePackageCacheResult,
 } from "@/sources/sourcePackageCacheTypes";
-import { assertAidokuSourcePackageIdentity } from "@/sources/sourcePackageCacheTypes";
 import {
   applyMobileCatalogEntryToInstalledSource,
   findMobileCatalogEntryForInstalledSource,
@@ -123,15 +125,11 @@ async function hydrateMobileSyncedSourcePackage(
   });
   if (!packageResult.packageUri || !packageResult.packageCacheKey) return source;
 
-  if (registrySource.sourceKind !== "tachiyomi") {
-    if (!packageResult.metadata) {
-      throw new Error("The cached AIX package is missing validated metadata.");
-    }
-    assertAidokuSourcePackageIdentity(registrySource, packageResult.metadata);
-    if (!isAixArtifactCacheKey(packageResult.packageCacheKey)) {
-      throw new Error("The cached AIX package does not use an immutable artifact key.");
-    }
-  }
+  assertCachedAidokuSourcePackage(
+    registrySource,
+    packageResult.packageCacheKey,
+    packageResult.metadata,
+  );
 
   const packageMetadata = packageResult.metadata ?? source.packageMetadata ?? null;
 

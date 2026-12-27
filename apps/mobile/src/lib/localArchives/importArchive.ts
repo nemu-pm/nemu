@@ -96,7 +96,7 @@ export async function importLocalArchive(options: {
   try {
     async function* chunks(): AsyncIterable<Uint8Array> {
       for await (const chunk of fs.readChunks(options.uri)) {
-        hash.update(chunk);
+        await hash.update(chunk);
         await workspace.writeArchive(chunk);
         yield chunk;
       }
@@ -106,7 +106,7 @@ export async function importLocalArchive(options: {
       sink: workspace.sink,
       signal: options.signal,
     });
-    const contentHash = hash.digestHex();
+    const contentHash = await hash.digestHex();
     const storage = indexBackedStorage(fs);
     const volumeId = `v-${contentHash.slice(0, 32)}`;
     await workspace.commit(volumeId);

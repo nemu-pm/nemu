@@ -1,6 +1,8 @@
 import { Stack } from "expo-router";
+import { MobileAidokuBackupImportProvider } from "@/components/MobileAidokuBackupImportProvider";
 import { MobileTabBarInsetReporter } from "@/components/MobileTabBarInsetReporter";
 import { createNemuNativeStackScreenOptions, useNemuTheme } from "@/design-system";
+import { renderMobileScreenLayout } from "@/lib/MobileWindowLayoutContext";
 import { createMobileTabStackAnchorListeners } from "@/lib/mobileTabStackAnchor";
 import {
   isMobileSettingsRestoredPush,
@@ -22,11 +24,12 @@ export default function SettingsLayout() {
   const { tokens } = useNemuTheme();
 
   return (
-    <>
+    <MobileAidokuBackupImportProvider>
       {/* Measures the native tab bar for app-wide overlays (toast). */}
       <MobileTabBarInsetReporter />
       <Stack
         screenListeners={anchorListeners}
+        screenLayout={renderMobileScreenLayout}
         screenOptions={createNemuNativeStackScreenOptions(tokens)}
       >
         {/* A section the split showed, pushed as it collapses to one column
@@ -49,6 +52,6 @@ export default function SettingsLayout() {
               : {}}
         />
       </Stack>
-    </>
+    </MobileAidokuBackupImportProvider>
   );
 }

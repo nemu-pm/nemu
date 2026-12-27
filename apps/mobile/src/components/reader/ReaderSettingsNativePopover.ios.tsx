@@ -1,3 +1,4 @@
+import { MOBILE_READER_PAGE_SPACING_OPTIONS } from "@/lib/mobileReaderPageSpacing";
 import {
   memo,
   useEffect,
@@ -160,6 +161,8 @@ export function ReaderSettingsNativePopover({
   availableHeight,
   mode,
   activeScrollWidthPct,
+  pageSpacing,
+  onSetPageSpacing,
   isTwoPageMode,
   twoPageSupported,
   spreadMode,
@@ -193,6 +196,8 @@ export function ReaderSettingsNativePopover({
   onToggleKeepAwake,
   pageTurnHaptics,
   onTogglePageTurnHaptics,
+  brightnessSwipe,
+  onToggleBrightnessSwipe,
   showOrientationLock = true,
   lockPortrait,
   onToggleLockPortrait,
@@ -575,6 +580,26 @@ export function ReaderSettingsNativePopover({
               modifiers={[swiftAccessibilityLabel(strings.reader.pageWidth), ...busyModifiers]}
             />
           ) : null}
+          {mode === "scrolling" ? (
+            <SwiftPicker
+              {...menuRowLabel(strings.reader.pageSpacing, "line.3.horizontal")}
+              modifiers={[formRowIcon("line.3.horizontal", { menu: true }), pickerStyle("menu"), ...busyModifiers]}
+              selection={pageSpacing}
+              onSelectionChange={(selection) => {
+                const option = MOBILE_READER_PAGE_SPACING_OPTIONS.find((value) => value === selection);
+                if (!busy && option && option !== pageSpacing) {
+                  void hapticSelection();
+                  onSetPageSpacing(option);
+                }
+              }}
+            >
+              {MOBILE_READER_PAGE_SPACING_OPTIONS.map((option) => (
+                <SwiftText key={option} modifiers={[tag(option)]}>
+                  {strings.reader.pageSpacingOptions[option]}
+                </SwiftText>
+              ))}
+            </SwiftPicker>
+          ) : null}
           <SwiftToggle
             label={strings.feedback.displayKeepAwake}
             systemImage={axRows ? undefined : "moon"}
@@ -627,6 +652,16 @@ export function ReaderSettingsNativePopover({
               />
             ) : null}
         </SwiftSection>
+        {/* On its own: the footer says where to swipe, for this row alone. */}
+        <SwiftSection footer={<SwiftText>{strings.feedback.displayBrightnessSwipeFootnote}</SwiftText>}>
+          <SwiftToggle
+            label={strings.feedback.displayBrightnessSwipe}
+            systemImage={axRows ? undefined : "sun.max"}
+            isOn={brightnessSwipe}
+            onIsOnChange={() => onToggleBrightnessSwipe()}
+            modifiers={[formRowIcon("sun.max", { toggle: true }), ...busyModifiers]}
+          />
+        </SwiftSection>
       </>
   );
   const settingsSections = renderSettingsSections([]);
@@ -666,6 +701,7 @@ export function ReaderSettingsNativePopover({
         strings.reader.markComplete,
         pageFootnote,
         strings.reader.spreadPairingFootnote,
+        strings.feedback.displayBrightnessSwipeFootnote,
         axRows,
       ])}
       modifiers={[

@@ -85,6 +85,9 @@ export function AidokuBrowse({ data }: AidokuBrowseProps) {
   const [filterValues, setFilterValues] = useState<FilterValue[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
   const [searchInput, setSearchInput] = useState(searchQuery);
+  // Only the search button focuses the field: coming back to a search from a
+  // manga remounts the page, and focusing then would scroll it to the top.
+  const [focusSearchOnMount, setFocusSearchOnMount] = useState(false);
   
   useEffect(() => {
     setSearchInput(searchQuery);
@@ -97,7 +100,6 @@ export function AidokuBrowse({ data }: AidokuBrowseProps) {
   const [homeRefreshing, setHomeRefreshing] = useState(false);
   const [listingRefreshKey, setListingRefreshKey] = useState(0);
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const filterKey = useMemo(() => JSON.stringify(filterValues), [filterValues]);
 
   // Computed states
@@ -278,8 +280,8 @@ export function AidokuBrowse({ data }: AidokuBrowseProps) {
   }, [listings, hasHomeProvider, handleListingChange]);
 
   const handleEnterSearch = useCallback(() => {
+    setFocusSearchOnMount(true);
     setSearchQuery(" ");
-    setTimeout(() => searchInputRef.current?.focus(), 0);
   }, [setSearchQuery]);
 
   const handleRefresh = useCallback(() => {
@@ -322,13 +324,12 @@ export function AidokuBrowse({ data }: AidokuBrowseProps) {
         {/* Search bar */}
         {(searchActive || onlySearch) && (
           <BrowseSearchBar
-            ref={searchInputRef}
             value={searchInput}
             onChange={setSearchInput}
             onSubmit={handleSearch}
             onCancel={onlySearch ? undefined : handleCancelSearch}
             showCancel={!onlySearch}
-            autoFocus={searchActive && !onlySearch}
+            autoFocus={focusSearchOnMount}
           />
         )}
 

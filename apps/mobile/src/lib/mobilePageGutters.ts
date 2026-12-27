@@ -36,6 +36,23 @@ export function getMobilePageGutters(
   return { left, right, horizontal: left + right };
 }
 
+type MobilePageInsetGeometry = {
+  safeAreaInsets?: { left: number; right: number };
+  minimumLayoutMargins?: { left: number; right: number };
+};
+
+/**
+ * The native geometry a page's gutters come from: the page's own stack screen
+ * once it has reported (its safe area includes the vertical bar on whichever
+ * side the bar is), else the window. One snapshot, never a mix of the two.
+ */
+export function mobilePageGutterGeometry<Geometry extends MobilePageInsetGeometry>(
+  screen: Geometry | null | undefined,
+  window: Geometry,
+): Geometry {
+  return screen?.safeAreaInsets ? screen : window;
+}
+
 export type MobilePageBleedStyles = {
   /** Pulls a row out past the page gutters to the screen edges. */
   frame: { marginLeft: number; marginRight: number };

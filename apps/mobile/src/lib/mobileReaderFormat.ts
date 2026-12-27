@@ -15,7 +15,7 @@ export function mobileReaderSettingsActionStateFromAction(
 ): MobileReaderSettingsActionState {
   return {
     changingReadingMode: action === "reading-mode",
-    changingScrollWidth: action === "scroll-width",
+    changingScrollWidth: action === "scroll-width" || action === "page-spacing",
     changingTwoPageMode: action === "two-page-mode",
     changingPagePairingMode: action === "page-pairing-mode",
     changingPageImageProcessing: action === "page-image-processing",
@@ -167,14 +167,3 @@ export function japaneseLearningResponseModeLabel(value: unknown, strings: Mobil
   return strings.reader.pluginJapaneseLearningResponseModeApp;
 }
 
-export function pluginValueText(value: unknown, strings: MobileStrings): string {
-  if (typeof value === "boolean") {
-    return value ? strings.reader.pluginValueOn : strings.reader.pluginValueOff;
-  }
-  if (typeof value === "number") return `${value}%`;
-  if (value === "jlpt") return strings.reader.pluginValueSimpleJapanese;
-  if (value === "app") return strings.reader.pluginValueAppLanguage;
-  return typeof value === "string" && value.trim()
-    ? value
-    : strings.reader.pluginValueDefault;
-}

@@ -2,6 +2,7 @@ package pm.nemu.mobile.aidoku
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,12 +71,10 @@ class NemuNativeHttpRequestHeaderPolicyTest {
   }
 
   @Test
-  fun fallsBackToTheSourceDefaultOnlyForScopedRequests() {
-    assertEquals(
-      "Source/17",
+  fun addsNoUserAgentToScopedRequests() {
+    assertNull(
       NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
         cookieScope = "profile::registry:source",
-        sourceDefault = "Source/17",
         platformDefault = "Platform/152"
       )
     )
@@ -84,7 +83,6 @@ class NemuNativeHttpRequestHeaderPolicyTest {
         "Platform/152",
         NemuNativeHttpRequestHeaderPolicy.fallbackUserAgent(
           cookieScope = scope,
-          sourceDefault = "Source/17",
           platformDefault = "Platform/152"
         )
       )

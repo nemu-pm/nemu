@@ -8,6 +8,10 @@ import {
   getMobileInstalledSourceRegistryRef,
   getMobileInstalledSourceSettingsKeys,
 } from "@/lib/mobileInstalledSourceKeys";
+import {
+  describeMobileSourceLoginFailure,
+  describeMobileSourceLoginRejection,
+} from "@/lib/mobileSourceErrors";
 import { normalizeMobileSourceExternalUrl } from "@/lib/mobileSourceExternalUrl";
 import {
   resolveMobileSourceSettingAction,
@@ -19,8 +23,14 @@ import {
   makeMobileSourceKey,
   sourceSettingRequestsDataRefresh,
 } from "@/lib/mobileSourceSettings";
-import { clearMobileAidokuSandboxDataForSource } from "@/sources/mobileAidokuSandboxData";
-import { normalizeInstalledSource } from "@/sources/mobileSourceRuntime";
+import {
+  clearMobileAidokuSandboxDataForSource,
+  commitMobileAidokuSandboxSettings,
+} from "@/sources/mobileAidokuSandboxData";
+import {
+  makeMobileRuntimeSourceKey,
+  normalizeInstalledSource,
+} from "@/sources/mobileSourceRuntime";
 import {
   completeMobileSourceLogin,
   completeMobileSourceLogout,
@@ -78,7 +88,9 @@ export function MobileSourceQuickSettingsSheet({
     const { registryId, sourceId } = getMobileInstalledSourceRegistryRef(source);
     return makeMobileSourceKey(registryId, sourceId);
   }, [source]);
-  const settings = useSourceSettings(sourceKey, schema, settingsKeys);
+  const settings = useSourceSettings(sourceKey, schema, settingsKeys, {
+    sourceStoreKey: makeMobileRuntimeSourceKey(runtimeSource),
+  });
 
   const run = useCallback(async (task: () => Promise<void>) => {
     setBusy(true);
@@ -123,11 +135,6 @@ export function MobileSourceQuickSettingsSheet({
     [settings],
   );
 
-  const formatCredentialsRejected = (detail?: string): string =>
-    detail
-      ? `${strings.settings.sourceSettingsCredentialsRejected}\n${detail}`
-      : strings.settings.sourceSettingsCredentialsRejected;
-
   const runButton = (setting: SourcePackageSetting) => {
     const decision = resolveMobileSourceSettingAction(setting, settings.data);
     if (decision.kind !== "run-button") return;
@@ -166,11 +173,16 @@ export function MobileSourceQuickSettingsSheet({
         submission,
         currentSettings: settings.data,
         clearSandbox: clearMobileAidokuSandboxDataForSource,
+        commitSandboxSettings: commitMobileAidokuSandboxSettings,
         persistSettings: settings.setSettings,
         signal: options.signal,
       });
       if (result.status === "rejected") {
-        return formatCredentialsRejected(result.detail);
+        return describeMobileSourceLoginRejection(
+          result.detail,
+          submission.method,
+          strings,
+        );
       }
       if (result.status === "blocked") {
         return strings.settings.sourceSettingsRuntimeUnavailable;
@@ -184,7 +196,7 @@ export function MobileSourceQuickSettingsSheet({
     } catch (error) {
       if (isMobileSourceLoginCancellation(error)) throw error;
       await hapticError();
-      return strings.settings.sourceSettingsActionFailed;
+      return describeMobileSourceLoginFailure(error, strings);
     } finally {
       setBusy(false);
     }
@@ -198,7 +210,7 @@ export function MobileSourceQuickSettingsSheet({
       visible={visible}
       disabled={busy}
       settings={schema}
-      values={settings.data}
+      values={settings.displayData}
       loading={settings.loading}
       error={settings.error ?? operationError}
       navigationResetKey={getMobileSourceSettingsNavigationResetKey(

@@ -20,6 +20,12 @@ bun run core:typecheck            # typecheck just packages/core
 bun run test                      # web, repository contract, and @nemu/core tests
 bun test path/to/file.test.ts     # single test file
 bun test --coverage               # with coverage
+bun run test:timing               # dual-reader slice budgets, enforced (see Timing tests below)
+
+bun run verify                    # typecheck + lint + test for core, web and Convex
+bun run mobile:verify             # the same for apps/mobile
+bun run verify:all                # both; what CI runs
+bun run check:platform-parity     # warn about one-platform-only changes since master
 
 bunx convex codegen               # regenerate committed Convex bindings
 
@@ -30,7 +36,17 @@ bun run mobile:dev                # start the Expo development server
 bun run mobile:typecheck          # typecheck apps/mobile
 bun run --cwd apps/mobile lint    # lint the mobile app
 bun run --cwd apps/mobile test    # run the mobile test suite
+
+scripts/ios/release.sh <commit>   # App Store .ipa, verified; see scripts/ios/README.md
 ```
+
+### Timing tests
+
+Dual-reader tests that assert wall-clock budgets (slice <= 50 ms and the like) only warn with a `[timing]` marker in a normal run, because a loaded laptop or CI runner fails them with nothing wrong. `bun run test:timing` sets `NEMU_TIMING_ASSERTIONS=1` and enforces them; run it on a quiet machine after touching `packages/core/src/dual-reader` or the mobile dual-reader lanes. The helper is `packages/core/src/testing/timing-assertions.ts`.
+
+### Copy audits
+
+`tests/locale-parity.test.ts` keeps `src/locales/{en,zh,ja}.json` structurally identical; `tests/copy-rules.test.ts` and `tests/cross-platform-copy.test.ts` audit web and mobile catalogs together (no reassuring "Never …" notes; shared English strings translated the same way on both platforms). Each has a known-violations list that may only shrink: fix the copy, delete the line.
 
 ### Lint / typecheck gotchas
 
@@ -40,6 +56,7 @@ bun run --cwd apps/mobile test    # run the mobile test suite
 - **bun `mock.module` leaks across files in one run.** When mocking a module in a test, the mock must export _every_ named export of the real module, or later test files in the same run break with "export not found".
 - `bun run typecheck` covers three projects (`packages/core`, app, `convex/`); `bun run core:typecheck` isolates just the shared core package.
 - Keep commit authorship human-owned. Do not add AI-tool `Co-Authored-By` trailers.
+- **A fix on one platform usually needs its twin.** Copy, settings and screens exist on web and mobile with separate code and catalogs. `bun run check:platform-parity` (also a CI warning on PRs) lists concerns where only one side changed; the PR template asks for the other side or a reason.
 
 ## Monorepo Layout
 
@@ -49,7 +66,7 @@ bun run --cwd apps/mobile test    # run the mobile test suite
 - `convex/` — Convex backend (schema, auth, HTTP actions, sync mutations). `convex/_generated` is generated, git-ignored from lint.
 - `services/proxy/` — Bun + Cloudflare Worker proxy. `services/ocr/` — Python OCR service (`./services/ocr/run.sh 8080`).
 - `vendor/vaul` — git submodule; the `vaul` package resolves to it via tsconfig path aliases.
-- `docs/` — `sources.md`, `collections.md`, `plugins.md` are the source-of-truth docs for those subsystems.
+- `docs/` — `sources.md`, `collections.md`, `plugins.md` are the source-of-truth docs for those subsystems; `sources-runtime.md` lists the mobile source runtime's layers in call order.
 
 Root path aliases: `@/*` → `./src/*` (web), `@nemu/core` / `@nemu/core/*` → `./packages/core/src`, `vaul` → `./vendor/vaul/src`. The mobile tsconfig maps `@/*` to `apps/mobile/src/*` while retaining the same `@nemu/core` aliases.
 

@@ -245,6 +245,48 @@ export function createLibraryStore(ops: CanonicalLibraryOps): LibraryStore {
       if (generationGate.isCurrent(token)) set(update);
     };
 
+    /**
+     * Rewrite one source link, persist it, then publish it if the store is
+     * still on the same generation. Errors are logged, not rethrown.
+     */
+    const updateSourceLink = async (
+      action: string,
+      registryId: string,
+      sourceId: string,
+      sourceMangaId: string,
+      update: (source: LocalSourceLink, now: number) => LocalSourceLink,
+    ): Promise<void> => {
+      const token = await beginAction();
+      const id = makeSourceLinkId(registryId, sourceId, sourceMangaId);
+      const entry = get().entries.find((e) =>
+        e.sources.some((s) => s.id === id),
+      );
+      if (!entry) return;
+
+      const source = entry.sources.find((s) => s.id === id);
+      if (!source) return;
+
+      const updatedSource = update(source, nextSyncTimestamp(source.updatedAt));
+
+      try {
+        await ops.saveSourceLink(updatedSource, token.generation);
+        setIfCurrent(token, (state) => ({
+          entries: state.entries.map((e) =>
+            e.item.libraryItemId === entry.item.libraryItemId
+              ? {
+                  ...e,
+                  sources: e.sources.map((s) =>
+                    s.id === id ? updatedSource : s,
+                  ),
+                }
+              : e,
+          ),
+        }));
+      } catch (e) {
+        console.error(`[LibraryStore] ${action} error:`, safeErrorCategory(e));
+      }
+    };
+
     return {
       entries: [],
       loading: true,
@@ -768,100 +810,36 @@ export function createLibraryStore(ops: CanonicalLibraryOps): LibraryStore {
         }
       },
 
-      acknowledgeUpdate: async (
-        registryId,
-        sourceId,
-        sourceMangaId,
-        latestChapter,
-      ) => {
-        const token = await beginAction();
-        const id = makeSourceLinkId(registryId, sourceId, sourceMangaId);
-        const entry = get().entries.find((e) =>
-          e.sources.some((s) => s.id === id),
-        );
-        if (!entry) return;
+      acknowledgeUpdate: (registryId, sourceId, sourceMangaId, latestChapter) =>
+        updateSourceLink(
+          "acknowledgeUpdate",
+          registryId,
+          sourceId,
+          sourceMangaId,
+          (source, now) => ({
+            ...source,
+            latestChapter,
+            updateAckChapter: latestChapter,
+            updateAckAt: now,
+            updatedAt: now,
+          }),
+        ),
 
-        const source = entry.sources.find((s) => s.id === id);
-        if (!source) return;
-
-        const now = nextSyncTimestamp(source.updatedAt);
-        const updatedSource: LocalSourceLink = {
-          ...source,
-          latestChapter,
-          updateAckChapter: latestChapter,
-          updateAckAt: now,
-          updatedAt: now,
-        };
-
-        try {
-          await ops.saveSourceLink(updatedSource, token.generation);
-          setIfCurrent(token, (state) => ({
-            entries: state.entries.map((e) =>
-              e.item.libraryItemId === entry.item.libraryItemId
-                ? {
-                    ...e,
-                    sources: e.sources.map((s) =>
-                      s.id === id ? updatedSource : s,
-                    ),
-                  }
-                : e,
-            ),
-          }));
-        } catch (e) {
-          console.error(
-            "[LibraryStore] acknowledgeUpdate error:",
-            safeErrorCategory(e),
-          );
-        }
-      },
-
-      updateLatestChapter: async (
-        registryId,
-        sourceId,
-        sourceMangaId,
-        latestChapter,
-      ) => {
-        const token = await beginAction();
-        const id = makeSourceLinkId(registryId, sourceId, sourceMangaId);
-        const entry = get().entries.find((e) =>
-          e.sources.some((s) => s.id === id),
-        );
-        if (!entry) return;
-
-        const source = entry.sources.find((s) => s.id === id);
-        if (!source) return;
-
-        const now = nextSyncTimestamp(source.updatedAt);
-        const updatedSource: LocalSourceLink = {
-          ...source,
-          latestChapter,
-          latestFetchedAt: now,
-          // Initialize ack if first time
-          updateAckChapter: source.updateAckChapter ?? latestChapter,
-          updatedAt: now,
-        };
-
-        try {
-          await ops.saveSourceLink(updatedSource, token.generation);
-          setIfCurrent(token, (state) => ({
-            entries: state.entries.map((e) =>
-              e.item.libraryItemId === entry.item.libraryItemId
-                ? {
-                    ...e,
-                    sources: e.sources.map((s) =>
-                      s.id === id ? updatedSource : s,
-                    ),
-                  }
-                : e,
-            ),
-          }));
-        } catch (e) {
-          console.error(
-            "[LibraryStore] updateLatestChapter error:",
-            safeErrorCategory(e),
-          );
-        }
-      },
+      updateLatestChapter: (registryId, sourceId, sourceMangaId, latestChapter) =>
+        updateSourceLink(
+          "updateLatestChapter",
+          registryId,
+          sourceId,
+          sourceMangaId,
+          (source, now) => ({
+            ...source,
+            latestChapter,
+            latestFetchedAt: now,
+            // Initialize ack if first time
+            updateAckChapter: source.updateAckChapter ?? latestChapter,
+            updatedAt: now,
+          }),
+        ),
     };
   });
 

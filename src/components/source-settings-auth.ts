@@ -5,9 +5,15 @@ import {
   extractAuthorizationCode,
   hasOAuthTokenPayload,
   isLikelyOAuthCallbackValue,
+  LOGIN_CODE_VERIFIER_SUFFIX,
+  LOGIN_OAUTH_REQUEST_SUFFIX,
+  LOGIN_OAUTH_STATE_SUFFIX,
   resolveLoginActionUrl,
   verifyOAuthCallbackState,
+  withOAuthState,
+  withPkce,
 } from "@nemu/core";
+import { sanitizeSourceErrorDiagnostic } from "@nemu/core/sources";
 
 export const SOURCE_OAUTH_CALLBACK_MAX_BYTES = 16 * 1024;
 export const SOURCE_OAUTH_AUTH_URL_MAX_BYTES = 8 * 1024;
@@ -43,21 +49,6 @@ function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
-function sanitizeDiagnosticUrl(match: string): string {
-  const trailing = match.match(/[),.;!?]+$/)?.[0] ?? "";
-  const rawUrl = trailing ? match.slice(0, -trailing.length) : match;
-  try {
-    const url = new URL(rawUrl);
-    url.username = "";
-    url.password = "";
-    url.search = "";
-    url.hash = "";
-    return `${url.toString()}${trailing}`;
-  } catch {
-    return `${rawUrl.replace(/[?#].*$/, "")}${trailing}`;
-  }
-}
-
 /**
  * Keep localized copy primary while retaining a bounded diagnostic for
  * troubleshooting. Source runtimes are untrusted, so strip credentials,
@@ -75,44 +66,11 @@ export function formatSourceSettingsError(
     return localizedFallback;
   }
 
-  let diagnostic = message
-    .slice(0, SOURCE_SETTINGS_ERROR_PROCESSING_MAX_LENGTH)
-    .trim();
-  if (!diagnostic || diagnostic === "[object Object]") {
-    return localizedFallback;
-  }
-
-  diagnostic = Array.from(
-    diagnostic
-      .replace(/\bhttps?:\/\/[^\s<>"']+/gi, sanitizeDiagnosticUrl)
-      .replace(
-        /\b(cookie|set-cookie|authorization|proxy-authorization)\b\s*:\s*[^\r\n]+/gi,
-        "$1: [redacted]",
-      )
-      .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/-]+=*/gi, "$1 [redacted]")
-      .replace(
-        /\b(password|passwd|access[_-]?token|refresh[_-]?token|id[_-]?token|csrf[_-]?token|token|api[_-]?key|client[_-]?secret|secret|code[_-]?verifier|session)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
-        "$1$2[redacted]",
-      ),
-    (character) => {
-      const code = character.codePointAt(0) ?? 0;
-      const unsafe =
-        (code <= 0x1f && code !== 0x09 && code !== 0x0a && code !== 0x0d) ||
-        code === 0x7f;
-      return unsafe ? " " : character;
-    },
-  )
-    .join("")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-
-  if (!diagnostic) return localizedFallback;
-  if (diagnostic.length > SOURCE_SETTINGS_ERROR_DIAGNOSTIC_MAX_LENGTH) {
-    diagnostic = `${diagnostic
-      .slice(0, SOURCE_SETTINGS_ERROR_DIAGNOSTIC_MAX_LENGTH - 1)
-      .trimEnd()}…`;
-  }
-  return diagnostic === localizedFallback
+  const diagnostic = sanitizeSourceErrorDiagnostic(
+    message.slice(0, SOURCE_SETTINGS_ERROR_PROCESSING_MAX_LENGTH),
+    { maxLength: SOURCE_SETTINGS_ERROR_DIAGNOSTIC_MAX_LENGTH },
+  );
+  return !diagnostic || diagnostic === localizedFallback
     ? localizedFallback
     : `${localizedFallback}\n${diagnostic}`;
 }
@@ -224,6 +182,91 @@ export function parseSourceOAuthPendingRequest(
   } catch {
     return null;
   }
+}
+
+/**
+ * One login sheet is in one of these; `opening` is the popup being prepared
+ * and navigated, `submitting` the pasted callback being resolved. Pending
+ * (a login page opened, callback not yet pasted) is not a phase: it is the
+ * persisted envelope, read with `readSourceOAuthPendingRequest`.
+ */
+export type SourceLoginPhase = "idle" | "opening" | "submitting";
+
+/** The source-settings writes an OAuth attempt needs, scoped to one source. */
+export interface SourceLoginSettingWrites {
+  setSetting(key: string, value: unknown): void;
+  deleteSetting(key: string): void;
+}
+
+/** The persisted authorization attempt for a login setting, if a valid one exists. */
+export function readSourceOAuthPendingRequest(
+  values: Record<string, unknown> | undefined,
+  settingKey: string,
+): SourceOAuthPendingRequest | null {
+  return parseSourceOAuthPendingRequest(
+    values?.[`${settingKey}${LOGIN_OAUTH_REQUEST_SUFFIX}`],
+  );
+}
+
+/**
+ * Drop the single-use PKCE verifier and OAuth state for a login setting.
+ * They are only meaningful between opening the authorization page and the
+ * token exchange, and both are persisted, so they must not linger after the
+ * flow ends (success or logout). The atomic envelope is the commit marker:
+ * it goes first so a crash during cleanup always fails closed.
+ */
+export function clearSourceOAuthPendingRequest(
+  settingKey: string,
+  writes: SourceLoginSettingWrites,
+): void {
+  writes.deleteSetting(`${settingKey}${LOGIN_OAUTH_REQUEST_SUFFIX}`);
+  writes.deleteSetting(`${settingKey}${LOGIN_CODE_VERIFIER_SUFFIX}`);
+  writes.deleteSetting(`${settingKey}${LOGIN_OAUTH_STATE_SUFFIX}`);
+}
+
+/**
+ * Start a distinct authorization attempt: retire the previous envelope before
+ * any async work so an old callback cannot race the new flow, bind state (and
+ * a PKCE verifier) to the URL, write the documented compatibility keys for
+ * source runtimes, then the envelope last as the only UI-consumed commit
+ * marker. A partial persistence therefore cannot mix two attempts.
+ */
+export async function prepareSourceOAuthPendingRequest(input: {
+  settingKey: string;
+  pkce: boolean;
+  /** Validated HTTPS authorization URL (`normalizeSourceLoginHttpsUrl`). */
+  authUrl: string;
+  writes: SourceLoginSettingWrites;
+}): Promise<{ url: string }> {
+  const { settingKey, authUrl, writes } = input;
+  clearSourceOAuthPendingRequest(settingKey, writes);
+
+  let url: string;
+  let state: string;
+  let codeVerifier: string | null;
+  if (input.pkce) {
+    const prepared = await withPkce(authUrl);
+    url = prepared.url;
+    state = prepared.state;
+    codeVerifier = prepared.codeVerifier;
+  } else {
+    const prepared = withOAuthState(authUrl);
+    url = prepared.url;
+    state = prepared.state;
+    codeVerifier = null;
+  }
+
+  if (codeVerifier) {
+    writes.setSetting(`${settingKey}${LOGIN_CODE_VERIFIER_SUFFIX}`, codeVerifier);
+  } else {
+    writes.deleteSetting(`${settingKey}${LOGIN_CODE_VERIFIER_SUFFIX}`);
+  }
+  writes.setSetting(`${settingKey}${LOGIN_OAUTH_STATE_SUFFIX}`, state);
+  writes.setSetting(
+    `${settingKey}${LOGIN_OAUTH_REQUEST_SUFFIX}`,
+    serializeSourceOAuthPendingRequest({ version: 1, authUrl, state, codeVerifier }),
+  );
+  return { url };
 }
 
 async function readResponseTextWithinLimit(

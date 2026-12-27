@@ -4,10 +4,23 @@ import { withMobileDesignExploreCopy } from "./mobileI18nExploreCopy";
 import type { MobileSourceOAuthErrorCode } from "./mobileSourceOAuthLogic";
 import { normalizeAppLanguage } from "./mobileLanguageSettings";
 
+/** What a failed source login was, as the login sheet words it. */
+export type MobileSourceLoginErrorKey =
+  | "timeout"
+  | "offline"
+  | "hostNotFound"
+  | "connectionLost"
+  | "cannotConnect"
+  | "secureConnection"
+  | "network"
+  | "unreadableReply"
+  | "wrongCredentials"
+  | "refused"
+  | "failed";
+
 export type MobileStrings = {
   about: {
     appIconLabel: string;
-    close: string;
     description: string;
     openSourceCode: string;
     privacyPolicy: string;
@@ -23,12 +36,10 @@ export type MobileStrings = {
     clear: string;
     /** A sheet's ✕ (close) button, to VoiceOver. */
     close: string;
-    collapse: string;
     create: string;
     done: string;
     externalLinkFailed: string;
     externalLinkFailedDetail: string;
-    expand: string;
     goHome: string;
     install: string;
     /** Joins every pair but the last in a localized inline list. */
@@ -182,7 +193,6 @@ export type MobileStrings = {
   };
   library: {
     addBooksAction: string;
-    addBooksDescription: string;
     addBooksEmpty: string;
     addBooksHint: string;
     addBooksTitle: string;
@@ -588,6 +598,8 @@ export type MobileStrings = {
     pagesValue: string;
     pageSlider: string;
     pageWidth: string;
+    pageSpacing: string;
+    pageSpacingOptions: Record<"auto" | "0" | "8" | "16", string>;
     /** Reader settings: the secondary section below the layout controls. */
     moreSettings: string;
     pageWidthValue: string;
@@ -753,10 +765,8 @@ export type MobileStrings = {
     all: string;
     allSources: string;
     allSourcesSelectionHint: string;
-    browseSources: string;
     enterSearchTerm: string;
     liveSourceResults: string;
-    noLiveMatches: string;
     noSavedMatchesForQuery: string;
     noSourcesDescription: string;
     noSourcesInstalled: string;
@@ -805,6 +815,11 @@ export type MobileStrings = {
     appearanceDescription: string;
     feedbackSection: string;
     feedbackSectionDescription: string;
+    privacySection: string;
+    shareCrashReports: string;
+    shareCrashReportsHint: string;
+    blurExplicitCovers: string;
+    blurExplicitCoversHint: string;
     readerDescriptionWithFeedback: string;
     agent: string;
     agentBuiltInEnabled: string;
@@ -943,6 +958,7 @@ export type MobileStrings = {
     updateSourcesUpToDate: string;
     sourceDirectoriesRefreshed: string;
     sourceLocalNetworkHint: string;
+    sourceLocalNetworkPermissionHint: string;
     importSourceCardTitle: string;
     importSourceCardDescription: string;
     importSourceChooseFile: string;
@@ -1010,7 +1026,7 @@ export type MobileStrings = {
     sourceSettingsWebLoginInstructions: string;
     sourceSettingsSubmitLogin: string;
     sourceSettingsInvalidLoginForm: string;
-    sourceSettingsCredentialsRejected: string;
+    sourceLoginErrors: Record<MobileSourceLoginErrorKey, string>;
     sourceSettingsRuntimeUnavailable: string;
     sourceSettingsInvalidLink: string;
     sourceSettingsOpenLink: string;
@@ -1045,7 +1061,6 @@ export type MobileStrings = {
     addSourceResult: string;
     allInstalledLinked: string;
     backToSourceList: string;
-    close: string;
     everyTitleNeedsSource: string;
     librarySearchPlaceholder: string;
     likelyMatch: string;
@@ -1091,6 +1106,8 @@ export type MobileStrings = {
     password: string;
     apiKey: string;
     loginFooter: string;
+    /** The login footer of a server that has no API keys. */
+    loginFooterPassword: string;
     connecting: string;
     connectFailedTitle: string;
     errorAddressEmpty: string;
@@ -1099,6 +1116,8 @@ export type MobileStrings = {
     errorAddressCredentials: string;
     errorAddressLocal: string;
     errorUnreachable: string;
+    /** The server wants a login and the form had none. */
+    errorLoginRequired: string;
     errorUnauthorized: string;
     errorForbidden: string;
     /** `{{kind}}` is the server software's name. */
@@ -1106,6 +1125,8 @@ export type MobileStrings = {
     /** `{{status}}` is the HTTP status. */
     errorServer: string;
     errorUnsupported: string;
+    /** `{{kind}}` is the server software's name. */
+    errorOutdated: string;
     /** Shown instead of a source's content when its login is not on this device. */
     needsSignIn: string;
     reservedSourceId: string;
@@ -1153,6 +1174,8 @@ export type MobileStrings = {
     refreshSourcesFailed: string;
     quickMenuMarkAllRead: string;
     quickMenuOpenInSource: string;
+    quickMenuBlurCover: string;
+    quickMenuShowCover: string;
     quickMenuAddToCollection: string;
     libraryRefreshFailedTitle: string;
     libraryRefreshUnavailableDetail: string;
@@ -1161,8 +1184,6 @@ export type MobileStrings = {
     catalogUnavailableDetail: string;
     hapticsFeedback: string;
     hapticsFeedbackHint: string;
-    chapterCompleteFeedback: string;
-    chapterCompleteFeedbackHint: string;
     loadingPageN: string;
     noMoreResults: string;
     noMoreResultsTotal: string;
@@ -1174,6 +1195,8 @@ export type MobileStrings = {
     displayKeepAwake: string;
     /** Reader settings, More: a tap with every page turn. */
     displayPageTurnHaptics: string;
+    displayBrightnessSwipe: string;
+    displayBrightnessSwipeFootnote: string;
     displayLockPortrait: string;
     viewAllInSource: string;
   };
@@ -1185,7 +1208,6 @@ export type MobileStrings = {
     bilingualSecondaryPageAccessibility: string;
     bilingualLoadingSecondary: string;
     bilingualNoMatchingPage: string;
-    coverPage: string;
   };
   /** On-device Japanese dictionary pack (reader analysis + settings). */
   japaneseLearningDictionary: {
@@ -1207,8 +1229,6 @@ export type MobileStrings = {
   /** Design-explore prototypes. */
   designExplore: {
     moreActions: string;
-    chapterFinished: string;
-    newChapterCount: string;
     addToLibrary: string;
     inLibrary: string;
     descriptionMore: string;
@@ -1271,6 +1291,108 @@ export type MobileStrings = {
     sourceSectionsLabel: string;
     seeAll: string;
     sourceOptions: string;
+  };
+  /** Settings > Data: importing an Aidoku backup (`.aib`). */
+  aidokuBackup: {
+    title: string;
+    /** The Settings row; opens the file picker. */
+    action: string;
+    footer: string;
+    reading: string;
+    confirmDescription: string;
+    titlesLabel: string;
+    collectionsLabel: string;
+    chaptersLabel: string;
+    existingTitlesOne: string;
+    existingTitlesOther: string;
+    matchedCollectionsOne: string;
+    matchedCollectionsOther: string;
+    notInstalledOne: string;
+    notInstalledOther: string;
+    /** `{{sources}}`: Aidoku source ids with no match in nemu. */
+    missingSources: string;
+    addDirectories: string;
+    confirm: string;
+    doneTitle: string;
+    titleCountOne: string;
+    titleCountOther: string;
+    collectionCountOne: string;
+    collectionCountOther: string;
+    chapterCountOne: string;
+    chapterCountOther: string;
+    nothingNew: string;
+    notBackup: string;
+    importFailed: string;
+  };
+  /** Chapter downloads for offline reading (离线下载). */
+  downloads: {
+    title: string;
+    /** The title page's download menu (its bar button). */
+    menu: string;
+    downloadChapter: string;
+    /** `{{count}}` unread chapters from where the reader is. */
+    downloadNext: string;
+    downloadUnread: string;
+    downloadAll: string;
+    selectChapters: string;
+    selectionTitle: string;
+    selectionEmpty: string;
+    selectAll: string;
+    deselectAll: string;
+    /** The selection bar's confirming action. */
+    downloadSelected: string;
+    removeDownload: string;
+    /** Every downloaded chapter of this title. */
+    removeDownloads: string;
+    cancelDownload: string;
+    /** Every queued chapter of this title. */
+    cancelDownloads: string;
+    retryDownload: string;
+    manageDownloads: string;
+    /** VoiceOver, after the chapter's own label. */
+    statusQueued: string;
+    statusDownloading: string;
+    statusPaused: string;
+    statusFailed: string;
+    statusDownloaded: string;
+    queuedOne: string;
+    queuedOther: string;
+    nothingToDownload: string;
+    storageUsed: string;
+    storageUnitGigabytes: string;
+    wifiOnly: string;
+    wifiOnlyFooter: string;
+    queueSection: string;
+    pauseAll: string;
+    resumeAll: string;
+    cancelAll: string;
+    pause: string;
+    resume: string;
+    waitingForNetwork: string;
+    waitingForWifi: string;
+    jobQueued: string;
+    jobDownloading: string;
+    jobPaused: string;
+    jobFailed: string;
+    jobPageMissing: string;
+    jobProgress: string;
+    downloadedSection: string;
+    chapterCountOne: string;
+    chapterCountOther: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    deleteAll: string;
+    deleteAllTitle: string;
+    deleteAllMessage: string;
+    delete: string;
+    localOnlyFooter: string;
+    /** The reader, offline, on a chapter that is not downloaded. */
+    notDownloadedOfflineTitle: string;
+    notDownloadedOfflineDetail: string;
+    /** The system's progress UI while downloads run in the background (iOS 26+). */
+    backgroundTitle: string;
+    backgroundProgressOne: string;
+    backgroundProgressOther: string;
   };
 };
 

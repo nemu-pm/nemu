@@ -26,6 +26,18 @@ import {
 } from "@/lib/mobileChapterReadMarks";
 import { clearMobileReaderResumePositions } from "@/lib/mobileReaderResumePosition";
 import { renderExploreDetailBarMenu } from "@/components/explore/ExploreDetailBarMenu";
+import {
+  renderMobileDownloadBarMenu,
+  renderMobileDownloadSelectionToolbars,
+} from "@/components/MobileDownloadBarMenu";
+import { getMobileDownloadedSourceDetail } from "@/lib/downloads/mobileDownloads";
+import { useMobileMangaDownloads } from "@/lib/downloads/useMobileMangaDownloads";
+import {
+  MobileMangaDownloadSheet,
+  type MobileMangaDownloadSheetTarget,
+} from "@/components/MobileMangaDownloadSheet";
+import { mobileDownloads } from "@/lib/downloads/mobileDownloads";
+import { mobileDownloadChapterKey } from "@/lib/downloads/mobileDownloadPaths";
 import { mobileExploreDetailRailHasButtons, splitMobileExploreDetailBarActions } from "@/lib/mobileExploreDetailRail";
 import { MobileMetadataEditorSheet } from "@/components/MobileMetadataEditorSheet";
 import { MobileSourceManagerSheet } from "@/components/MobileSourceManagerSheet";
@@ -98,7 +110,7 @@ import {
 } from "@/data/schema";
 import {
   PageScaffold,
-  createNemuSoftEdgeScreenOptions,
+  createNemuNativeScreenOptions,
   type NemuNativeHeaderAction,
   renderNemuNativeToolbarButtons,
   useNemuTheme,
@@ -629,7 +641,11 @@ export function SourceMangaScreen() {
       // is still the render-time value on a first load.
       let requestSourceKey: string | undefined;
       try {
-        const cachedEntry = await getCachedMobileSourceDetail(detailCacheKey);
+        // A title with downloads keeps its own copy: it still opens offline
+        // once the detail cache has let it go (Clear Cache, eviction).
+        const cachedEntry =
+          (await getCachedMobileSourceDetail(detailCacheKey)) ??
+          (await getMobileDownloadedSourceDetail({ registryId, sourceId, mangaId }));
         if (cancelled) return;
         hadCachedDetails = cachedEntry !== null;
         if (cachedEntry) {
@@ -1102,7 +1118,18 @@ export function SourceMangaScreen() {
       openingReaderRef.current = true;
       setOpeningReader(true);
       const installedSource = localState.installedSource;
-      if (installedSource) {
+      // A downloaded chapter opens from its files: nothing to warm up.
+      const downloaded = Boolean(
+        mobileDownloads.getState().chapters[
+          mobileDownloadChapterKey({
+            registryId: routeRef.registryId,
+            sourceId: routeRef.sourceId,
+            mangaId,
+            chapterId: chapter.id,
+          })
+        ],
+      );
+      if (installedSource && !downloaded) {
         void Promise.all([
           store.getSettings(),
           loadMobileSourceSettingsByKeys(store, [
@@ -1169,33 +1196,6 @@ export function SourceMangaScreen() {
       title,
     ],
   );
-  // The row is memoized, so its props have to keep their identity across a
-  // re-render of this screen; an inline `renderItem` re-rendered every mounted
-  // chapter row on each state change.
-  const renderChapterRow = useCallback(
-    ({ item, index }: ListRenderItemInfo<MobileChapterRow>) => (
-      <MobileMangaChapterRow
-        busy={readerActionBusy}
-        chapters={item.chapters}
-        first={index === 0}
-        openChapterTemplate={strings.sourceManga.openChapter}
-        progressByChapterId={localState.chapterProgress}
-        strings={strings}
-        onPressChapter={openReader}
-        appLanguage={appLanguage}
-        showLanguage={showChapterLanguage}
-      />
-    ),
-    [
-      appLanguage,
-      localState.chapterProgress,
-      openReader,
-      readerActionBusy,
-      showChapterLanguage,
-      strings,
-    ],
-  );
-
   // Design-explore list: up next, the context menu's actions and the jump.
   const upNextChapterIndex = useMemo(
     () =>
@@ -1283,6 +1283,57 @@ export function SourceMangaScreen() {
     [chapters, localState.chapterProgress],
   );
   const toast = useMobileToast();
+  const downloadSourceLink = useMemo(
+    () => ({ registryId: routeRef.registryId, sourceId: routeRef.sourceId, sourceMangaId: mangaId }),
+    [mangaId, routeRef.registryId, routeRef.sourceId],
+  );
+  const downloads = useMobileMangaDownloads({
+    source: downloadSourceLink,
+    chapters,
+    progressById: localState.chapterProgress,
+    title,
+    strings,
+    toast,
+  });
+  const { chapterAction: downloadChapterAction, selection: downloadSelection } = downloads;
+  const selectedChapterIds = downloadSelection.selected;
+  // Android: the bar's Download button and a long-pressed chapter open the
+  // download actions as a sheet, as on the library title page (iOS uses the
+  // bar's and the row's menus).
+  const [downloadSheet, setDownloadSheet] = useState<MobileMangaDownloadSheetTarget | null>(null);
+  const closeDownloadSheet = useCallback(() => setDownloadSheet(null), []);
+  const openChapterDownloadSheet = useCallback((chapter: ChapterSummary) => setDownloadSheet({ chapter }), []);
+  // The row is memoized, so its props have to keep their identity across a
+  // re-render of this screen; an inline `renderItem` re-rendered every mounted
+  // chapter row on each state change. Android: a long press opens the
+  // chapter's download sheet (without it the press fell through to the reader).
+  const renderChapterRow = useCallback(
+    ({ item, index }: ListRenderItemInfo<MobileChapterRow>) => (
+      <MobileMangaChapterRow
+        busy={readerActionBusy}
+        chapters={item.chapters}
+        first={index === 0}
+        openChapterTemplate={strings.sourceManga.openChapter}
+        progressByChapterId={localState.chapterProgress}
+        strings={strings}
+        onPressChapter={openReader}
+        appLanguage={appLanguage}
+        showLanguage={showChapterLanguage}
+        downloadManga={downloads.manga}
+        onLongPressChapter={downloads.manga ? openChapterDownloadSheet : undefined}
+      />
+    ),
+    [
+      appLanguage,
+      downloads.manga,
+      localState.chapterProgress,
+      openChapterDownloadSheet,
+      openReader,
+      readerActionBusy,
+      showChapterLanguage,
+      strings,
+    ],
+  );
   const shareLink = useCallback(async (url: string | null) => {
     if (!url) return;
     try {
@@ -1322,11 +1373,19 @@ export function SourceMangaScreen() {
         case "copyLink":
           void copyLink(resolveMobileShareUrl(chapter.url));
           return;
+        case "download":
+        case "cancelDownload":
+        case "removeDownload":
+          downloadChapterAction(chapter, action);
+          return;
+        case "toggleSelected":
+          downloadSelection.toggleSelected(chapter);
+          return;
         default:
           openReader(chapter, action === "start" ? 1 : undefined);
       }
     },
-    [copyLink, markChaptersRead, markChaptersUnread, openReader, shareLink],
+    [copyLink, downloadChapterAction, downloadSelection, markChaptersRead, markChaptersUnread, openReader, shareLink],
   );
   const renderExploreChapterRow = useCallback(
     ({ item }: ListRenderItemInfo<MobileChapterRow>) => {
@@ -1343,14 +1402,18 @@ export function SourceMangaScreen() {
           strings={strings}
           onAction={onExploreChapterAction}
           moreActions
+          downloadManga={downloads.manga}
+          selected={selectedChapterIds ? selectedChapterIds.has(chapter.id) : null}
         />
       );
     },
     [
       chapterCommonGroup,
       chapterVolumeHeaders,
+      downloads.manga,
       localState.chapterProgress,
       onExploreChapterAction,
+      selectedChapterIds,
       readerActionBusy,
       strings,
       upNextChapterId,
@@ -1948,7 +2011,7 @@ export function SourceMangaScreen() {
         title={title}
         cover={coverImage.source ?? null}
         // Centred between Back and the ··· menu, as on the library title page.
-        trailingItems={barActions.buttons.length + 1}
+        trailingItems={barActions.buttons.length + 2}
         centred
         shown={barTitleShown}
         hidden={!heroTitleAway}
@@ -1957,8 +2020,8 @@ export function SourceMangaScreen() {
     [barActions.buttons.length, barTitleShown, coverImage.source, heroTitleAway, title],
   );
   const nativeHeaderOptions = mobileDesignExploreFlag
-    ? { ...createNemuSoftEdgeScreenOptions(tokens, sourceName), headerTitle: renderBarTitle }
-    : createNemuSoftEdgeScreenOptions(tokens, sourceName);
+    ? { ...createNemuNativeScreenOptions(tokens, sourceName), headerTitle: renderBarTitle }
+    : createNemuNativeScreenOptions(tokens, sourceName);
   const navigateBack = useCallback(() => {
     const action = getMobileSourceMangaBackAction({
       canGoBack: router.canGoBack(),
@@ -1971,7 +2034,8 @@ export function SourceMangaScreen() {
     }
     router.replace(action.href);
   }, [routeRef.registryId, routeRef.sourceId]);
-  const nativeBackToolbar = (
+  // Selection mode puts its Cancel where Back is.
+  const nativeBackToolbar = selectedChapterIds ? null : (
     <Stack.Toolbar placement="left">
       {renderNemuNativeToolbarButtons([
         {
@@ -1982,12 +2046,28 @@ export function SourceMangaScreen() {
       ])}
     </Stack.Toolbar>
   );
-  const nativeMenuToolbar = mobileDesignExploreFlag ? (
+  const nativeMenuToolbar = !mobileDesignExploreFlag ? (
+    downloads.manga ? (
+      <Stack.Toolbar placement="right">
+        {renderNemuNativeToolbarButtons([
+          {
+            icon: "square.and.arrow.down",
+            label: strings.downloads.menu,
+            disabled: readerActionBusy || chapters.length === 0,
+            onPress: () => setDownloadSheet({ chapter: null }),
+          },
+        ])}
+      </Stack.Toolbar>
+    ) : null
+  ) : selectedChapterIds ? (
+    renderMobileDownloadSelectionToolbars(downloads, strings)
+  ) : (
     <Stack.Toolbar placement="right">
       {renderNemuNativeToolbarButtons(barActions.buttons)}
+      {renderMobileDownloadBarMenu(downloads, strings, readerActionBusy || chapters.length === 0)}
       {renderExploreDetailBarMenu(barActions.menu, strings.designExplore.moreActions)}
     </Stack.Toolbar>
-  ) : null;
+  );
 
   if (showLoadError) {
     return (
@@ -2109,6 +2189,16 @@ export function SourceMangaScreen() {
           />
         ) : null}
       </MobileConfirmationSheet>
+      {!mobileDesignExploreFlag ? (
+        <MobileMangaDownloadSheet
+          target={downloadSheet}
+          downloads={downloads}
+          strings={strings}
+          title={title}
+          cover={coverImage.source}
+          onClose={closeDownloadSheet}
+        />
+      ) : null}
       <MobileLibraryOptionsSheet
         visible={libraryOptionsOpen}
         mode={libraryOptionsPresentationMode}

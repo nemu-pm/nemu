@@ -1,3 +1,4 @@
+import type { MobileReaderPageSpacing } from "@/lib/mobileReaderPageSpacing";
 import type { ReadingMode } from "@/data/schema";
 import type { MobileReaderSpreadPairing } from "@/lib/mobileReaderPairing";
 import type { MobileReaderPageBackground } from "@/lib/mobileReaderPageBackground";
@@ -44,6 +45,8 @@ export type ReaderSettingsNativePopoverProps = {
   pageInteractive?: boolean;
   mode: ReadingMode;
   activeScrollWidthPct: number;
+  pageSpacing: MobileReaderPageSpacing;
+  onSetPageSpacing: (value: MobileReaderPageSpacing) => void;
   isTwoPageMode: boolean;
   /** Paged reading: the page layout and page fit choices apply (not scroll / long strip). */
   twoPageSupported: boolean;
@@ -87,6 +90,8 @@ export type ReaderSettingsNativePopoverProps = {
   /** Page Turn Haptics (More). */
   pageTurnHaptics: boolean;
   onTogglePageTurnHaptics: () => void;
+  brightnessSwipe: boolean;
+  onToggleBrightnessSwipe: () => void;
   /** Orientation Lock row: only where the reader can rotate (Duo inner display, iPad, Android). */
   showOrientationLock?: boolean;
   lockPortrait: boolean;

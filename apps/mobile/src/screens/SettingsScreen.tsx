@@ -63,6 +63,7 @@ import { MobileCloudSyncCard } from "@/components/MobileCloudSyncCard";
 import { AccountScreen } from "./AccountScreen";
 import { ExploreSettingsActionGroup, ExploreSettingsFootnote } from "@/components/explore/ExploreSettingsActionGroup";
 import { MobileConfirmationSheet } from "@/components/MobileConfirmationSheet";
+import { useAidokuBackupImport } from "@/components/MobileAidokuBackupImportProvider";
 import { MobileInlineErrorBanner } from "@/components/MobileInlineErrorBanner";
 import { MobileSettingsSkeleton } from "@/components/MobileSettingsSkeleton";
 import {
@@ -72,6 +73,9 @@ import {
 import { ReaderPluginManagementRow } from "@/components/ReaderPluginManagementRow";
 import { useMobileReaderPluginSignedInState } from "@/components/useMobileReaderPluginSignedInState";
 import { MobileStorageBreakdown } from "@/components/MobileStorageBreakdown";
+import { useMobileDownloadState } from "@/lib/downloads/mobileDownloads";
+import { getMobileDownloadedBytes } from "@/lib/downloads/mobileDownloadQueue";
+import { formatMobileDownloadBytes } from "@/lib/downloads/useMobileDownloadsPage";
 import {
   QuickActionSheet,
   type QuickAction,
@@ -106,6 +110,7 @@ import {
   useInstalledSources,
   useMobileLanguageSettings,
   useMobileFeedbackSettings,
+  useMobileLibraryCoverBlur,
   useMobileReaderPlugins,
   useReadingMode,
   useSourceSettings,
@@ -179,12 +184,18 @@ import {
 } from "@/lib/haptics";
 import { canRunMobileSwitchSelectionFeedback } from "@/lib/mobileAccessibility";
 import {
+  setMobileCrashReportsEnabled,
+  useMobileCrashReportsEnabled,
+} from "@/lib/mobileCrashReporting";
+import {
   formatMobileString,
   getMobileStrings,
   type MobileStrings,
 } from "@/lib/mobileI18n";
 import {
   describeMobileErrorDetail,
+  describeMobileSourceLoginFailure,
+  describeMobileSourceLoginRejection,
   getMobileSourceErrorPresentation,
 } from "@/lib/mobileSourceErrors";
 import {
@@ -265,7 +276,10 @@ import {
   type MobileSourceLoginCapabilities,
   type MobileSourceSettingsOperation,
 } from "@/sources/mobileSourceSettingsExecutor";
-import { clearMobileAidokuSandboxDataForSource } from "@/sources/mobileAidokuSandboxData";
+import {
+  clearMobileAidokuSandboxDataForSource,
+  commitMobileAidokuSandboxSettings,
+} from "@/sources/mobileAidokuSandboxData";
 import {
   cacheImportedAixSourcePackage,
   clearCachedSourcePackage,
@@ -306,7 +320,7 @@ type SourceQuickActionDismissAction =
 
 const readingModes: Array<{
   mode: ReadingModeSetting;
-  labelKey: keyof MobileStrings["reader"];
+  labelKey: "automatic" | "rtl" | "ltr" | "scroll";
 }> = [
   { mode: "auto", labelKey: "automatic" },
   { mode: "rtl", labelKey: "rtl" },
@@ -787,7 +801,8 @@ function SettingsGroupHeader({
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
-  description: string;
+  /** Omitted for a card whose rows explain themselves (Privacy, like the Agent card). */
+  description?: string;
   pageTitle?: string;
   trailing?: ReactNode;
 }) {
@@ -800,7 +815,9 @@ function SettingsGroupHeader({
         </View>
         <View style={styles.rowText}>
           <NemuText style={[styles.rowTitle, { color: tokens.foreground }]}>{title}</NemuText>
-          <NemuText style={[styles.rowSubtitle, { color: tokens.mutedForeground }]}>{description}</NemuText>
+          {description ? (
+            <NemuText style={[styles.rowSubtitle, { color: tokens.mutedForeground }]}>{description}</NemuText>
+          ) : null}
         </View>
         {trailing}
       </View>
@@ -825,7 +842,9 @@ function SettingsGroupHeader({
         <NemuText accessibilityRole="header" style={[styles.rowTitle, { color: tokens.foreground }]}>
           {title}
         </NemuText>
-        <NemuText style={[styles.rowSubtitle, { color: tokens.mutedForeground }]}>{description}</NemuText>
+        {description ? (
+          <NemuText style={[styles.rowSubtitle, { color: tokens.mutedForeground }]}>{description}</NemuText>
+        ) : null}
       </View>
       {trailing}
     </View>
@@ -1153,12 +1172,18 @@ function FeedbackSettingRow({
   value,
   onToggle,
   first = false,
+  last = false,
   underHeading = false,
 }: {
   title: string;
   subtitle: string;
   first?: boolean;
-  /** The row sits under a card heading with a glyph: it bleeds to the card's trailing edge (`exploreSwitchRows`). */
+  last?: boolean;
+  /**
+   * The row sits under a card heading with a glyph: it bleeds to the card's
+   * trailing edge (`exploreSwitchRows`), and at the card's top and bottom the
+   * card's own gap and padding space it, as the Agent card's status row.
+   */
   underHeading?: boolean;
   value: boolean;
   onToggle: (nextValue: boolean) => void;
@@ -1173,7 +1198,13 @@ function FeedbackSettingRow({
         styles.dataAction,
         { borderColor: tokens.border },
         // Design-explore: rows of the card, not cards inside it.
-        mobileDesignExploreFlag ? [styles.exploreInnerRow, underHeading ? styles.exploreSwitchRow : null, first ? styles.exploreInnerRowFirst : null] : null,
+        mobileDesignExploreFlag ? [
+          styles.exploreInnerRow,
+          underHeading ? styles.exploreSwitchRow : null,
+          first ? styles.exploreInnerRowFirst : null,
+          underHeading && first ? styles.exploreSwitchRowFirst : null,
+          underHeading && last ? styles.exploreSwitchRowLast : null,
+        ] : null,
       ]}
     >
       <View style={styles.dataActionText}>
@@ -1514,6 +1545,35 @@ function SourceDirectoriesSection({ strings, catalog, barItems }: {
  * Sources page: where sources come from (directories) and whether installed
  * ones update themselves. Refreshing a directory never installs anything.
  */
+/** Data: the row that opens Settings > Downloads, with what the downloads take up. */
+function DownloadsSettingsRow({ strings, disabled }: { strings: MobileStrings; disabled: boolean }) {
+  const downloads = useMobileDownloadState();
+  const size = formatMobileDownloadBytes(getMobileDownloadedBytes(downloads), strings);
+  const open = () => router.push("/(tabs)/settings/downloads");
+  return mobileDesignExploreFlag ? (
+    <ExploreSettingsGroup
+      rows={[{
+        key: "downloads",
+        icon: "arrow-down-circle-outline",
+        title: strings.downloads.title,
+        accessibilityLabel: strings.downloads.title,
+        accessibilityHint: strings.downloads.localOnlyFooter,
+        detail: size,
+        disabled,
+        onPress: open,
+      }]}
+    />
+  ) : (
+    <SettingsMenuRow
+      icon="arrow-down-circle-outline"
+      title={strings.downloads.title}
+      subtitle={size}
+      disabled={disabled}
+      onPress={open}
+    />
+  );
+}
+
 function SourceUpdatesGroup({
   strings,
   disabled,
@@ -1622,6 +1682,7 @@ function MobileFeedbackSettingsCard() {
       >
         <FeedbackSettingRow
           first
+          last
           underHeading
           title={strings.feedback.hapticsFeedback}
           subtitle={strings.feedback.hapticsFeedbackHint}
@@ -1629,6 +1690,76 @@ function MobileFeedbackSettingsCard() {
           onToggle={(nextValue) => {
             void setHapticsFeedbackEnabled(nextValue);
           }}
+        />
+      </View>
+    </SettingsSurface>
+  );
+}
+
+/** Library display: blur covers from explicit sources (per-title choices live in the long-press menu). */
+function MobileLibrarySettingsCard() {
+  const strings = getMobileStrings(useMobileLanguageSettings().appLanguage);
+  const { blurNsfwCovers, setBlurNsfwCovers } = useMobileLibraryCoverBlur();
+
+  return (
+    <SettingsSurface
+      style={styles.rowShell}
+      contentStyle={styles.dataManagementCard}
+    >
+      <SettingsGroupHeader
+        icon="library-outline"
+        title={strings.nav.library}
+      />
+      <View
+        style={[styles.dataActions, mobileDesignExploreFlag ? [styles.exploreInnerRows, styles.exploreSwitchRows] : null]}
+        testID="LibrarySettingsCard"
+      >
+        <FeedbackSettingRow
+          first
+          last
+          underHeading
+          title={strings.settings.blurExplicitCovers}
+          subtitle={strings.settings.blurExplicitCoversHint}
+          value={blurNsfwCovers}
+          onToggle={(nextValue) => {
+            void setBlurNsfwCovers(nextValue).catch(() => undefined);
+          }}
+        />
+      </View>
+    </SettingsSurface>
+  );
+}
+
+/**
+ * Privacy choices for this device: today only "Share crash reports" (Sentry,
+ * on by default, scrubbed; see `mobileCrashReporting`). Device-local, not
+ * synced, and kept by "Clear all data".
+ */
+function MobilePrivacySettingsCard() {
+  const strings = getMobileStrings(useMobileLanguageSettings().appLanguage);
+  const crashReportsEnabled = useMobileCrashReportsEnabled();
+
+  return (
+    <SettingsSurface
+      style={styles.rowShell}
+      contentStyle={styles.dataManagementCard}
+    >
+      <SettingsGroupHeader
+        icon="hand-left-outline"
+        title={strings.settings.privacySection}
+      />
+      <View
+        style={[styles.dataActions, mobileDesignExploreFlag ? [styles.exploreInnerRows, styles.exploreSwitchRows] : null]}
+        testID="PrivacySettingsCard"
+      >
+        <FeedbackSettingRow
+          first
+          last
+          underHeading
+          title={strings.settings.shareCrashReports}
+          subtitle={strings.settings.shareCrashReportsHint}
+          value={crashReportsEnabled}
+          onToggle={setMobileCrashReportsEnabled}
         />
       </View>
     </SettingsSurface>
@@ -1982,6 +2113,7 @@ function SettingsScreenContent({
     [strings],
   );
   const dataManagement = useMobileDataManagement();
+  const aidokuBackupImport = useAidokuBackupImport();
   const readerPlugins = useMobileReaderPlugins();
   const store = useMobileDataStore();
   const sources = useInstalledSources();
@@ -2229,6 +2361,11 @@ function SettingsScreenContent({
     selectedSourceKey,
     selectedSourceSchema,
     selectedSourceSettingsKeys,
+    {
+      sourceStoreKey: selectedRuntimeSource
+        ? makeMobileRuntimeSourceKey(selectedRuntimeSource)
+        : null,
+    },
   );
   const [selectedSourceLoginCapabilities, setSelectedSourceLoginCapabilities] =
     useState<MobileSourceLoginCapabilities | null>(null);
@@ -2644,11 +2781,6 @@ function SettingsScreenContent({
 
   // The source's own reason is untranslated, so it rides under the localized
   // copy as a secondary line rather than replacing it.
-  const formatCredentialsRejected = (detail?: string): string =>
-    detail
-      ? `${strings.settings.sourceSettingsCredentialsRejected}\n${detail}`
-      : strings.settings.sourceSettingsCredentialsRejected;
-
   const executeSelectedSourceSettingOperation = async (
     operation: MobileSourceSettingsOperation,
     settings: Record<string, unknown> = selectedSourceSettings.data,
@@ -2664,7 +2796,11 @@ function SettingsScreenContent({
       });
       if (result.status === "complete") return null;
       if (result.status === "rejected") {
-        return formatCredentialsRejected(result.detail);
+        return describeMobileSourceLoginRejection(
+          result.detail,
+          operation.kind === "basic-login" ? "basic" : undefined,
+          strings,
+        );
       }
       return strings.settings.sourceSettingsRuntimeUnavailable;
     } catch {
@@ -2696,11 +2832,16 @@ function SettingsScreenContent({
         submission,
         currentSettings: selectedSourceSettings.data,
         clearSandbox: clearMobileAidokuSandboxDataForSource,
+        commitSandboxSettings: commitMobileAidokuSandboxSettings,
         persistSettings: selectedSourceSettings.setSettings,
         signal: options.signal,
       });
       if (result.status === "rejected") {
-        return formatCredentialsRejected(result.detail);
+        return describeMobileSourceLoginRejection(
+          result.detail,
+          submission.method,
+          strings,
+        );
       }
       if (result.status === "blocked") {
         return strings.settings.sourceSettingsRuntimeUnavailable;
@@ -2717,7 +2858,7 @@ function SettingsScreenContent({
     } catch (error) {
       if (isMobileSourceLoginCancellation(error)) throw error;
       await hapticError();
-      return strings.settings.sourceSettingsActionFailed;
+      return describeMobileSourceLoginFailure(error, strings);
     } finally {
       finishSettingsMutation(mutationKey);
     }
@@ -3549,6 +3690,7 @@ function SettingsScreenContent({
               ) : null}
 
               {activeSection === "appearance" ? (
+                <>
                 <SettingsSurface
                   style={styles.rowShell}
                   contentStyle={styles.appearanceRow}
@@ -3605,6 +3747,9 @@ function SettingsScreenContent({
                     }}
                   />
                 </SettingsSurface>
+
+                <MobileLibrarySettingsCard />
+                </>
               ) : null}
 
               {activeSection === "sources" ? (
@@ -3765,6 +3910,7 @@ function SettingsScreenContent({
 
               {activeSection === "data" ? (
                 <>
+                  <DownloadsSettingsRow strings={strings} disabled={settingsActionBusy} />
                   <MobileStorageBreakdown
                     clearAllBusy={
                       pendingClearMode === "cache" ||
@@ -3773,6 +3919,33 @@ function SettingsScreenContent({
                     strings={strings}
                     onClearAllCache={confirmClearCache}
                   />
+                  {mobileDesignExploreFlag ? (
+                    <ExploreSettingsActionGroup
+                      actions={[
+                        {
+                          key: "import-aidoku-backup",
+                          label: strings.aidokuBackup.action,
+                          busy: aidokuBackupImport.busy,
+                          disabled: settingsActionBusy || aidokuBackupImport.busy,
+                          onPress: aidokuBackupImport.start,
+                        },
+                      ]}
+                      footer={strings.aidokuBackup.footer}
+                    />
+                  ) : (
+                    <SettingsSurface style={styles.rowShell}>
+                      <DataActionRow
+                        icon="download-outline"
+                        title={strings.aidokuBackup.title}
+                        subtitle={strings.aidokuBackup.footer}
+                        actionLabel={strings.settings.importSourceChooseFile}
+                        busy={aidokuBackupImport.busy}
+                        disabled={settingsActionBusy || aidokuBackupImport.busy}
+                        onPress={aidokuBackupImport.start}
+                      />
+                    </SettingsSurface>
+                  )}
+
                   {/* The storage breakdown above owns every cache action;
                       this card is only the full local reset. */}
                   {mobileDesignExploreFlag ? (
@@ -3810,6 +3983,8 @@ function SettingsScreenContent({
                       />
                     </SettingsSurface>
                   )}
+
+                  <MobilePrivacySettingsCard />
 
                   <View
                     onLayout={(event) => {
@@ -3896,7 +4071,7 @@ function SettingsScreenContent({
             }
             disabled={settingsActionBusy}
             settings={selectedSourceSchema}
-            values={selectedSourceSettings.data}
+            values={selectedSourceSettings.displayData}
             loading={selectedSourceSettings.loading}
             error={selectedSourceSettings.error ?? operationError}
             navigationResetKey={getMobileSourceSettingsNavigationResetKey(
@@ -4291,10 +4466,11 @@ export function SettingsScreen({
 
   const renderDetailPage = (page: SettingsSectionId | null, top: boolean) =>
     page === "account" ? (
-      // The Account Form (its own page, SwiftUI on iOS): the detail
-      // column's section in the split, the pushed page in one column.
+      // The Account page (its own screen): the detail column's section in
+      // the split, the pushed page in one column, padded as the sections.
       <AccountScreen
         presentation={split ? "detail-pane" : "page"}
+        paneContentStyle={split ? padding.trailing : pagePadding}
         onLeft={leaveAccountSelection}
       />
     ) : (
@@ -4632,8 +4808,17 @@ const styles = StyleSheet.create({
     marginRight: -MOBILE_SETTINGS_GROUP_INSET,
   },
   exploreSwitchRow: {
+    minHeight: 0,
     paddingLeft: 0,
     paddingRight: MOBILE_SETTINGS_GROUP_INSET,
+  },
+  // The heading's gap above and the card's padding below already space the
+  // row; its own padding there doubled them.
+  exploreSwitchRowFirst: {
+    paddingTop: 0,
+  },
+  exploreSwitchRowLast: {
+    paddingBottom: 0,
   },
   // The plugin list bleeds to the card edge: its icons start on the group's
   // inset and its chevron ends on it, as the switches of the cards around it.

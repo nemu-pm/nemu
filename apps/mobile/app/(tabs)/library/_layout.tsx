@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 import { MobileTabBarInsetReporter } from "@/components/MobileTabBarInsetReporter";
 import { createNemuNativeStackScreenOptions, useNemuTheme } from "@/design-system";
+import { renderMobileScreenLayout } from "@/lib/MobileWindowLayoutContext";
 import { createMobileTabStackAnchorListeners } from "@/lib/mobileTabStackAnchor";
 
 // Expo Router layouts can export route config alongside the component.
@@ -22,6 +23,7 @@ export default function LibraryLayout() {
       <MobileTabBarInsetReporter />
       <Stack
         screenListeners={anchorListeners}
+        screenLayout={renderMobileScreenLayout}
         screenOptions={createNemuNativeStackScreenOptions(tokens)}
       >
       </Stack>

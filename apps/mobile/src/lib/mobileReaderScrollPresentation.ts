@@ -1,3 +1,4 @@
+import type { MobileReaderPageSpacing } from "./mobileReaderPageSpacing";
 import {
   isMobileReaderStripChapter,
   READER_STRIP_PAGE_ASPECT,
@@ -17,16 +18,11 @@ export const MOBILE_READER_SCROLL_PLACEHOLDER_COLOR = "#1C1C1E";
 /** The first display of a page that waited on the network fades this long. */
 export const MOBILE_READER_SCROLL_IMAGE_FADE_MS = 150;
 
-/** Space between two ordinary manga pages in the vertical list. */
+/** Space between two ordinary manga pages in the vertical list below a 100% page width. */
 export const MOBILE_READER_SCROLL_PAGE_SPACING = 8;
 /** Side margin of the vertical list below a 100% page width. */
 export const MOBILE_READER_SCROLL_SIDE_MARGIN = 10;
 
-/**
- * Aidoku's per-manga `viewer` (the source's own reading format):
- * 0 default/unknown, 1 right-to-left, 2 left-to-right, 3 vertical, 4 webtoon.
- */
-export type MobileReaderSourceViewer = 0 | 1 | 2 | 3 | 4;
 export const MOBILE_READER_SOURCE_VIEWER_WEBTOON = 4;
 
 /**
@@ -114,7 +110,9 @@ export function isMobileReaderScrollStripChapter(
 }
 
 /**
- * Space above each page of the vertical list (index 0 has none). Webtoon
+ * Space above each page of the vertical list (index 0 has none). A chosen
+ * `spacing` applies to every page. "auto" puts `autoSpacing` between ordinary
+ * pages (`mobileReaderScrollPageSpacing`). Webtoon
  * strips are one picture cut into slices, so they meet edge to edge: no
  * space anywhere in a strip chapter (`isMobileReaderScrollStripChapter`),
  * nor next to a single strip slice in an otherwise ordinary chapter.
@@ -123,8 +121,14 @@ export function mobileReaderScrollPageGaps(
   pageCount: number,
   sizeAt: (index: number) => MobileReaderPageSize | null | undefined,
   viewer?: number | null,
+  spacing: MobileReaderPageSpacing = "auto",
+  autoSpacing: number = MOBILE_READER_SCROLL_PAGE_SPACING,
 ): number[] {
   if (!Number.isFinite(pageCount) || pageCount <= 0) return [];
+  if (spacing !== "auto") {
+    const gap = Number(spacing);
+    return Array.from({ length: Math.ceil(pageCount) }, (_, index) => index === 0 ? 0 : gap);
+  }
   const stripChapter = isMobileReaderScrollStripChapter(pageCount, sizeAt, viewer);
   const stripSlice = (index: number) => {
     const size = sizeAt(index);
@@ -142,7 +146,7 @@ export function mobileReaderScrollPageGaps(
     gaps.push(
       index === 0 || stripChapter || stripSlice(index - 1) || stripSlice(index)
         ? 0
-        : MOBILE_READER_SCROLL_PAGE_SPACING,
+        : autoSpacing,
     );
   }
   return gaps;
@@ -151,4 +155,13 @@ export function mobileReaderScrollPageGaps(
 /** A 100% page width runs edge to edge; narrower pages keep a margin. */
 export function mobileReaderScrollSideMargin(scrollWidthPct: number): number {
   return scrollWidthPct >= 100 ? 0 : MOBILE_READER_SCROLL_SIDE_MARGIN;
+}
+
+/**
+ * Space between ordinary pages: a 100% page width runs edge to edge down the
+ * list as well (a band of the reader background between two full-width
+ * pages read as a black bar across the screen); narrower pages keep it.
+ */
+export function mobileReaderScrollPageSpacing(scrollWidthPct: number): number {
+  return scrollWidthPct >= 100 ? 0 : MOBILE_READER_SCROLL_PAGE_SPACING;
 }

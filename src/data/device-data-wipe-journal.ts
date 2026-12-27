@@ -315,10 +315,6 @@ export function readPendingDeviceDataWipe(): PendingDeviceDataWipe | null {
   return journal;
 }
 
-export function isDeviceDataWipeJournalStorageKey(key: string): boolean {
-  return key === JOURNAL_STORAGE_KEY;
-}
-
 function writeJournal(journal: PendingDeviceDataWipe): void {
   if (!isPendingDeviceDataWipe(journal)) {
     throw new Error("Refusing to persist an invalid device-data wipe journal.");

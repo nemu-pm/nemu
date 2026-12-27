@@ -623,4 +623,54 @@ describe("mobile Japanese Learning chat", () => {
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toBe("cancel chat");
   });
+
+  test("an abort mid-stream ends the request before its later events", async () => {
+    const encoder = new TextEncoder();
+    const controller = new AbortController();
+    // Two chunks: the abort lands while the first is in hand, the second holds `done`.
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) {
+        stream.enqueue(
+          encoder.encode(`data: ${JSON.stringify({ type: "text", content: "一つ" })}\n\n`),
+        );
+        stream.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "done" })}\n\n`));
+        stream.close();
+      },
+    });
+    const fetchImpl = (() =>
+      Promise.resolve(
+        new Response(body, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      )) as unknown as typeof fetch;
+    const events: string[] = [];
+
+    const pending = runMobileJapaneseLearningChat({
+      appLanguage: "en",
+      callbacks: {
+        onText: (text) => {
+          events.push(`text:${text}`);
+          // A replacing request aborts the old one while a chunk is in hand.
+          controller.abort(new Error("replaced"));
+        },
+        onDone: () => events.push("done"),
+        onError: (error) => events.push(`error:${error}`),
+      },
+      chapter,
+      fetchImpl,
+      mangaTitle: "Example Manga",
+      pageCount: 1,
+      pageNumber: 1,
+      signal: controller.signal,
+      siteUrl: "https://convex.example.site",
+    });
+    const rejection = pending.catch((error: unknown) => error);
+
+    const error = await rejection;
+    expect((error as Error).message).toBe("replaced");
+    // The `done` that followed the abort never reaches the callbacks, so a
+    // replaced reply cannot end the stream its replacement owns.
+    expect(events).toEqual(["text:一つ"]);
+  });
 });

@@ -42,6 +42,11 @@ describe("native reader settings presentation", () => {
       .toBe(readerSettingsNativeContentHeight(full) - 52);
   });
 
+  test("scroll mode adds the page-width slider and Page Spacing", () => {
+    expect(readerSettingsNativeContentHeight({ ...full, scrolling: true }) - readerSettingsNativeContentHeight(full))
+      .toBe(72 + 52);
+  });
+
   test("Page Turning adds one menu row to the page group, no section", () => {
     const without = readerSettingsNativeContentHeight(full);
     const withTurn = readerSettingsNativeContentHeight({ ...full, showPageTurn: true });
@@ -122,7 +127,7 @@ describe("native reader settings presentation", () => {
   });
 
   test("regular width keeps the popover when it fits", () => {
-    const presentation = readerSettingsNativePresentation(full, { availableHeight: 900, regularWidth: true });
+    const presentation = readerSettingsNativePresentation(full, { availableHeight: 1000, regularWidth: true });
     expect(presentation.kind).toBe("popover");
   });
 });
@@ -139,8 +144,8 @@ describe("compact-width reader settings sheet", () => {
   test("first-frame estimate is the rows under the title bar, well short of a full-height sheet", () => {
     const estimate = readerSettingsNativeSheetEstimatedHeight(phone);
     expect(estimate).toBe(readerSettingsNativeContentHeight(phone) + READER_SETTINGS_SHEET_BAR);
-    // iPhone Air (912pt tall): the phone's rows need about half the screen.
-    expect(estimate).toBeLessThan(912 * 0.6);
+    // iPhone Air (912pt tall): the phone's rows need about three quarters of the screen.
+    expect(estimate).toBeLessThan(912 * 0.8);
   });
 
   test("grows with the rows shown (scroll mode adds the page-width slider)", () => {

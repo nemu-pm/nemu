@@ -1,19 +1,16 @@
 import { useState } from "react";
 import {
   Button as SwiftButton,
-  ContextMenu as SwiftContextMenu,
   HStack as SwiftHStack,
   Label as SwiftLabel,
   ProgressView as SwiftProgressView,
   Section as SwiftSection,
-  SwipeActions as SwiftSwipeActions,
   Text as SwiftText,
 } from "@expo/ui/swift-ui";
 import {
   disabled as swiftDisabled,
   foregroundStyle,
   listRowBackground,
-  tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,6 +24,7 @@ import {
   NativeDestructiveDialog,
   NativeNameAlert,
 } from "./MobileNativeFormSheetParts.ios";
+import { NativeCollectionActionsRow } from "./MobileCollectionNativeRows.ios";
 import { nativeGroupedRowColors } from "./MobileNativeFormSheetColors";
 import type { MobileCollectionMembershipNativeFormProps } from "./MobileCollectionMembershipNativeForm.types";
 
@@ -188,63 +186,30 @@ export function MobileCollectionMembershipNativeForm({
             )}
             {rows.length ? (
               rows.map(({ collection, count, countLabel, selected }) => (
-                <SwiftSwipeActions key={collection.collectionId}>
-                  <SwiftContextMenu>
-                    <SwiftContextMenu.Trigger>
-                      <NativeCheckRow
-                        title={collection.name}
-                        value={String(count)}
-                        systemImage="rectangle.stack"
-                        selectedSystemImage="rectangle.stack.fill"
-                        selected={selected}
-                        disabled={busy}
-                        tintColor={tokens.primary}
-                        textColor={colors.text}
-                        detailColor={colors.detail}
-                        rowBackground={colors.rowBackground}
-                        accessibilityLabel={formatMobileString(
-                          strings.collectionMembership.collectionRowAccessibility,
-                          { name: collection.name, countLabel },
-                        )}
-                        onPress={() => onToggle(collection.collectionId)}
-                      />
-                    </SwiftContextMenu.Trigger>
-                    <SwiftContextMenu.Items>
-                      <SwiftButton
-                        label={strings.collectionMembership.renameAction}
-                        systemImage="pencil"
-                        onPress={() => setRenameTarget(collection)}
-                      />
-                      <SwiftButton
-                        label={strings.library.removeCollection}
-                        systemImage="trash"
-                        role="destructive"
-                        onPress={() => setRemoveTarget(collection)}
-                        modifiers={[tint(tokens.danger)]}
-                      />
-                    </SwiftContextMenu.Items>
-                  </SwiftContextMenu>
-                  {/*
-                    No destructive role here: SwiftUI animates a destructive swipe
-                    action's row away at once, before the confirmation, and the
-                    Form's row count then disagrees with its data (a
-                    UICollectionView batch-update crash). The red tint marks it.
-                  */}
-                  <SwiftSwipeActions.Actions edge="trailing" allowsFullSwipe={false}>
-                    <SwiftButton
-                      label={removeLabel}
-                      systemImage="trash"
-                      onPress={() => setRemoveTarget(collection)}
-                      modifiers={[tint(tokens.danger)]}
-                    />
-                    <SwiftButton
-                      label={strings.collectionMembership.renameAction}
-                      systemImage="pencil"
-                      onPress={() => setRenameTarget(collection)}
-                      modifiers={[tint(tokens.primary)]}
-                    />
-                  </SwiftSwipeActions.Actions>
-                </SwiftSwipeActions>
+                <NativeCollectionActionsRow
+                  key={collection.collectionId}
+                  strings={strings}
+                  onRename={() => setRenameTarget(collection)}
+                  onRemove={() => setRemoveTarget(collection)}
+                >
+                  <NativeCheckRow
+                    title={collection.name}
+                    value={String(count)}
+                    systemImage="rectangle.stack"
+                    selectedSystemImage="rectangle.stack.fill"
+                    selected={selected}
+                    disabled={busy}
+                    tintColor={tokens.primary}
+                    textColor={colors.text}
+                    detailColor={colors.detail}
+                    rowBackground={colors.rowBackground}
+                    accessibilityLabel={formatMobileString(
+                      strings.collectionMembership.collectionRowAccessibility,
+                      { name: collection.name, countLabel },
+                    )}
+                    onPress={() => onToggle(collection.collectionId)}
+                  />
+                </NativeCollectionActionsRow>
               ))
             ) : null}
           </SwiftSection>

@@ -18,6 +18,14 @@ import {
   type ProfileWriteFenceLease,
 } from "@/data/profile-write-fence";
 import { safeErrorCategory } from "@/lib/error-diagnostic";
+import {
+  INITIAL_SOURCE_SETTINGS_LIFECYCLE,
+  mergeLoadedSourceSettings,
+  reduceSourceSettingsLifecycle,
+  type SourceSettingsLifecycle,
+  type SourceSettingsLifecycleEvent,
+  type SourceSettingsLocalEdit,
+} from "./source-settings-lifecycle";
 
 const DB_NAME = "nemu-source-settings";
 const PROFILE_DB_PREFIX = `${DB_NAME}::`;
@@ -28,16 +36,14 @@ const SCHEMA_STORE = "schemas";
 // LocalStorage key prefix for migration
 const LS_PREFIX = "aidoku_defaults_";
 
-interface SourceSettingsState {
+interface SourceSettingsState extends SourceSettingsLifecycle {
   // User-modified settings per source (sourceKey -> values)
   values: Map<string, Record<string, unknown>>;
   // Cached schemas per source (sourceKey -> schema)
   schemas: Map<string, Setting[]>;
-  // Loading state
-  loading: boolean;
-  initialized: boolean;
 
   // Actions
+  // Reads the persisted settings once; from `failed` it reads again.
   initialize: () => Promise<void>;
   setSetting: (sourceKey: string, key: string, value: unknown) => void;
   deleteSetting: (sourceKey: string, key: string) => void;
@@ -289,9 +295,17 @@ export function createSourceSettingsStore(
   };
   const saveDebounceMap = new Map<string, ReturnType<typeof setTimeout>>();
   const inFlightWrites = new Set<Promise<unknown>>();
+  // Edits made before the persisted read succeeded (phase not `ready`). They
+  // persist only once a read succeeds, folded into what it returned.
+  const localEdits = new Map<string, SourceSettingsLocalEdit>();
   let acceptingWrites = true;
   let lifecycleGeneration = 0;
   let initializationPromise: Promise<void> | null = null;
+
+  const lifecycleOf = (state: SourceSettingsLifecycle): SourceSettingsLifecycle => ({
+    phase: state.phase,
+    error: state.error,
+  });
 
   const trackWrite = <T>(write: Promise<T>): Promise<T> => {
     inFlightWrites.add(write);
@@ -343,15 +357,40 @@ export function createSourceSettingsStore(
     );
   };
 
+  const localEdit = (sourceKey: string): SourceSettingsLocalEdit => {
+    let edit = localEdits.get(sourceKey);
+    if (!edit) {
+      edit = { reset: false, deletedKeys: new Set() };
+      localEdits.set(sourceKey, edit);
+    }
+    return edit;
+  };
+
+  const persistDelete = (sourceKey: string, failureMessage: string) => {
+    cancelPendingSave(sourceKey);
+    runPersistenceWrite(() => persistence.deleteSettings(sourceKey)).catch(
+      (error) => {
+        console.error(failureMessage, safeErrorCategory(error));
+      },
+    );
+  };
+
+  const transition = (event: SourceSettingsLifecycleEvent) => {
+    store.setState(
+      reduceSourceSettingsLifecycle(lifecycleOf(store.getState()), event),
+    );
+  };
+
   const store = create<SourceSettingsState>((set, get) => ({
     values: new Map(),
     schemas: new Map(),
-    loading: true,
-    initialized: false,
+    ...INITIAL_SOURCE_SETTINGS_LIFECYCLE,
 
     initialize: () => {
-      if (get().initialized) return Promise.resolve();
+      const { phase } = get();
+      if (phase === "ready" || phase === "retired") return Promise.resolve();
       if (initializationPromise) return initializationPromise;
+      transition({ type: "load-start" });
       const generation = lifecycleGeneration;
       const operation = (async () => {
         try {
@@ -387,30 +426,44 @@ export function createSourceSettingsStore(
             if (!acceptingWrites || generation !== lifecycleGeneration) return;
           }
 
-          // Preserve any synchronous source callback that raced the initial
-          // read; persisted data must not overwrite a newer in-memory value.
+          // Edits made while the read was in flight (or after a failed one)
+          // win over persisted data, and are persisted now as the merged
+          // record rather than the partial one that was in memory.
+          const live = new Map<string, Record<string, unknown>>();
           for (const [sourceKey, values] of get().values) {
-            const liveValues = sanitizeSourceSettingValues(values);
-            settings.set(
-              sourceKey,
-              sanitizeSourceSettingValues({
-                ...(settings.get(sourceKey) ?? {}),
-                ...liveValues,
-              }),
-            );
+            live.set(sourceKey, sanitizeSourceSettingValues(values));
           }
+          const merged = mergeLoadedSourceSettings(settings, live, localEdits);
+          for (const [sourceKey, values] of merged.values) {
+            merged.values.set(sourceKey, sanitizeSourceSettingValues(values));
+          }
+          localEdits.clear();
           for (const [sourceKey, schema] of get().schemas) {
             schemas.set(sourceKey, schema);
           }
 
-          set({ values: settings, schemas, loading: false, initialized: true });
+          set({
+            values: merged.values,
+            schemas,
+            ...reduceSourceSettingsLifecycle(lifecycleOf(get()), {
+              type: "load-ok",
+            }),
+          });
+          for (const write of merged.writes) {
+            if (write.kind === "save") {
+              debouncedSave(write.sourceKey, write.values);
+            } else {
+              persistDelete(
+                write.sourceKey,
+                "[source-settings] Failed to delete settings:",
+              );
+            }
+          }
         } catch (error) {
-          console.error(
-            "[source-settings] Failed to initialize:",
-            safeErrorCategory(error),
-          );
+          const category = safeErrorCategory(error);
+          console.error("[source-settings] Failed to initialize:", category);
           if (acceptingWrites && generation === lifecycleGeneration) {
-            set({ loading: false, initialized: true });
+            transition({ type: "load-failed", error: category });
           }
         }
       })();
@@ -438,7 +491,11 @@ export function createSourceSettingsStore(
       newValues.set(sourceKey, updated);
       set({ values: newValues });
 
-      debouncedSave(sourceKey, updated);
+      if (get().phase === "ready") {
+        debouncedSave(sourceKey, updated);
+      } else {
+        localEdit(sourceKey).deletedKeys.delete(key);
+      }
     },
 
     deleteSetting: (sourceKey, key) => {
@@ -460,16 +517,10 @@ export function createSourceSettingsStore(
       }
       set({ values: newValues });
 
-      if (Object.keys(updated).length === 0) {
-        cancelPendingSave(sourceKey);
-        runPersistenceWrite(() => persistence.deleteSettings(sourceKey)).catch(
-          (error) => {
-            console.error(
-              "[source-settings] Failed to delete settings:",
-              safeErrorCategory(error),
-            );
-          },
-        );
+      if (get().phase !== "ready") {
+        localEdit(sourceKey).deletedKeys.add(key);
+      } else if (Object.keys(updated).length === 0) {
+        persistDelete(sourceKey, "[source-settings] Failed to delete settings:");
       } else {
         debouncedSave(sourceKey, updated);
       }
@@ -481,15 +532,11 @@ export function createSourceSettingsStore(
       const newValues = new Map(values);
       newValues.delete(sourceKey);
       set({ values: newValues });
-      cancelPendingSave(sourceKey);
-      runPersistenceWrite(() => persistence.deleteSettings(sourceKey)).catch(
-        (error) => {
-          console.error(
-            "[source-settings] Failed to reset settings:",
-            safeErrorCategory(error),
-          );
-        },
-      );
+      if (get().phase !== "ready") {
+        localEdits.set(sourceKey, { reset: true, deletedKeys: new Set() });
+        return;
+      }
+      persistDelete(sourceKey, "[source-settings] Failed to reset settings:");
     },
 
     setSchema: async (sourceKey, schema) => {
@@ -519,20 +566,26 @@ export function createSourceSettingsStore(
           );
         }
         await runPersistenceWrite(() => persistence.clearAll(signal), lease);
+        localEdits.clear();
         set({
           values: new Map(),
           schemas: new Map(),
-          loading: false,
-          initialized: true,
+          ...reduceSourceSettingsLifecycle(lifecycleOf(get()), {
+            type: "cleared",
+          }),
         });
       } catch (error) {
         // IndexedDB clears are transactional. If cancellation or another
         // failure rolls the transaction back, keep this same-profile store
-        // writable and requeue any debounced values cancelled above.
+        // writable and requeue any debounced values cancelled above. Edits
+        // made before a successful read stay queued in `localEdits`.
         acceptingWrites = true;
         lifecycleGeneration += 1;
-        for (const [sourceKey, values] of get().values) {
-          debouncedSave(sourceKey, values);
+        transition({ type: "clear-failed" });
+        if (get().phase === "ready") {
+          for (const [sourceKey, values] of get().values) {
+            debouncedSave(sourceKey, values);
+          }
         }
         for (const [sourceKey, schema] of get().schemas) {
           runPersistenceWrite(() =>
@@ -557,12 +610,9 @@ export function createSourceSettingsStore(
     acceptingWrites = false;
     lifecycleGeneration += 1;
     cancelAllPendingSaves();
-    store.setState({
-      values: new Map(),
-      schemas: new Map(),
-      loading: false,
-      initialized: true,
-    });
+    localEdits.clear();
+    store.setState({ values: new Map(), schemas: new Map() });
+    transition({ type: "retired" });
     const key = profileId ?? "";
     if (storesByProfile.get(key) === store) storesByProfile.delete(key);
     unsubscribeRetirement();

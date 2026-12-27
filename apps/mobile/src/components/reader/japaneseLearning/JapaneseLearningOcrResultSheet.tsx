@@ -10,12 +10,12 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   nemuColorWithAlpha,
   nemuFontWeight,
-  nemuText,
   NemuPressable,
   NemuRingSpinner,
   useNemuTheme,
 } from "@/design-system";
 import { JapaneseLearningText as Text } from "./JapaneseLearningText";
+import { MobileDiagnosticDisclosure } from "@/components/MobileDiagnosticDisclosure";
 import {
   JapaneseLearningSurfaceFrame,
   japaneseLearningEdgeToEdgeContentStyle,
@@ -158,7 +158,6 @@ export function JapaneseLearningOcrResultSheet({
   const ghostPaddingStyle = ghostIconOnly
     ? { paddingHorizontal: 0 }
     : { paddingHorizontal: footerLayout.ghostPaddingX };
-  const [diagnosticOpen, setDiagnosticOpen] = useState(false);
 
   const ocrErrorCopy =
     ocrState.status === "error"
@@ -224,49 +223,11 @@ export function JapaneseLearningOcrResultSheet({
             >
               {ocrErrorCopy.description}
             </Text>
-            {ocrErrorCopy.diagnostic ? (
-              <View style={styles.diagnostic}>
-                <NemuPressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: diagnosticOpen }}
-                  accessibilityLabel={strings.feedback.technicalDetails}
-                  hapticFeedback="selection"
-                  pressProfile="row"
-                  onPress={() => setDiagnosticOpen((open) => !open)}
-                  style={styles.diagnosticToggle}
-                >
-                  <Ionicons
-                    name={
-                      diagnosticOpen
-                        ? "chevron-down-outline"
-                        : "chevron-forward-outline"
-                    }
-                    size={12}
-                    color={tokens.mutedForeground}
-                  />
-                  <Text
-                    style={[nemuText.caption, { color: tokens.mutedForeground }]}
-                  >
-                    {strings.feedback.technicalDetails}
-                  </Text>
-                </NemuPressable>
-                {diagnosticOpen ? (
-                  <Text
-                    selectable
-                    style={[
-                      styles.diagnosticBody,
-                      styles.diagnosticMono,
-                      {
-                        backgroundColor: tokens.secondary,
-                        color: tokens.mutedForeground,
-                      },
-                    ]}
-                  >
-                    {ocrErrorCopy.diagnostic}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
+            <MobileDiagnosticDisclosure
+              diagnostic={ocrErrorCopy.diagnostic}
+              label={strings.feedback.technicalDetails}
+              TextComponent={Text}
+            />
           </View>
         ) : (
           <JapaneseLearningSentenceDisplay
@@ -499,32 +460,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     textAlign: "center",
-  },
-  diagnostic: {
-    alignSelf: "stretch",
-    alignItems: "center",
-    gap: 4,
-  },
-  diagnosticToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  diagnosticBody: {
-    alignSelf: "stretch",
-    padding: 10,
-    borderRadius: 8,
-  },
-  diagnosticMono: {
-    fontFamily: Platform.select({
-      ios: "Menlo",
-      android: "monospace",
-      default: "monospace",
-    }),
-    fontSize: 11,
-    lineHeight: 15,
   },
   ttsErrorText: {
     fontSize: 12,

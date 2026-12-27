@@ -132,19 +132,20 @@ export function acceptsNemuAgentSheetReport(
  * The challenge url the hook's auto-start may solve for this report, or null.
  *
  * Every condition that can suppress an unattended solve lives here: the
- * reducer would ignore the report; a solve is already in flight; the platform
- * has no solver; or — the security-relevant one — the error carries no
- * *structured* challenge url. A url the source only spelled out in its
- * exception text is display copy, never an operational target, or a package
- * could aim a WebView solve bound to its own cookie jar at any host it likes
- * with no user interaction (`extractMobileCloudflareSolveUrl`).
+ * reducer would ignore the report (which covers a solve already in flight: an
+ * in-flight status is busy); the platform has no solver; or — the
+ * security-relevant one — the error carries no *structured* challenge url. A
+ * url the source only spelled out in its exception text is display copy,
+ * never an operational target, or a package could aim a WebView solve bound
+ * to its own cookie jar at any host it likes with no user interaction
+ * (`extractMobileCloudflareSolveUrl`).
  */
 export function resolveNemuAgentAutoSolveUrl(
   state: NemuAgentSheetState,
   error: unknown,
-  options: { solveInFlight: boolean; solverSupported: boolean },
+  options: { solverSupported: boolean },
 ): string | null {
-  if (options.solveInFlight || !options.solverSupported) return null;
+  if (!options.solverSupported) return null;
   if (!acceptsNemuAgentSheetReport(state, error)) return null;
   return extractMobileCloudflareSolveUrl(error) ?? null;
 }
@@ -176,6 +177,19 @@ export function resolveNemuAgentSolveCookieScope(
   } catch {
     return null;
   }
+}
+
+/**
+ * What one solve answers for: a host, in one source's cookie jar. Null when
+ * the url names no host.
+ */
+export function resolveNemuAgentSolveKey(
+  url: string,
+  sourceKey: string | undefined,
+): string | null {
+  const host = /^https:\/\/([^/?#]+)/i.exec(url)?.[1]?.toLowerCase();
+  if (!host) return null;
+  return `${resolveNemuAgentSolveCookieScope(sourceKey) ?? ""}|${host}`;
 }
 
 export function shouldOfferNemuAgentVerificationAction(

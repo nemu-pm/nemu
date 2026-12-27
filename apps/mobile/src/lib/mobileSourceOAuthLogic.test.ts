@@ -7,6 +7,9 @@ import {
   canStartMobileSourceOAuthFlow,
   classifyMobileSourceLoginCallback,
   canRunMobileSourceLoginMethod,
+  describeMobileSourceOAuthTokenFailure,
+  exchangeMobileSourceOAuthCode,
+  type MobileSourceOAuthTokenFetch,
   isMobileSourceOAuthCallbackAllowed,
   isMobileSourceOAuthStoredValueWithinLimit,
   isMobileSourceLoggedIn,
@@ -16,6 +19,7 @@ import {
   mobileSourceOAuthCallbackHasExpectedState,
   isMobileSourceOAuthCallbackSchemeSupported,
   MOBILE_SOURCE_OAUTH_MAX_ENDPOINT_CHARS,
+  MOBILE_SOURCE_OAUTH_TOKEN_USER_AGENT,
   normalizeMobileSourceOAuthHttpUrl,
   resolveMobileSourceOAuthRedirectUrl,
   resolveMobileSourceOAuthLoginEndpoint,
@@ -393,5 +397,123 @@ describe("buildMobileSourceOAuthExchangeBody", () => {
     });
     expect(body).not.toContain("redirect_uri");
     expect(body).not.toContain("client_id");
+  });
+});
+
+describe("a token exchange that returned no token", () => {
+  test("the token request does not claim to be a browser", () => {
+    // auth.mangadex.org sends a browser UA that is not a browser to a bot
+    // challenge page instead of answering the exchange.
+    expect(MOBILE_SOURCE_OAUTH_TOKEN_USER_AGENT).not.toMatch(
+      /mozilla|safari|applewebkit|gecko|chrome/i,
+    );
+  });
+
+  test("names the provider's reason", () => {
+    expect(
+      describeMobileSourceOAuthTokenFailure(
+        400,
+        { "content-type": "application/json" },
+        '{"error":"invalid_grant","error_description":"Code not valid"}',
+      ),
+    ).toBe("Code not valid");
+    expect(
+      describeMobileSourceOAuthTokenFailure(
+        401,
+        {},
+        '{"error":"unauthorized_client"}',
+      ),
+    ).toBe("unauthorized_client");
+  });
+
+  test("a page instead of a token says what came back", () => {
+    expect(
+      describeMobileSourceOAuthTokenFailure(
+        200,
+        { "Content-Type": "text/html; charset=utf-8" },
+        "<!doctype html><html><head>",
+      ),
+    ).toBe("HTTP 200, text/html");
+    expect(describeMobileSourceOAuthTokenFailure(502, {}, "")).toBe("HTTP 502");
+  });
+});
+
+describe("the MangaDex code exchange", () => {
+  // The login setting of the community MangaDex package (multi.mangadex v14).
+  const authUrl =
+    "https://auth.mangadex.org/realms/mangadex/protocol/openid-connect/auth?client_id=neko&redirect_uri=neko://mangadex-auth&scope=email+openid";
+  const tokenUrl =
+    "https://auth.mangadex.org/realms/mangadex/protocol/openid-connect/token";
+  const exchange = (fetchToken: MobileSourceOAuthTokenFetch) =>
+    exchangeMobileSourceOAuthCode(
+      { tokenUrl, code: "real-code", codeVerifier: "v".repeat(64), authUrl },
+      fetchToken,
+    );
+
+  test("posts the code as a non-browser client and keeps the token", async () => {
+    const token = '{"access_token":"a","refresh_token":"r","token_type":"Bearer"}';
+    const calls: Parameters<MobileSourceOAuthTokenFetch>[] = [];
+    const result = await exchange(async (...args) => {
+      calls.push(args);
+      return { ok: true, status: 200, headers: {}, body: token };
+    });
+
+    expect(result).toEqual({ ok: true, token });
+    expect(calls).toHaveLength(1);
+    const [url, init] = calls[0];
+    expect(url).toBe(tokenUrl);
+    // Without it native HTTP sends the app's Safari UA, which MangaDex
+    // redirects to its bot challenge page.
+    expect(init.headers["User-Agent"]).toBe(MOBILE_SOURCE_OAUTH_TOKEN_USER_AGENT);
+    const body = new URLSearchParams(init.body);
+    expect(Object.fromEntries(body)).toEqual({
+      grant_type: "authorization_code",
+      code: "real-code",
+      code_verifier: "v".repeat(64),
+      redirect_uri: "neko://mangadex-auth",
+      client_id: "neko",
+    });
+  });
+
+  test("a challenge page instead of a token says what came back", async () => {
+    expect(
+      await exchange(async () => ({
+        ok: true,
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+        body: "<!doctype html><html>",
+      })),
+    ).toEqual({
+      ok: false,
+      code: "token-exchange-failed",
+      detail: "HTTP 200, text/html",
+    });
+  });
+
+  test("a refused exchange carries the provider's reason", async () => {
+    expect(
+      await exchange(async () => ({
+        ok: false,
+        status: 400,
+        headers: { "content-type": "application/json" },
+        body: '{"error":"invalid_grant","error_description":"Code not valid"}',
+      })),
+    ).toEqual({
+      ok: false,
+      code: "token-exchange-failed",
+      detail: "Code not valid",
+    });
+  });
+
+  test("a request that never completed carries its cause", async () => {
+    expect(
+      await exchange(async () => {
+        throw new Error("The request timed out.");
+      }),
+    ).toEqual({
+      ok: false,
+      code: "token-request-failed",
+      detail: "The request timed out.",
+    });
   });
 });

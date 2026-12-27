@@ -16,7 +16,7 @@ import { usePageTitle } from "@/components/page-title";
 import { PageEmpty } from "@/components/page-empty";
 import { Button } from "@/components/ui/button";
 import { Alert02Icon } from "@hugeicons/core-free-icons";
-import { useCloudflareBypassStore } from "@/components/cloudflare-bypass-dialog";
+import { useCloudflareBypassStore } from "@/stores/cloudflare-bypass";
 import { isSourceBrowseMatchFor, SOURCE_BROWSE_ROUTE_ID } from "./source-browse/reload";
 
 export function SourceBrowsePage() {

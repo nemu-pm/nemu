@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   canSelectMobileSourceHomeFeaturedDot,
-  getMobileSourceHomeFeaturedCarouselEntry,
   getMobileSourceHomeFeaturedCarouselIndex,
   getMobileSourceHomeFeaturedEntries,
   getMobileSourceHomeFilterItems,
@@ -42,18 +41,6 @@ describe("mobile source home presentation", () => {
       0,
     );
     expect(getMobileSourceHomeFeaturedCarouselIndex([], 3)).toBe(0);
-  });
-
-  test("selects the current featured carousel entry", () => {
-    const entries = [{ id: "featured-1" }, { id: "featured-2" }];
-
-    expect(getMobileSourceHomeFeaturedCarouselEntry(entries, 1)).toBe(
-      entries[1],
-    );
-    expect(getMobileSourceHomeFeaturedCarouselEntry(entries, 9)).toBe(
-      entries[1],
-    );
-    expect(getMobileSourceHomeFeaturedCarouselEntry([], 0)).toBeNull();
   });
 
   test("gates the selected featured carousel dot as a no-op selection", () => {

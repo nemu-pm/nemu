@@ -16,7 +16,16 @@ const transitionHandlers = new Map<
 
 let activeProfileScope = LOCAL_MOBILE_SOURCE_PROFILE_SCOPE;
 let profileTransitionQueue: Promise<void> = Promise.resolve();
+/** Every queued request, including same-scope ones; gates the boundary. */
 let pendingProfileTransitionCount = 0;
+/**
+ * Queued or running requests that change the scope; fences operations. A
+ * same-scope request (a boundary remount) is not one, so an operation under
+ * the current scope keeps running across it.
+ */
+let pendingProfileScopeChangeCount = 0;
+/** The scope the queue tail will publish, when every queued request succeeds. */
+let queuedProfileScope = LOCAL_MOBILE_SOURCE_PROFILE_SCOPE;
 
 function normalizeProfileScope(scope: string): string {
   const normalized = scope.trim();
@@ -47,7 +56,7 @@ export function assertActiveMobileSourceProfileScope(
 ): void {
   const normalizedExpectedScope = normalizeProfileScope(expectedScope);
   if (
-    pendingProfileTransitionCount > 0 ||
+    pendingProfileScopeChangeCount > 0 ||
     activeProfileScope !== normalizedExpectedScope
   ) {
     throw new MobileSourceProfileChangedError(
@@ -112,10 +121,21 @@ export function transitionMobileSourceProfile(
 ): Promise<void> {
   const normalizedNextScope = normalizeProfileScope(nextScope);
   pendingProfileTransitionCount += 1;
+  // Counted as a scope change from the moment it is queued, so an operation
+  // fenced to the current scope fails before the cleanup starts. A request
+  // for the scope the queue already leads to is not a change; if a failed
+  // predecessor leaves it one after all, it is counted when it runs.
+  let countedScopeChange = queuedProfileScope !== normalizedNextScope;
+  if (countedScopeChange) pendingProfileScopeChangeCount += 1;
+  queuedProfileScope = normalizedNextScope;
   const task = profileTransitionQueue
     .catch(() => undefined)
     .then(async () => {
       if (activeProfileScope === normalizedNextScope) return;
+      if (!countedScopeChange) {
+        countedScopeChange = true;
+        pendingProfileScopeChangeCount += 1;
+      }
       const transition = {
         fromScope: activeProfileScope,
         toScope: normalizedNextScope,
@@ -141,6 +161,17 @@ export function transitionMobileSourceProfile(
       0,
       pendingProfileTransitionCount - 1,
     );
+    if (countedScopeChange) {
+      pendingProfileScopeChangeCount = Math.max(
+        0,
+        pendingProfileScopeChangeCount - 1,
+      );
+    }
+    // With the queue drained, the next request is measured against what
+    // was actually published, not what a failed request promised.
+    if (pendingProfileTransitionCount === 0) {
+      queuedProfileScope = activeProfileScope;
+    }
   });
   profileTransitionQueue = trackedTask;
   return trackedTask;
@@ -149,6 +180,8 @@ export function transitionMobileSourceProfile(
 export async function resetMobileSourceProfileScopeForTesting(): Promise<void> {
   await profileTransitionQueue.catch(() => undefined);
   activeProfileScope = LOCAL_MOBILE_SOURCE_PROFILE_SCOPE;
+  queuedProfileScope = LOCAL_MOBILE_SOURCE_PROFILE_SCOPE;
   pendingProfileTransitionCount = 0;
+  pendingProfileScopeChangeCount = 0;
   profileTransitionQueue = Promise.resolve();
 }

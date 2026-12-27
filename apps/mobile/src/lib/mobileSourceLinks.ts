@@ -141,13 +141,6 @@ export function getMobileSourceAddResultSourceKey(
   }
 }
 
-export function canRunMobileSourceAddSearch(
-  query: string,
-  loading: boolean
-): boolean {
-  return query.trim().length > 0 && !loading;
-}
-
 export type MobileSourceManagerActionState = {
   searching: boolean;
   adding: boolean;

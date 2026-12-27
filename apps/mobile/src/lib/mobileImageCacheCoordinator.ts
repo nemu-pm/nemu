@@ -375,3 +375,92 @@ export function shouldRetryCachedMobileImageError({
 }): boolean {
   return Boolean(cachedUri && sourceKey && retriedSourceKey !== sourceKey);
 }
+
+/**
+ * A cache resolve that lands this soon after it started was a disk hit (a
+ * local stat), not a download: with `fadeFromCache` off it shows unfaded.
+ */
+export const MOBILE_IMAGE_CACHE_HIT_RESOLVE_MS = 80;
+
+/**
+ * What one `MobileCachedImage` view remembers about the source key it shows
+ * (audit image-cache.md D). Everything here is once per key: a new key starts
+ * a fresh record, which is the one reset site. The view keeps the record in a
+ * ref and runs the effects; the resolved asset and the latched failure stay
+ * React state there, since they repaint.
+ */
+export type MobileCachedImageKeyState = {
+  sourceKey: string;
+  /** One bounded repair (invalidate + re-resolve) per key. */
+  retried: boolean;
+  /** One `onError` call per key; a load clears it. */
+  reported: boolean;
+  /** The resolve came back as fast as a disk stat. */
+  diskHit: boolean;
+};
+
+export type MobileCachedImageKeyEvent =
+  | { type: "source-changed"; sourceKey: string }
+  | { type: "resolved"; sourceKey: string; elapsedMs: number }
+  /** A failure for this key from any path (policy, resolve, native load). */
+  | { type: "error"; sourceKey: string }
+  /** The native view failed to load the file it was given. */
+  | { type: "load-error"; sourceKey: string; cachedUri: string | null }
+  | { type: "loaded"; sourceKey: string };
+
+export type MobileCachedImageKeyEffect =
+  /** Latch the failure for this key (the view shows its fallback). */
+  | "fail"
+  /** Call `onError`. */
+  | "report"
+  /** Invalidate the cached file and resolve it again. */
+  | "retry"
+  /** Drop the latched failure. */
+  | "clear-failure";
+
+export function initialMobileCachedImageKeyState(sourceKey: string): MobileCachedImageKeyState {
+  return { sourceKey, retried: false, reported: false, diskHit: false };
+}
+
+export function reduceMobileCachedImageKey(
+  state: MobileCachedImageKeyState,
+  event: MobileCachedImageKeyEvent,
+): { state: MobileCachedImageKeyState; effects: MobileCachedImageKeyEffect[] } {
+  switch (event.type) {
+    case "source-changed":
+      if (event.sourceKey === state.sourceKey) return { state, effects: [] };
+      return { state: initialMobileCachedImageKeyState(event.sourceKey), effects: [] };
+    case "resolved":
+      if (event.sourceKey !== state.sourceKey) return { state, effects: [] };
+      if (event.elapsedMs > MOBILE_IMAGE_CACHE_HIT_RESOLVE_MS) return { state, effects: [] };
+      return { state: { ...state, diskHit: true }, effects: [] };
+    case "error":
+      // A failure for a key the view has moved on from is dropped whole.
+      if (event.sourceKey !== state.sourceKey) return { state, effects: [] };
+      if (state.reported) return { state, effects: ["fail"] };
+      return { state: { ...state, reported: true }, effects: ["fail", "report"] };
+    case "load-error": {
+      const active = event.sourceKey === state.sourceKey;
+      const retry = shouldRetryCachedMobileImageError({
+        cachedUri: event.cachedUri,
+        retriedSourceKey: active && state.retried ? state.sourceKey : null,
+        sourceKey: event.sourceKey,
+      });
+      if (!retry) return { state, effects: [] };
+      return { state: active ? { ...state, retried: true } : state, effects: ["retry"] };
+    }
+    case "loaded":
+      if (event.sourceKey !== state.sourceKey) return { state, effects: [] };
+      return { state: { ...state, reported: false }, effects: ["clear-failure"] };
+  }
+}
+
+/** Reduces in place on the view's ref and hands back the effects. */
+export function dispatchMobileCachedImageKey(
+  holder: { current: MobileCachedImageKeyState },
+  event: MobileCachedImageKeyEvent,
+): MobileCachedImageKeyEffect[] {
+  const next = reduceMobileCachedImageKey(holder.current, event);
+  holder.current = next.state;
+  return next.effects;
+}

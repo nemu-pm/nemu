@@ -103,6 +103,8 @@ type PageScaffoldProps = {
   /** The page's scroll events (JS), e.g. for a scroll anchor across a re-layout. */
   onScroll?: ScrollViewProps["onScroll"];
   scrollEventThrottle?: number;
+  /** Over the page padding, as `PageListScaffold`'s (a Settings page's own top and column). */
+  contentContainerStyle?: StyleProp<ViewStyle>;
 };
 
 type PageListScaffoldProps<ItemT> = Omit<
@@ -501,6 +503,7 @@ export function PageScaffold({
   fillViewport = false,
   onScroll,
   scrollEventThrottle,
+  contentContainerStyle,
 }: PageScaffoldProps) {
   const contentInsetAdjustmentBehavior = resolveMobilePageContentInsetAdjustment({
     platform: Platform.OS,
@@ -556,7 +559,7 @@ export function PageScaffold({
         alwaysBounceVertical={fillViewport ? true : undefined}
         automaticallyAdjustContentInsets={contentInsetAdjustmentBehavior !== "never"}
         automaticallyAdjustsScrollIndicatorInsets={contentInsetAdjustmentBehavior !== "never"}
-        contentContainerStyle={fillViewport ? [contentStyle, viewportFill.style] : contentStyle}
+        contentContainerStyle={[contentStyle, fillViewport ? viewportFill.style : null, contentContainerStyle]}
         onLayout={fillViewport ? viewportFill.onFrameLayout : undefined}
         onContentSizeChange={fillViewport ? viewportFill.onContentSizeChange : undefined}
         contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}

@@ -19,7 +19,7 @@ export const EXPLORE_RAIL_FADE = 22;
 
 /**
  * A horizontal rail whose ends dissolve instead of being cut: UIKit's soft edge
- * effect on iOS 26 (`NemuHorizontalScrollEdges`). Elsewhere a mask, opaque across
+ * effect on iOS 27 (`NemuHorizontalScrollEdges`). Elsewhere a mask, opaque across
  * the middle, fading to nothing over the last `EXPLORE_RAIL_FADE` at both edges.
  * The rail inside already bleeds to the screen edges; the mask only softens them.
  *

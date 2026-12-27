@@ -118,6 +118,12 @@ describe("gallery continuity", () => {
     expect(mobileReaderGalleryRelayout(geometry, { ...geometry })).toBe("none");
   });
 
+  test("a spacing change repositions a scrolling gallery without remounting", () => {
+    const scroll = { ...geometry, paged: false, scrollSpacing: "auto" } as const;
+    expect(mobileReaderGalleryRelayout(scroll, { ...scroll, scrollSpacing: "16" })).toBe("reoffset");
+    expect(mobileReaderGalleryRelayout(geometry, { ...geometry, scrollSpacing: "16" })).toBe("none");
+  });
+
   test("long strip keeps its reading progress when the column narrows", () => {
     const result = mobileReaderStripRelayoutOffset({
       contentOffset: 5000,

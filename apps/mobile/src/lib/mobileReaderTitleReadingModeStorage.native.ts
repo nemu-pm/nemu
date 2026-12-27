@@ -20,7 +20,7 @@ export async function readMobileReaderTitleReadingModeText(): Promise<string | n
 
 export async function writeMobileReaderTitleReadingModeText(text: string): Promise<void> {
   try {
-    modesFile().write(text);
+    await modesFile().write(text);
   } catch {
     // Losing it only means the title follows its source again.
   }

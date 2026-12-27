@@ -140,14 +140,6 @@ export function hasLocalizedTitle(matches: ExactMatch[], lang: EffectiveLanguage
   return matches.some(m => getLocalizedTitle(m, lang) !== null);
 }
 
-/**
- * Check if any provider has localized authors for the given language.
- */
-export function hasLocalizedAuthors(matches: ExactMatch[], lang: EffectiveLanguage): boolean {
-  if (lang === "en") return true;
-  return matches.some(m => getLocalizedAuthors(m, lang) !== null);
-}
-
 // =============================================================================
 // AI (Gemini) fallback for descriptions and Chinese title
 // =============================================================================

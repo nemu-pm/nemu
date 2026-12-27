@@ -68,17 +68,14 @@ import { MobileSheetHeader } from "./MobileSheetHeader";
 import { useMobileSheetMaxHeight } from "./mobileSheetMaxHeight";
 import { useMobileSheetPlacement } from "./mobileSheetPlacement";
 import { presentationPlacement } from "../../../modules/nemu-window-layout/src/presentationColorScheme";
-
-/**
- * How long a re-presentation waits for the native host to report that the
- * previous presentation finished dismissing before presenting anyway.
- */
-const MOBILE_NATIVE_SHEET_REOPEN_DISMISS_TIMEOUT_MS = 600;
-/**
- * After a re-presentation that did not wait for the native dismissal, a
- * dismissal reported this soon is the stale one of the previous presentation.
- */
-const MOBILE_NATIVE_SHEET_STALE_DISMISS_WINDOW_MS = 1500;
+import {
+  MOBILE_NATIVE_SHEET_REOPEN_DISMISS_TIMEOUT_MS,
+  dispatchMobileNativeSheetPresentation,
+  initialMobileNativeSheetPresentationState,
+  isMobileNativeSheetInteractionLocked,
+  isMobileNativeSheetPresented,
+  type MobileNativeSheetPresentationEvent,
+} from "./mobileNativeSheetPresentation";
 
 type MobileNativeSheetScaffoldProps = {
   visible: boolean;
@@ -251,26 +248,16 @@ export function MobileNativeSheetScaffold({
   const sheetRef = useRef<BottomSheetMethods | null>(null);
   const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState(0);
   const [contentSizedBodyHeight, setContentSizedBodyHeight] = useState<number | null>(null);
-  const [sheetPresented, setSheetPresented] = useState(visible);
-  const [closeInteractionLocked, setCloseInteractionLocked] = useState(
-    !visible,
+  // The presentation machine (`mobileNativeSheetPresentation.ts`): reduced on
+  // the ref by `dispatch`, published to the render as `presentation`.
+  const [presentation, setPresentation] = useState(() =>
+    initialMobileNativeSheetPresentationState(visible),
   );
-  const sheetClosedRef = useRef(!visible);
-  const closeRequestedRef = useRef(false);
-  const previousVisibleRef = useRef(visible);
-  const visibleRef = useRef(visible);
-  const reopenAfterCloseRef = useRef(false);
-  const reopenReadyRef = useRef(false);
-  // True from a presentation until the native host reports its dismissal
-  // (`handleClose`). Only that report frees the sheet for a new presentation;
-  // JS visibility never does.
-  const nativePresentedRef = useRef(visible);
+  const presentationRef = useRef(presentation);
+  const sheetPresented = isMobileNativeSheetPresented(presentation);
   const reopenTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const staleDismissUntilRef = useRef<number | null>(null);
   const lastPresentRequestRef = useRef(presentRequest);
-  // Bumped to re-run the visibility effect when a presentation restarts
-  // without `visible` or `sheetPresented` changing.
-  const [presentCycle, setPresentCycle] = useState(0);
+  const callbacksRef = useRef({ onClose, onDismiss });
   const availableSheetHeight = windowHeight - insets.top - insets.bottom;
   const headerMetrics = resolveMobileSheetHeaderMetrics(Platform.OS);
   const effectiveEnablePanDownToClose = canDismissMobileNativeSheetFromPan({
@@ -569,7 +556,7 @@ export function MobileNativeSheetScaffold({
       : fillContent
         ? styles.filledContent
         : null;
-  const interactionLocked = closeInteractionLocked || !visible;
+  const interactionLocked = isMobileNativeSheetInteractionLocked(presentation, visible);
   const body = (
     <MobileNativeSheetEndInsetContext.Provider value={softEdge?.endInset ?? 0}>
       {children}
@@ -591,154 +578,71 @@ export function MobileNativeSheetScaffold({
         style={[styles.softEdgeFade, { height: softEdge.fadeHeight }]}
       />
     ) : null;
-  const finishClose = useCallback(() => {
-    if (sheetClosedRef.current) return;
-    sheetClosedRef.current = true;
-    closeRequestedRef.current = false;
-    nativePresentedRef.current = false;
-    setCloseInteractionLocked(true);
-    setSheetPresented(false);
-    onClose();
-    onDismiss?.();
+  useLayoutEffect(() => {
+    callbacksRef.current = { onClose, onDismiss };
   }, [onClose, onDismiss]);
   const clearReopenTimeout = useCallback(() => {
     if (reopenTimeoutRef.current === null) return;
     clearTimeout(reopenTimeoutRef.current);
     reopenTimeoutRef.current = null;
   }, []);
-  // Commits an index=-1 frame, then (from the visibility effect) presents a
-  // new cycle without reporting a close to the caller.
-  const restartPresentation = useCallback(() => {
-    clearReopenTimeout();
-    sheetClosedRef.current = true;
-    closeRequestedRef.current = false;
-    reopenAfterCloseRef.current = false;
-    reopenReadyRef.current = true;
-    setSheetPresented(false);
-    setPresentCycle((cycle) => cycle + 1);
-  }, [clearReopenTimeout]);
-  // A re-presentation waits for the native dismissal, but never forever: a
-  // dismissal that is never reported must not swallow the opening tap.
-  const armReopenTimeout = useCallback(() => {
-    clearReopenTimeout();
-    reopenTimeoutRef.current = setTimeout(() => {
-      reopenTimeoutRef.current = null;
-      if (!reopenAfterCloseRef.current || !visibleRef.current) return;
-      nativePresentedRef.current = false;
-      staleDismissUntilRef.current =
-        Date.now() + MOBILE_NATIVE_SHEET_STALE_DISMISS_WINDOW_MS;
-      restartPresentation();
-    }, MOBILE_NATIVE_SHEET_REOPEN_DISMISS_TIMEOUT_MS);
-  }, [clearReopenTimeout, restartPresentation]);
   useEffect(() => clearReopenTimeout, [clearReopenTimeout]);
-  const handleClose = useCallback(() => {
-    nativePresentedRef.current = false;
-    const staleDismissUntil = staleDismissUntilRef.current;
-    staleDismissUntilRef.current = null;
-    if (
-      staleDismissUntil !== null &&
-      Date.now() < staleDismissUntil &&
-      visibleRef.current &&
-      !closeRequestedRef.current
-    ) {
-      // The late dismissal of the presentation the timeout gave up on: it
-      // may have taken the new one with it, so present again.
-      restartPresentation();
-      return;
-    }
-    if (sheetClosedRef.current) return;
-    if (reopenAfterCloseRef.current && visibleRef.current) {
-      // A reopen arrived after native dismissal had already started. Let the
-      // completed native close commit an index=-1 frame, then present the
-      // new visibility cycle without reporting a stale close.
-      restartPresentation();
-      return;
-    }
-    clearReopenTimeout();
-    finishClose();
-  }, [clearReopenTimeout, finishClose, restartPresentation]);
-  const requestSheetClose = useCallback(() => {
-    if (sheetClosedRef.current || closeRequestedRef.current) return;
-    // Native dismissal animations leave the React subtree mounted. Own the
-    // first close intent immediately so a second tap cannot mutate data or
-    // queue a different handoff while that animation is still running.
-    setCloseInteractionLocked(true);
-    const sheet = sheetRef.current;
-    if (!sheet) {
-      finishClose();
-      return;
-    }
+  // Reduces the event and runs the effects the reducer hands back. The ref is
+  // current before any effect runs, so an effect may dispatch again.
+  const dispatch = useCallback(
+    (event: MobileNativeSheetPresentationEvent) => {
+      function run(next: MobileNativeSheetPresentationEvent) {
+        const { state, effects } = dispatchMobileNativeSheetPresentation(presentationRef, next);
+        setPresentation(state);
+        for (const effect of effects) {
+          switch (effect) {
+            case "close-native": {
+              // Native dismissal animations leave the React subtree mounted;
+              // the reducer locks the content for the whole close so a second
+              // tap cannot mutate data or queue a different handoff meanwhile.
+              const sheet = sheetRef.current;
+              if (sheet) {
+                sheet.close();
+              } else {
+                // No native host to animate: the dismissal is complete at once.
+                run({ type: "native-dismissed", at: Date.now() });
+              }
+              break;
+            }
+            case "report-close":
+              callbacksRef.current.onClose();
+              callbacksRef.current.onDismiss?.();
+              break;
+            case "arm-reopen-timeout":
+              clearReopenTimeout();
+              reopenTimeoutRef.current = setTimeout(() => {
+                reopenTimeoutRef.current = null;
+                run({ type: "reopen-timeout", at: Date.now() });
+              }, MOBILE_NATIVE_SHEET_REOPEN_DISMISS_TIMEOUT_MS);
+              break;
+            case "clear-reopen-timeout":
+              clearReopenTimeout();
+              break;
+          }
+        }
+      }
+      run(event);
+    },
+    [clearReopenTimeout],
+  );
+  const handleClose = useCallback(
+    () => dispatch({ type: "native-dismissed", at: Date.now() }),
+    [dispatch],
+  );
+  const requestSheetClose = useCallback(() => dispatch({ type: "close-requested" }), [dispatch]);
 
-    closeRequestedRef.current = true;
-    sheet.close();
-  }, [finishClose]);
-
-  useLayoutEffect(() => {
-    visibleRef.current = visible;
-  }, [visible]);
-
+  // Re-runs on every published state as well: a `restarting` frame (index -1)
+  // commits first, then this sync presents the new cycle.
   useEffect(() => {
-    const wasVisible = previousVisibleRef.current;
-    previousVisibleRef.current = visible;
     const presentRequested = presentRequest !== lastPresentRequestRef.current;
     lastPresentRequestRef.current = presentRequest;
-    if (visible) {
-      if (!wasVisible) {
-        if (closeRequestedRef.current || nativePresentedRef.current) {
-          // The native host has not reported the previous dismissal yet:
-          // present again only once it has (`handleClose`), or after the
-          // timeout.
-          reopenAfterCloseRef.current = true;
-          if (!closeRequestedRef.current && !sheetClosedRef.current) {
-            requestSheetClose();
-          }
-          armReopenTimeout();
-          return;
-        }
-        sheetClosedRef.current = false;
-        reopenReadyRef.current = false;
-        nativePresentedRef.current = true;
-        // Controlled visibility starts a new native presentation session.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setCloseInteractionLocked(false);
-        // A new controlled visibility cycle must re-present the native host.
-        // The transition guard prevents an effect/render feedback loop.
-        setSheetPresented(true);
-      } else if (reopenReadyRef.current) {
-        reopenReadyRef.current = false;
-        sheetClosedRef.current = false;
-        nativePresentedRef.current = true;
-        setCloseInteractionLocked(false);
-        // Native dismissal has completed (or timed out), so the canceled
-        // close can now start a fresh presentation without racing the prior
-        // platform animation.
-        setSheetPresented(true);
-      } else if (presentRequested && !reopenAfterCloseRef.current) {
-        // An opening tap while the sheet is already meant to be up: either
-        // its close is still in flight, or the tap reached the control the
-        // sheet should be covering (a presentation left invisible). Close
-        // it and present again rather than ignore the tap.
-        reopenAfterCloseRef.current = true;
-        if (!closeRequestedRef.current) requestSheetClose();
-        armReopenTimeout();
-      }
-      return;
-    }
-
-    clearReopenTimeout();
-    reopenAfterCloseRef.current = false;
-    reopenReadyRef.current = false;
-    setCloseInteractionLocked(true);
-    if (sheetPresented) requestSheetClose();
-  }, [
-    armReopenTimeout,
-    clearReopenTimeout,
-    presentCycle,
-    presentRequest,
-    requestSheetClose,
-    sheetPresented,
-    visible,
-  ]);
+    dispatch({ type: "sync", visible, presentRequested });
+  }, [dispatch, presentRequest, presentation, visible]);
 
   // Keep Android hardware-back handling centralized so it follows the same
   // caller-approved close policy as the visible controls. Guarded sheets consume

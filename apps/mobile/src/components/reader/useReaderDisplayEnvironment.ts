@@ -9,6 +9,10 @@ import {
   DEFAULT_READER_PAGE_TURN_HAPTICS,
   normalizeReaderPageTurnHaptics,
 } from "@/lib/mobileReaderPageTurnHaptics";
+import {
+  DEFAULT_READER_BRIGHTNESS_SWIPE,
+  normalizeReaderBrightnessSwipe,
+} from "@/lib/mobileReaderBrightnessSwipe";
 import { setMobileReaderPortraitRequest } from "@/lib/mobileOrientationStore";
 import { setInterfaceOrientationLocked } from "../../../modules/nemu-window-layout";
 import { useMobileDataStore } from "@/data/mobileDataContext";
@@ -38,8 +42,9 @@ const KEEP_AWAKE_TAG = "nemu-reader";
 /**
  * Reader session environment: keep-awake and the portrait request. Persistence of the
  * two switches lives in `useReaderDisplayPrefs`; this hook applies them to the
- * device. Screen brightness is left to the system — the reader no longer
- * shadows the OS control.
+ * device. Screen brightness is the system's: the reader keeps no level of
+ * its own, and the optional edge swipe (`ReaderBrightnessSwipe`) moves the
+ * system's.
  */
 export function useReaderDisplayEnvironment({
   keepAwakeEnabled,
@@ -101,6 +106,9 @@ export function useReaderDisplayPrefs(): {
   /** Page Turn Haptics (default off). */
   pageTurnHaptics: boolean;
   setPageTurnHaptics: (enabled: boolean) => Promise<void>;
+  /** Brightness Swipe on the left edge (default off). */
+  brightnessSwipe: boolean;
+  setBrightnessSwipe: (enabled: boolean) => Promise<void>;
   /** The outer display: the title's cover (default) or the pages. */
   outerDisplayView: MobileReaderOuterDisplayView;
   /** The saved view has been read (until then, the outer display waits for it). */
@@ -123,6 +131,9 @@ export function useReaderDisplayPrefs(): {
   const [keepAwake, setKeepAwakeState] = useState(DEFAULT_READER_KEEP_AWAKE);
   const [pageTurnHaptics, setPageTurnHapticsState] = useState(DEFAULT_READER_PAGE_TURN_HAPTICS);
   const pageTurnHapticsRun = useRef(0);
+  const [brightnessSwipe, setBrightnessSwipeState] = useState(DEFAULT_READER_BRIGHTNESS_SWIPE);
+  const brightnessSwipeRun = useRef(0);
+  const savedBrightnessSwipe = useRef(DEFAULT_READER_BRIGHTNESS_SWIPE);
   const [outerDisplayView, setOuterDisplayViewState] = useState<MobileReaderOuterDisplayView>(
     lastReaderOuterDisplayView ?? DEFAULT_READER_OUTER_DISPLAY_VIEW,
   );
@@ -165,6 +176,9 @@ export function useReaderDisplayPrefs(): {
         const nextPageTurnHaptics = normalizeReaderPageTurnHaptics(settings.readerPageTurnHaptics);
         setPageTurnHapticsState(nextPageTurnHaptics);
         savedPageTurnHaptics.current = nextPageTurnHaptics;
+        const nextBrightnessSwipe = normalizeReaderBrightnessSwipe(settings.readerBrightnessSwipe);
+        setBrightnessSwipeState(nextBrightnessSwipe);
+        savedBrightnessSwipe.current = nextBrightnessSwipe;
         const nextLockPortrait =
           settings.readerLockPortrait ?? DEFAULT_READER_LOCK_PORTRAIT;
         setLockPortraitState(nextLockPortrait);
@@ -251,6 +265,27 @@ export function useReaderDisplayPrefs(): {
       }
     },
     [pageTurnHaptics, store],
+  );
+
+  const setBrightnessSwipe = useCallback(
+    async (enabled: boolean) => {
+      if (enabled === brightnessSwipe) return;
+      const run = brightnessSwipeRun.current + 1;
+      brightnessSwipeRun.current = run;
+      setBrightnessSwipeState(enabled);
+      try {
+        await store.updateSettings((settings) => ({
+          ...settings,
+          readerBrightnessSwipe: enabled,
+        }));
+        savedBrightnessSwipe.current = enabled;
+        emitMobileDataChanged("settings");
+      } catch (error) {
+        if (brightnessSwipeRun.current === run) setBrightnessSwipeState(savedBrightnessSwipe.current);
+        throw error;
+      }
+    },
+    [brightnessSwipe, store],
   );
 
   const setLockPortrait = useCallback(
@@ -345,6 +380,8 @@ export function useReaderDisplayPrefs(): {
     setKeepAwake,
     pageTurnHaptics,
     setPageTurnHaptics,
+    brightnessSwipe,
+    setBrightnessSwipe,
     outerDisplayView,
     outerDisplayViewKnown,
     setOuterDisplayView,

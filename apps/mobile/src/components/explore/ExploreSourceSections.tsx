@@ -1,14 +1,17 @@
 import { useEffect, useRef } from "react";
-import { ScrollView, StyleSheet, View, type LayoutRectangle, type ScrollViewInstance } from "react-native";
+import { Platform, ScrollView, StyleSheet, View, type LayoutRectangle, type ScrollViewInstance } from "react-native";
 import { ExploreShimmerSweep } from "./ExploreShimmerSweep";
 import { useMobileAdaptiveLayout } from "@/lib/MobileWindowLayoutContext";
 import type { MobilePageBleedStyles } from "@/lib/mobilePageGutters";
 import { getMobileSourceListingLabel, getMobileTabRevealOffset } from "@/lib/mobileSourceListingsPresentation";
+import { nemuGlassShadowOutgrowsRow } from "@/lib/nemuLiquidGlass";
 import type { SourcePackageListing } from "@/data/schema";
 import { nemuFontWeight, NemuPressable, NemuText, useNemuTheme } from "@/design-system";
 import { ExploreGlass } from "./ExploreGlass";
 
 const HOME = "\u0000home";
+/** The row's scroller lets the capsules' shadow out, as SwiftUI's `scrollClipDisabled` (iOS 26). */
+const UNCLIPPED_ROW = nemuGlassShadowOutgrowsRow(Platform.OS, Platform.Version);
 
 /**
  * One section as its own Liquid Glass capsule (interactive on iOS 26+, a
@@ -137,6 +140,7 @@ export function SourceListingTabs({
       accessibilityLabel={accessibilityLabel}
       showsHorizontalScrollIndicator={false}
       scrollsToTop={false}
+      style={UNCLIPPED_ROW ? styles.unclipped : undefined}
       contentContainerStyle={[styles.row, bleed.content]}
     >
       {entries.map((entry) => (
@@ -202,6 +206,8 @@ const TAB_HEIGHT = 28;
 const styles = StyleSheet.create({
   // Room for the glass's own shadow above and below the capsules.
   row: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
+  // The row bleeds to the page's edges, which still clip it there.
+  unclipped: { overflow: "visible" },
   tab: { height: TAB_HEIGHT },
   // The capsules sit where the scrolling row's first ones will, clipped like it.
   placeholderRow: { overflow: "hidden" },

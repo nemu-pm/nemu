@@ -3,7 +3,6 @@ import type { InstalledSource } from "@/data/schema";
 import type { MobileRegistrySource } from "@/sources/aidokuRegistry";
 import {
   hasMobileExplicitSources,
-  buildMobileInstalledSourceKeySet,
   buildMobileSourceQuickActions,
   canStartMobileSourceInstall,
   filterEnabledMobileInstalledSources,
@@ -25,6 +24,7 @@ import {
   type MobileBrowseLanguageSource,
   type MobileBrowseSource,
 } from "./mobileBrowseSources";
+import { buildMobileInstalledSourceKeySet } from "./mobileInstalledSourceKeys";
 
 function source(
   id: string,

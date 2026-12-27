@@ -445,7 +445,7 @@ describe("shouldRetryAfterNemuAgentDismiss", () => {
 
   test("the hook routes both the hold timer and a manual close through one retry", () => {
     const hook = readFileSync(
-      path.join(import.meta.dir, "useNemuAgentSheet.ts"),
+      path.join(import.meta.dir, "nemuAgentSheetHook.ts"),
       "utf8",
     );
     expect(hook).toContain("shouldRetryAfterNemuAgentDismiss(stateRef.current.status)");
@@ -529,7 +529,7 @@ describe("acceptsNemuAgentSheetReport", () => {
     // actually asks it — a second copy of the accept / in-flight /
     // structured-url rules in the hook is exactly how the two drift apart.
     const hook = readFileSync(
-      path.join(import.meta.dir, "useNemuAgentSheet.ts"),
+      path.join(import.meta.dir, "nemuAgentSheetHook.ts"),
       "utf8",
     );
 
@@ -537,8 +537,13 @@ describe("acceptsNemuAgentSheetReport", () => {
       "resolveNemuAgentAutoSolveUrl(stateRef.current, error, {",
     );
     expect(hook).toContain("if (autoSolveUrl) startSolve(autoSolveUrl, context);");
-    // The gate is only useful if the ref actually tracks the reducer state.
-    expect(hook).toContain("stateRef.current = state;");
+    // The gate is only useful if the ref is the reducer state: every dispatch
+    // writes it synchronously, so a second report in the same tick sees the
+    // `start` the first one dispatched. In-flight is derived from it, never
+    // tracked beside it.
+    expect(hook).toContain("const next = reduceNemuAgentSheet(stateRef.current, action);");
+    expect(hook).toContain("stateRef.current = next;");
+    expect(hook).not.toContain("solveInFlightRef");
   });
 });
 
@@ -582,7 +587,7 @@ describe("resolveNemuAgentSolveCookieScope", () => {
 
   test("the hook hands native the derived scope, never the bare source key", () => {
     const hook = readFileSync(
-      path.join(import.meta.dir, "useNemuAgentSheet.ts"),
+      path.join(import.meta.dir, "nemuAgentSheetHook.ts"),
       "utf8",
     );
 
@@ -605,7 +610,7 @@ describe("resolveNemuAgentSolveCookieScope", () => {
  * React host — and without mirroring the hook's source text.
  */
 describe("resolveNemuAgentAutoSolveUrl", () => {
-  const capable = { solveInFlight: false, solverSupported: true };
+  const capable = { solverSupported: true };
 
   test("starts a solve for a structured challenge url", () => {
     expect(
@@ -647,15 +652,12 @@ describe("resolveNemuAgentAutoSolveUrl", () => {
 
     expect(
       resolveNemuAgentAutoSolveUrl(initialNemuAgentSheetState, error, {
-        solveInFlight: false,
         solverSupported: false,
       }),
     ).toBeNull();
+    // Mid-solve is a busy status of the state itself, not a flag kept beside it.
     expect(
-      resolveNemuAgentAutoSolveUrl(initialNemuAgentSheetState, error, {
-        solveInFlight: true,
-        solverSupported: true,
-      }),
+      resolveNemuAgentAutoSolveUrl({ visible: true, status: "opening" }, error, capable),
     ).toBeNull();
     // A report the reducer drops must not leave a solve running with no sheet.
     expect(

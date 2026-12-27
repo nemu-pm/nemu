@@ -10,8 +10,8 @@ afterEach(() => {
 });
 
 describe("mobile convex auth retry handle", () => {
-  test("is a no-op when no provider is mounted", () => {
-    expect(() => retryMobileConvexAuth()).not.toThrow();
+  test("is a no-op when no provider is mounted, and says so", () => {
+    expect(retryMobileConvexAuth()).toBe("unmounted");
   });
 
   test("invokes the registered handler", () => {
@@ -20,8 +20,8 @@ describe("mobile convex auth retry handle", () => {
       calls += 1;
     });
 
-    retryMobileConvexAuth();
-    retryMobileConvexAuth();
+    expect(retryMobileConvexAuth()).toBe("retried");
+    expect(retryMobileConvexAuth()).toBe("retried");
 
     expect(calls).toBe(2);
   });

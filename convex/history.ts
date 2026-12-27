@@ -174,21 +174,7 @@ function uniqueHistoryRetargetOperationId(
 export const save = mutation({
   args: {
     expectedUserId: v.optional(v.string()),
-    registryId: v.string(),
-    sourceId: v.string(),
-    sourceMangaId: v.string(),
-    sourceChapterId: v.string(),
-    progress: v.number(),
-    total: v.number(),
-    completed: v.boolean(),
-    lastReadAt: v.number(),
-    chapterNumber: v.optional(v.number()),
-    volumeNumber: v.optional(v.number()),
-    chapterTitle: v.optional(v.string()),
-    intraPageProgress: v.optional(v.number()),
-    intraPageContentIdentity: v.optional(v.string()),
-    resetAt: v.optional(v.number()),
-    updatedAt: v.optional(v.number()),
+    ...historySaveItem.fields,
     generation: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -738,6 +724,28 @@ export const retargetLibraryItem = mutation({
   },
 });
 
+/** The source and target library item rows of a history retarget, all generations. */
+function queryRetargetLibraryItems(
+  ctx: Pick<MutationCtx, "db">,
+  args: {
+    userId: string;
+    sourceLibraryItemId: string;
+    targetLibraryItemId: string;
+  },
+) {
+  const query = (libraryItemId: string) =>
+    ctx.db
+      .query("library_items")
+      .withIndex("by_user_item", (q) =>
+        q.eq("userId", args.userId).eq("libraryItemId", libraryItemId),
+      )
+      .collect();
+  return Promise.all([
+    query(args.sourceLibraryItemId),
+    query(args.targetLibraryItemId),
+  ]);
+}
+
 export const retargetLibraryItemPage = internalMutation({
   args: {
     userId: v.string(),
@@ -757,24 +765,10 @@ export const retargetLibraryItemPage = internalMutation({
     ) {
       return null;
     }
-    const [sourceItems, targetItems] = await Promise.all([
-      ctx.db
-        .query("library_items")
-        .withIndex("by_user_item", (q) =>
-          q
-            .eq("userId", args.userId)
-            .eq("libraryItemId", args.sourceLibraryItemId),
-        )
-        .collect(),
-      ctx.db
-        .query("library_items")
-        .withIndex("by_user_item", (q) =>
-          q
-            .eq("userId", args.userId)
-            .eq("libraryItemId", args.targetLibraryItemId),
-        )
-        .collect(),
-    ]);
+    const [sourceItems, targetItems] = await queryRetargetLibraryItems(
+      ctx,
+      args,
+    );
     const currentSourceItems = sourceItems.filter(
       (item) => item.syncGeneration === storedSyncGeneration(args.generation),
     );
@@ -885,24 +879,10 @@ export const recoverRetargetLibraryItem = internalMutation({
       return null;
     }
 
-    const [sourceItems, targetItems] = await Promise.all([
-      ctx.db
-        .query("library_items")
-        .withIndex("by_user_item", (q) =>
-          q
-            .eq("userId", args.userId)
-            .eq("libraryItemId", args.sourceLibraryItemId),
-        )
-        .collect(),
-      ctx.db
-        .query("library_items")
-        .withIndex("by_user_item", (q) =>
-          q
-            .eq("userId", args.userId)
-            .eq("libraryItemId", args.targetLibraryItemId),
-        )
-        .collect(),
-    ]);
+    const [sourceItems, targetItems] = await queryRetargetLibraryItems(
+      ctx,
+      args,
+    );
     const currentSourceItems = currentSyncGenerationRows(
       sourceItems,
       args.generation,

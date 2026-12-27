@@ -333,6 +333,15 @@ export function useMobileCloudSignOut({
             const profileId = makeMobileProfileId(user?.id);
             if (profileId) await retainMobileDataProfile(profileId);
           },
+          // The removal marker is written after the server confirms, unlike
+          // "clear all data" (mobileHooks.ts), which prepares it first. A
+          // prepared marker makes MobilePendingDataCleanupBoundary replace
+          // every route, including this sheet, while the request is still in
+          // flight, and an offline failure would then lose the sheet's error.
+          // The cost is one window: the process dying between the server's
+          // confirmation and the marker write leaves the profile retained and
+          // signed out; its data stays on the device and the next sign-in
+          // with the same account opens it again.
           clearLocalData: async () => {
             const profileId = makeMobileProfileId(errorAccountId);
             if (!profileId) {

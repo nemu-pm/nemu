@@ -306,20 +306,3 @@ export type LocalMangaProgress = z.infer<typeof LocalMangaProgressSchema>;
 export type LocalCollection = z.infer<typeof LocalCollectionSchema>;
 export type LocalCollectionItem = z.infer<typeof LocalCollectionItemSchema>;
 export type UserOverrides = z.infer<typeof UserOverridesSchema>;
-
-// ============ KEY HELPERS ============
-
-// ============ HELPERS ============
-
-/**
- * Merge manga status from multiple sources.
- * Priority: Completed > Hiatus > Ongoing > Cancelled > Unknown
- * MangaStatus values: Unknown=0, Ongoing=1, Completed=2, Cancelled=3, Hiatus=4
- */
-export function mergeStatus(...statuses: (number | undefined)[]): number | undefined {
-  const priority = [2, 4, 1, 3, 0]; // Completed > Hiatus > Ongoing > Cancelled > Unknown
-  for (const p of priority) {
-    if (statuses.includes(p)) return p;
-  }
-  return undefined; // No valid status found
-}

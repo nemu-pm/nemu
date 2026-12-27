@@ -1,6 +1,6 @@
 import type { InstalledSource, SourcePackageMetadata } from "@/data/schema";
 import type { MobileRegistrySource } from "./aidokuRegistry";
-import { isAixArtifactCacheKey } from "./aidokuRegistry";
+import { assertCachedAidokuSourcePackage, isAixArtifactCacheKey } from "./aidokuRegistry";
 import { extractAixMetadata } from "./aixMetadata";
 import {
   buildMobileSourcePackageLoadPlan,
@@ -13,10 +13,7 @@ import {
   readCachedSourcePackageBytes,
   resolveCachedSourcePackageUri,
 } from "./sourcePackageCache";
-import {
-  assertAidokuSourcePackageIdentity,
-  type SourcePackageCacheResult,
-} from "./sourcePackageCacheTypes";
+import type { SourcePackageCacheResult } from "./sourcePackageCacheTypes";
 import { nextSyncTimestamp } from "@nemu/core";
 
 export type MobileSourcePackageLoadFailure =
@@ -138,15 +135,11 @@ async function hydrateMissingSourcePackage(
   const packageResult = await cachePackage(registrySource);
   if (!packageResult.packageUri || !packageResult.packageCacheKey) return null;
 
-  if (source.sourceKind !== "tachiyomi") {
-    if (!packageResult.metadata) {
-      throw new Error("The cached AIX package is missing validated metadata.");
-    }
-    assertAidokuSourcePackageIdentity(registrySource, packageResult.metadata);
-    if (!isAixArtifactCacheKey(packageResult.packageCacheKey)) {
-      throw new Error("The cached AIX package does not use an immutable artifact key.");
-    }
-  }
+  assertCachedAidokuSourcePackage(
+    registrySource,
+    packageResult.packageCacheKey,
+    packageResult.metadata,
+  );
 
   const packageMetadata = packageResult.metadata ?? source.packageMetadata ?? null;
   return {

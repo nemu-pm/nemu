@@ -11,6 +11,7 @@ import {
 import { resizeLuma, resizeLumaSteps, toLuma, toLumaSteps, type AlignmentSteps, type LumaImage } from './image';
 import { buildMergeLuma, buildMergeLumaSteps, buildSplitLuma, buildSplitLumaSteps } from './visual-alignment';
 import { makeSyntheticPage } from './visual-alignment.fixtures';
+import { expectWithinBudget } from '../testing/timing-assertions';
 
 // ---------------------------------------------------------------------------
 // Reference: the pre-chunking synchronous implementations, copied verbatim so
@@ -397,6 +398,6 @@ describe('cooperative dual-reader hashing / split / merge', () => {
     }
     expect(count).toBeGreaterThan(50);
     // Measured ~2 ms in bun; loose bound for contended CI (product ceiling 50 ms).
-    expect(maxGap).toBeLessThan(40);
+    expectWithinBudget('hash checkpoint gap', maxGap, 40);
   });
 });

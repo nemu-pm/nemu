@@ -21,6 +21,8 @@ const symbols: Record<string, string> = {
   "download-outline": "arrow.down.circle",
   "globe-outline": "globe",
   "pencil-outline": "pencil",
+  "eye-off-outline": "eye.slash",
+  "eye-outline": "eye",
 };
 
 /** The same action model drives the native menu and the cross-platform sheet. */

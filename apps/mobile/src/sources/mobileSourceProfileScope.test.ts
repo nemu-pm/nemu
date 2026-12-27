@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  MobileSourceProfileChangedError,
+  assertActiveMobileSourceProfileScope,
   getActiveMobileSourceProfileScope,
   isMobileSourceProfileTransitionPending,
   makeMobileSourceExecutionKey,
@@ -104,5 +106,75 @@ describe("mobile source profile boundary", () => {
     expect(getActiveMobileSourceProfileScope()).toBe("local");
     expect(isMobileSourceProfileTransitionPending()).toBe(false);
     unregister();
+  });
+
+  test("a same-scope request (a boundary remount) leaves operations fenced to that scope alone", async () => {
+    const unregister = registerMobileSourceProfileTransitionHandler(
+      "profile-scope-test-same-scope",
+      () => {
+        throw new Error("no cleanup runs for a same-scope request");
+      },
+    );
+
+    try {
+      const remount = transitionMobileSourceProfile("local");
+      // The boundary still waits for the queue to drain…
+      expect(isMobileSourceProfileTransitionPending()).toBe(true);
+      // …but nothing is changing, so an in-flight operation keeps its scope.
+      expect(() => assertActiveMobileSourceProfileScope("local")).not.toThrow();
+      await remount;
+      expect(isMobileSourceProfileTransitionPending()).toBe(false);
+    } finally {
+      unregister();
+    }
+  });
+
+  test("a scope change queued behind a same-scope request fences at once", async () => {
+    const remount = transitionMobileSourceProfile("local");
+    const toB = transitionMobileSourceProfile("profile:b");
+    expect(() => assertActiveMobileSourceProfileScope("local")).toThrow(
+      MobileSourceProfileChangedError,
+    );
+    await Promise.all([remount, toB]);
+    expect(() => assertActiveMobileSourceProfileScope("profile:b")).not.toThrow();
+    expect(() => assertActiveMobileSourceProfileScope("local")).toThrow(
+      MobileSourceProfileChangedError,
+    );
+  });
+
+  test("a request queued behind a failed one still fences while its cleanup runs", async () => {
+    let failOnce = true;
+    const cleanupStarted = Promise.withResolvers<void>();
+    const releaseCleanup = Promise.withResolvers<void>();
+    const unregister = registerMobileSourceProfileTransitionHandler(
+      "profile-scope-test-after-failure",
+      async () => {
+        if (failOnce) {
+          failOnce = false;
+          throw new Error("native reset failed");
+        }
+        cleanupStarted.resolve();
+        await releaseCleanup.promise;
+      },
+    );
+
+    try {
+      const first = transitionMobileSourceProfile("profile:b");
+      // At enqueue time this looks like a same-scope request behind `first`.
+      const second = transitionMobileSourceProfile("profile:b");
+      await expect(first).rejects.toThrow("native reset failed");
+      await cleanupStarted.promise;
+      expect(getActiveMobileSourceProfileScope()).toBe("local");
+      expect(() => assertActiveMobileSourceProfileScope("local")).toThrow(
+        MobileSourceProfileChangedError,
+      );
+      releaseCleanup.resolve();
+      await second;
+      expect(getActiveMobileSourceProfileScope()).toBe("profile:b");
+      expect(() => assertActiveMobileSourceProfileScope("profile:b")).not.toThrow();
+    } finally {
+      releaseCleanup.resolve();
+      unregister();
+    }
   });
 });

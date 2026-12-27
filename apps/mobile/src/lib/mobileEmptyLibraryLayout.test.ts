@@ -164,3 +164,21 @@ describe("getMobileEmptyLibraryAdaptiveLayout", () => {
     expect(portrait.portraitMaxWidth).toBeLessThanOrEqual(512);
   });
 });
+
+// Source contract: on Android the empty-state title fills the copy column
+// rather than its own measured width. Shrink-wrapped, a title that fit that
+// width to 0.1pt ("Your library is empty") lost its last word to a clipped
+// second line once the TextView laid it out a fraction wider than React Native
+// had measured (seen right after onboarding, after the first source request).
+describe("empty library title on Android", () => {
+  const emptyLibrary = readFileSync(path.join(import.meta.dir, "../components/EmptyLibrary.tsx"), "utf8");
+
+  test("the title is stretched to the copy column on Android", () => {
+    expect(emptyLibrary).toContain('Platform.OS === "android" && styles.titleColumnWide,');
+    expect(emptyLibrary).toMatch(/titleColumnWide: \{\s*alignSelf: "stretch",\s*\}/);
+  });
+
+  test("the stretched title stays centred", () => {
+    expect(emptyLibrary).toMatch(/title: \{[^}]*textAlign: "center",[^}]*\}/);
+  });
+});

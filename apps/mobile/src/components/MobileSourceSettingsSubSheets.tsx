@@ -16,10 +16,9 @@ import type { SourcePackageSetting } from "@/data/schema";
 import { hapticPress } from "@/lib/haptics";
 import { formatMobileString, type MobileStrings } from "@/lib/mobileI18n";
 import { resolveMobileSourceOptionSheetFrame } from "@/lib/mobileSourceOptionSheetFrame";
+import { getMobileSourceSettingListDraft } from "@/lib/mobileSourceSettings";
 import {
-  MAX_SOURCE_SETTING_VALUE_ARRAY_ITEMS,
   MAX_SOURCE_SETTING_VALUE_STRING_LENGTH,
-  MAX_SOURCE_SETTING_VALUES_STRING_CHARS,
   moveSourceSettingListItem,
 } from "@nemu/core";
 
@@ -221,18 +220,8 @@ export function MobileSourceStringListSheet({
   const [initialItemCount] = useState(items.length);
   const { frameMaxHeight, scroll } =
     resolveMobileSourceOptionSheetFrame(initialItemCount);
-  const trimmedDraft = draft.trim();
-  const remainingListStringChars = Math.max(
-    0,
-    MAX_SOURCE_SETTING_VALUES_STRING_CHARS -
-      setting.key.length -
-      items.reduce((total, item) => total + item.length, 0),
-  );
-  const listIsFull =
-    items.length >= MAX_SOURCE_SETTING_VALUE_ARRAY_ITEMS ||
-    remainingListStringChars === 0;
-  const draftIsTooLong = trimmedDraft.length > remainingListStringChars;
-  const addDisabled = disabled || !trimmedDraft || listIsFull || draftIsTooLong;
+  const { trimmedDraft, remainingListStringChars, addDisabled } =
+    getMobileSourceSettingListDraft(setting.key, items, draft, disabled);
 
   const addDraft = () => {
     if (addDisabled) return;

@@ -5,7 +5,11 @@ import {
   createNemuNavigationTheme,
   useNemuTheme,
 } from "@/design-system";
-import { useMobileAdaptiveLayout, useMobileObservedWindowLayout } from "@/lib/MobileWindowLayoutContext";
+import {
+  renderMobileScreenLayout,
+  useMobileAdaptiveLayout,
+  useMobileObservedWindowLayout,
+} from "@/lib/MobileWindowLayoutContext";
 import {
   mobileReaderPageBackgroundColor,
   mobileReaderPageBackgroundIsLight,
@@ -51,6 +55,7 @@ export default function SourcesLayout() {
   return (
     <ThemeProvider value={navigationTheme}>
       <Stack
+        screenLayout={renderMobileScreenLayout}
         screenOptions={{
           ...createNemuNativeStackScreenOptions(tokens),
           // Full-screen back swipe on manga detail like everywhere else; the

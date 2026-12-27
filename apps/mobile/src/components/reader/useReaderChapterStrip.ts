@@ -7,10 +7,14 @@ import {
   prependMobileReaderStripSegment,
   pruneMobileReaderStrip,
   rebaseMobileReaderStrip,
+  reduceMobileReaderStripEdges,
+  settleMobileReaderStripFetch,
   shouldAppendMobileReaderStripSegment,
+  shouldDropMobileReaderStripHeldPrevious,
   shouldPrependMobileReaderStripSegment,
   MOBILE_READER_STRIP_PREPEND_MODE,
   type MobileReaderStrip,
+  type MobileReaderStripEdge,
   type MobileReaderStripPrependMode,
   type MobileReaderStripTail,
 } from "@/lib/mobileReaderChapterStrip";
@@ -32,15 +36,14 @@ export type ReaderStripSegmentData = {
 
 export type ReaderChapterStrip = MobileReaderStrip<ChapterSummary, MobileReaderPage>;
 
-type EdgeState = { chapterId: string; status: "loading" | "failed" | "locked" } | null;
-
 type StripState = {
   /** The chapter (and fetch) the list opened on; a new one starts a new list. */
   sessionKey: string;
   segments: ReaderStripSegmentData[];
   currentIndex: number;
-  next: EdgeState;
-  previous: EdgeState;
+  /** The edges move through reduceMobileReaderStripEdges. */
+  next: MobileReaderStripEdge;
+  previous: MobileReaderStripEdge;
 };
 
 const EMPTY_STATE: StripState = {
@@ -314,7 +317,7 @@ export function useReaderChapterStrip(input: {
           if (segment.pageProcessor && retainedProcessorsRef.current.delete(segment.pageProcessor)) {
             segment.pageProcessor.dispose();
           }
-          return { ...previous, [side]: null };
+          return reduceMobileReaderStripEdges(previous, side, { type: "joined" });
         }
         const base: ReaderChapterStrip = {
           segments: previous.segments,
@@ -325,12 +328,15 @@ export function useReaderChapterStrip(input: {
           side === "next"
             ? appendMobileReaderStripSegment(base, segment, null)
             : prependMobileReaderStripSegment(base, segment);
-        return {
-          ...previous,
-          segments: joined.segments as ReaderStripSegmentData[],
-          currentIndex: joined.currentIndex,
-          [side]: null,
-        };
+        return reduceMobileReaderStripEdges(
+          {
+            ...previous,
+            segments: joined.segments as ReaderStripSegmentData[],
+            currentIndex: joined.currentIndex,
+          },
+          side,
+          { type: "joined" },
+        );
       });
     },
     [],
@@ -351,14 +357,20 @@ export function useReaderChapterStrip(input: {
       ? getMobileReaderChapterNavigation([...chaptersRef.current], first.chapter.id, "scrolling")
           .previousChapter
       : null;
-    if (held.run !== runRef.current || currentIndex !== 0 || above?.id !== held.segment.chapter.id) {
+    const dropped = {
+      heldRun: held.run,
+      run: runRef.current,
+      heldChapterId: held.segment.chapter.id,
+      currentIndex,
+      aboveChapterId: above?.id ?? null,
+    };
+    if (shouldDropMobileReaderStripHeldPrevious(dropped)) {
       logPrepend("dropped", held.segment);
       discardHeldPrevious();
       if (held.run === runRef.current) {
-        stateRef.current = { ...stateRef.current, previous: null };
-        setState((previous) =>
-          previous.previous?.chapterId === held.segment.chapter.id ? { ...previous, previous: null } : previous,
-        );
+        const event = { type: "dropped", chapterId: held.segment.chapter.id } as const;
+        stateRef.current = reduceMobileReaderStripEdges(stateRef.current, "previous", event);
+        setState((previous) => reduceMobileReaderStripEdges(previous, "previous", event));
       }
       return false;
     }
@@ -378,28 +390,33 @@ export function useReaderChapterStrip(input: {
   const fetchSegment = useCallback(
     (chapter: ChapterSummary, side: "next" | "previous") => {
       const run = runRef.current;
-      setState((previous) => ({ ...previous, [side]: { chapterId: chapter.id, status: "loading" } }));
+      setState((previous) =>
+        reduceMobileReaderStripEdges(previous, side, { type: "fetch", chapterId: chapter.id }),
+      );
       void loadChapterRef
         .current(chapter)
         .catch(() => null)
         .then((result) => {
           const ready = result?.status === "ready" ? result : null;
-          if (runRef.current !== run) {
+          const outcome = settleMobileReaderStripFetch({
+            stale: runRef.current !== run,
+            ready: ready != null,
+            pageCount: ready?.pages.length ?? 0,
+          });
+          if (outcome === "stale") {
             // The list moved on while this was in flight.
             ready?.pageProcessor?.dispose();
             return;
           }
-          // A one-page chapter (a single long strip) reads in its own
-          // presentation: it is opened the normal way.
-          if (!ready || ready.pages.length <= 1) {
+          if (outcome === "unusable" || !ready) {
             ready?.pageProcessor?.dispose();
-            setState((previous) => ({
-              ...previous,
-              [side]: {
+            setState((previous) =>
+              reduceMobileReaderStripEdges(previous, side, {
+                type: "unusable",
                 chapterId: chapter.id,
-                status: chapter.locked || ready?.chapter.locked ? "locked" : "failed",
-              },
-            }));
+                locked: Boolean(chapter.locked || ready?.chapter.locked),
+              }),
+            );
             return;
           }
           const segment: ReaderStripSegmentData = {
@@ -584,7 +601,7 @@ export function useReaderChapterStrip(input: {
 
   /** A failed / locked neighbour: try it again. */
   const retryNext = useCallback(() => {
-    setState((previous) => (previous.next?.status === "failed" ? { ...previous, next: null } : previous));
+    setState((previous) => reduceMobileReaderStripEdges(previous, "next", { type: "retry" }));
   }, []);
 
   const isRetainedProcessor = useCallback(

@@ -90,10 +90,17 @@ private final class NemuAidokuIOSandboxSettingsStore {
   private let maxSourceBytes = 64 * 1024
   private let maxTotalBytes = 512 * 1024
   private let maxSources = 128
+  // Readable after the first unlock since boot, so a source running in a
+  // launch while the device is locked (background sync, a continued download)
+  // still gets its login and settings.
+  private let accessible = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+  private let accessibilityLock = NSLock()
+  private var accessibilityMigrated = false
 
   func load(sourceKey: String) throws -> String {
     try Self.validateSourceKey(sourceKey)
     if let value = try keychainValue(sourceKey: sourceKey) {
+      migrateAccessibilityIfNeeded()
       guard value.utf8.count <= maxSourceBytes else {
         throw Self.error("Secure Aidoku settings exceed the safety limit.")
       }
@@ -117,12 +124,22 @@ private final class NemuAidokuIOSandboxSettingsStore {
     return legacy
   }
 
-  func commitPatch(sourceKey: String, patch: [String: Any]) throws -> String {
+  func commitPatch(
+    sourceKey: String,
+    patch: [String: Any],
+    deleteKeys: [String] = []
+  ) throws -> String {
     try Self.validateSourceKey(sourceKey)
-    guard patch.count <= 128 else {
+    guard patch.count <= 128, deleteKeys.count <= 128 else {
       throw Self.error("Aidoku settings patch exceeds the key limit.")
     }
     var current = try Self.object(from: load(sourceKey: sourceKey))
+    for key in deleteKeys {
+      guard !key.isEmpty, key.count <= 256 else {
+        throw Self.error("Aidoku persisted setting key is invalid.")
+      }
+      current.removeValue(forKey: key)
+    }
     for (key, value) in patch {
       guard !key.isEmpty, key.count <= 256 else {
         throw Self.error("Aidoku persisted setting key is invalid.")
@@ -223,7 +240,10 @@ private final class NemuAidokuIOSandboxSettingsStore {
     let query = keychainQuery(sourceKey: sourceKey)
     let updated = SecItemUpdate(
       query as CFDictionary,
-      [kSecValueData as String: data] as CFDictionary
+      [
+        kSecValueData as String: data,
+        kSecAttrAccessible as String: accessible,
+      ] as CFDictionary
     )
     if updated == errSecSuccess { return }
     guard updated == errSecItemNotFound else {
@@ -231,12 +251,26 @@ private final class NemuAidokuIOSandboxSettingsStore {
     }
     var attributes = query
     attributes[kSecValueData as String] = data
-    attributes[kSecAttrAccessible as String] =
-      kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    attributes[kSecAttrAccessible as String] = accessible
     let added = SecItemAdd(attributes as CFDictionary, nil)
     guard added == errSecSuccess else {
       throw Self.keychainError("write", status: added)
     }
+  }
+
+  /// Items written by earlier builds were only readable while unlocked. The
+  /// first successful read in a process moves every item of this store over
+  /// in place; the lookup does not match on accessibility, so values are
+  /// untouched. A failure leaves them as they were for the next read.
+  private func migrateAccessibilityIfNeeded() {
+    accessibilityLock.lock()
+    defer { accessibilityLock.unlock() }
+    if accessibilityMigrated { return }
+    let status = SecItemUpdate(
+      keychainQuery(sourceKey: nil) as CFDictionary,
+      [kSecAttrAccessible as String: accessible] as CFDictionary
+    )
+    accessibilityMigrated = status == errSecSuccess || status == errSecItemNotFound
   }
 
   private func removeKeychainValue(sourceKey: String) throws {
@@ -610,6 +644,37 @@ final class NemuAidokuIOSandboxManager: NSObject, WKNavigationDelegate {
     }
   }
 
+  /// The source's own settings, as its operations persisted them (encoded).
+  func readPersistedSettings(
+    sourceKey: String,
+    completion: @escaping (Result<String, Error>) -> Void
+  ) {
+    submit(completion: completion) {
+      try self.settingsStore.load(sourceKey: sourceKey)
+    }
+  }
+
+  /// Writes into the source's own settings on its behalf (a login's result):
+  /// the same store its operations write, so the source reads and replaces
+  /// that value itself. Live sessions re-register from disk before their
+  /// next operation.
+  func commitPersistedSettings(
+    sourceKey: String,
+    patchJson: String,
+    deleteKeys: [String],
+    completion: @escaping (Result<String, Error>) -> Void
+  ) {
+    submit(completion: completion) {
+      _ = try self.settingsStore.commitPatch(
+        sourceKey: sourceKey,
+        patch: try Self.jsonObject(patchJson),
+        deleteKeys: deleteKeys
+      )
+      self.invalidateRegistrations(sourceKey: sourceKey)
+      return try Self.jsonString(["status": "committed"])
+    }
+  }
+
   func close() {
     closeLock.lock()
     let wasClosed = closed
@@ -840,8 +905,29 @@ final class NemuAidokuIOSandboxManager: NSObject, WKNavigationDelegate {
         // A cancelled request fails with a transport error; report the
         // cancellation instead so React Native re-queues the operation.
         try cancellation.throwIfCancelled(cancelToken)
+        // During a login a transport failure goes back to the source, which
+        // may fall through to its next domain; see
+        // `NemuAidokuSandboxSessionPolicy.handsTransportFailureToSource`. The
+        // operation deadline still bounds the whole exchange.
         if response.status == 0 || response.error != nil {
-          throw Self.error(response.error ?? "Aidoku HTTP request failed.")
+          guard NemuAidokuSandboxSessionPolicy.handsTransportFailureToSource(
+            operationKind: operationKind
+          ) else {
+            throw Self.error(response.error ?? "Aidoku HTTP request failed.")
+          }
+          let failure = try invoke(
+            method: "appendReplayFailure",
+            args: [
+              operationId,
+              cursor,
+              request,
+              String((response.error ?? "Aidoku HTTP request failed.").prefix(512)),
+            ],
+            namedData: [:],
+            timeoutSeconds: remainingSeconds(deadline)
+          )
+          try Self.requireStatus(failure.value, expected: "appended")
+          continue
         }
         guard response.data.count <= nemuIOSAidokuMaxHttpBytes else {
           throw Self.error("Aidoku HTTP response exceeds the safety limit.")

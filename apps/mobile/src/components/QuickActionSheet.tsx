@@ -83,6 +83,7 @@ export function QuickActionSheet<TId extends string>({
   subtitle,
   image,
   imageHeaders,
+  imageBlurRadius,
   actions,
   testID,
   onClose,
@@ -94,6 +95,8 @@ export function QuickActionSheet<TId extends string>({
   subtitle?: string;
   image?: string | null;
   imageHeaders?: Record<string, string>;
+  /** A Library title whose cover is blurred keeps it blurred here too. */
+  imageBlurRadius?: number;
   actions: QuickAction<TId>[];
   testID: string;
   onClose: () => void;
@@ -134,6 +137,7 @@ export function QuickActionSheet<TId extends string>({
             <MobileCachedImage
               fallback={placeholder ?? undefined}
               source={{ uri, headers: imageHeaders }}
+              blurRadius={imageBlurRadius}
               style={styles.thumbImage}
               uriOwnership="source"
             />

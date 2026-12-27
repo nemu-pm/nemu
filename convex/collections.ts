@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { internalMutation, mutation } from "./_generated/server";
+import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requireAuth } from "./_lib";
 import {
@@ -50,6 +50,86 @@ function requireBoundedMembershipBatch(libraryItemIds: string[]): string[] {
     );
   }
   return uniqueIds;
+}
+
+/**
+ * Add (removed: false) or remove (removed: true) library items in a
+ * collection, following library merge aliases and the removal barriers of
+ * each item; last write wins per membership row.
+ */
+async function setCollectionMembership(
+  ctx: Pick<MutationCtx, "db">,
+  userId: string,
+  generation: number,
+  collectionId: string,
+  requestedLibraryItemIds: string[],
+  updatedAt: number,
+  removed: boolean,
+): Promise<void> {
+  const processedLibraryItemIds = new Set<string>();
+  let remainingAliasHops = MAX_COLLECTION_MUTATION_ALIAS_HOPS;
+  for (const requestedLibraryItemId of requestedLibraryItemIds) {
+    const resolved = await resolveLibraryMergeAlias(
+      ctx,
+      userId,
+      generation,
+      requestedLibraryItemId,
+      {
+        maxHops: Math.min(remainingAliasHops, MAX_LIBRARY_MERGE_ALIAS_HOPS),
+      },
+    );
+    remainingAliasHops -= resolved.chain.length - 1;
+    if (
+      resolved.chain.length > 1 &&
+      (!resolved.item || resolved.item.inLibrary === false)
+    ) {
+      continue;
+    }
+    const libraryItemId = resolved.libraryItemId;
+    if (processedLibraryItemIds.has(libraryItemId)) continue;
+    processedLibraryItemIds.add(libraryItemId);
+    const libraryLastRemovedAt = maximumRemovalBarrier(resolved.rows);
+    if (!isAfterRemovalBarrier(libraryLastRemovedAt, updatedAt)) {
+      continue;
+    }
+    const matches = currentSyncGenerationRows(
+      await ctx.db
+        .query("collection_items")
+        .withIndex("by_user_collection_item", (q) =>
+          q
+            .eq("userId", userId)
+            .eq("collectionId", collectionId)
+            .eq("libraryItemId", libraryItemId),
+        )
+        .collect(),
+      generation,
+    );
+    const existing = newestLwwRecord(
+      matches,
+      (item) => item.removed === true,
+    );
+
+    await pruneDuplicateRows(ctx.db, matches, existing);
+
+    if (existing) {
+      if (!shouldApplyLww(existing.updatedAt, updatedAt)) continue;
+      await ctx.db.patch(existing._id, {
+        removed,
+        updatedAt,
+      });
+      continue;
+    }
+
+    await ctx.db.insert("collection_items", {
+      userId,
+      syncGeneration: storedSyncGeneration(generation),
+      collectionId,
+      libraryItemId,
+      addedAt: updatedAt,
+      updatedAt,
+      removed,
+    });
+  }
 }
 
 export const save = mutation({
@@ -193,6 +273,10 @@ export const remove = mutation({
             membershipRemovalCascade: cascadeLock,
           });
         }
+        // The live operation's worker and watchdog are already scheduled; a
+        // second chain with the same operationId would page the same
+        // memberships again and arm a second recovery timer.
+        if (cascadeLock === existingLock) return null;
       }
     } else {
       cascadeLock = newRemovalCascadeLock({
@@ -534,70 +618,15 @@ export const addItems = mutation({
       return null;
     }
 
-    const processedLibraryItemIds = new Set<string>();
-    let remainingAliasHops = MAX_COLLECTION_MUTATION_ALIAS_HOPS;
-    for (const requestedLibraryItemId of uniqueIds) {
-      const resolved = await resolveLibraryMergeAlias(
-        ctx,
-        userId,
-        generation,
-        requestedLibraryItemId,
-        {
-          maxHops: Math.min(remainingAliasHops, MAX_LIBRARY_MERGE_ALIAS_HOPS),
-        },
-      );
-      remainingAliasHops -= resolved.chain.length - 1;
-      if (
-        resolved.chain.length > 1 &&
-        (!resolved.item || resolved.item.inLibrary === false)
-      ) {
-        continue;
-      }
-      const libraryItemId = resolved.libraryItemId;
-      if (processedLibraryItemIds.has(libraryItemId)) continue;
-      processedLibraryItemIds.add(libraryItemId);
-      const libraryLastRemovedAt = maximumRemovalBarrier(resolved.rows);
-      if (!isAfterRemovalBarrier(libraryLastRemovedAt, updatedAt)) {
-        continue;
-      }
-      const matches = currentSyncGenerationRows(
-        await ctx.db
-          .query("collection_items")
-          .withIndex("by_user_collection_item", (q) =>
-            q
-              .eq("userId", userId)
-              .eq("collectionId", args.collectionId)
-              .eq("libraryItemId", libraryItemId),
-          )
-          .collect(),
-        generation,
-      );
-      const existing = newestLwwRecord(
-        matches,
-        (item) => item.removed === true,
-      );
-
-      await pruneDuplicateRows(ctx.db, matches, existing);
-
-      if (existing) {
-        if (!shouldApplyLww(existing.updatedAt, updatedAt)) continue;
-        await ctx.db.patch(existing._id, {
-          removed: false,
-          updatedAt,
-        });
-        continue;
-      }
-
-      await ctx.db.insert("collection_items", {
-        userId,
-        syncGeneration: storedSyncGeneration(generation),
-        collectionId: args.collectionId,
-        libraryItemId,
-        addedAt: updatedAt,
-        updatedAt,
-        removed: false,
-      });
-    }
+    await setCollectionMembership(
+      ctx,
+      userId,
+      generation,
+      args.collectionId,
+      uniqueIds,
+      updatedAt,
+      false,
+    );
     return null;
   },
 });
@@ -630,71 +659,15 @@ export const removeItems = mutation({
       return null;
     }
 
-    const processedLibraryItemIds = new Set<string>();
-    let remainingAliasHops = MAX_COLLECTION_MUTATION_ALIAS_HOPS;
-    for (const requestedLibraryItemId of requireBoundedMembershipBatch(
-      args.libraryItemIds,
-    )) {
-      const resolved = await resolveLibraryMergeAlias(
-        ctx,
-        userId,
-        generation,
-        requestedLibraryItemId,
-        {
-          maxHops: Math.min(remainingAliasHops, MAX_LIBRARY_MERGE_ALIAS_HOPS),
-        },
-      );
-      remainingAliasHops -= resolved.chain.length - 1;
-      if (
-        resolved.chain.length > 1 &&
-        (!resolved.item || resolved.item.inLibrary === false)
-      ) {
-        continue;
-      }
-      const libraryItemId = resolved.libraryItemId;
-      if (processedLibraryItemIds.has(libraryItemId)) continue;
-      processedLibraryItemIds.add(libraryItemId);
-      const libraryLastRemovedAt = maximumRemovalBarrier(resolved.rows);
-      if (!isAfterRemovalBarrier(libraryLastRemovedAt, updatedAt)) {
-        continue;
-      }
-      const matches = currentSyncGenerationRows(
-        await ctx.db
-          .query("collection_items")
-          .withIndex("by_user_collection_item", (q) =>
-            q
-              .eq("userId", userId)
-              .eq("collectionId", args.collectionId)
-              .eq("libraryItemId", libraryItemId),
-          )
-          .collect(),
-        generation,
-      );
-      const existing = newestLwwRecord(
-        matches,
-        (item) => item.removed === true,
-      );
-
-      await pruneDuplicateRows(ctx.db, matches, existing);
-
-      if (existing) {
-        if (!shouldApplyLww(existing.updatedAt, updatedAt)) continue;
-        await ctx.db.patch(existing._id, {
-          removed: true,
-          updatedAt,
-        });
-      } else {
-        await ctx.db.insert("collection_items", {
-          userId,
-          syncGeneration: storedSyncGeneration(generation),
-          collectionId: args.collectionId,
-          libraryItemId,
-          addedAt: updatedAt,
-          updatedAt,
-          removed: true,
-        });
-      }
-    }
+    await setCollectionMembership(
+      ctx,
+      userId,
+      generation,
+      args.collectionId,
+      requireBoundedMembershipBatch(args.libraryItemIds),
+      updatedAt,
+      true,
+    );
     return null;
   },
 });

@@ -1,13 +1,34 @@
+import { resolveMobileReaderPageSpacing } from "./mobileReaderPageSpacing";
+import { buildMobileReaderScrollLayout, mobileReaderScrollOffsetForAnchor } from "./mobileReaderScrollLayout";
 import { describe, expect, test } from "bun:test";
 import {
   isMobileReaderScrollStripChapter,
   MOBILE_READER_SCROLL_PAGE_SPACING,
   mobileReaderScrollPageGaps,
+  mobileReaderScrollPageSpacing,
   mobileReaderScrollSideMargin,
 } from "./mobileReaderScrollPresentation";
 
 const manga = { width: 1000, height: 1440 };
 const strip = { width: 800, height: 2400 };
+
+describe("scroll reader spacing preferences", () => {
+  test("a title without a known choice uses automatic detection", () => {
+    expect(resolveMobileReaderPageSpacing(undefined)).toBe("auto");
+    expect(resolveMobileReaderPageSpacing("global")).toBe("auto");
+    expect(resolveMobileReaderPageSpacing(16)).toBe("auto");
+    expect(resolveMobileReaderPageSpacing("0")).toBe("0");
+  });
+
+  test.each(["0", "8", "16"] as const)("fixed %s pt spacing overrides webtoon detection", (spacing) => {
+    const gap = Number(spacing);
+    const gaps = mobileReaderScrollPageGaps(3, () => strip, 4, spacing);
+    expect(gaps).toEqual([0, gap, gap]);
+    expect(mobileReaderScrollPageGaps(1, () => strip, 4, spacing)).toEqual([0]);
+    const layout = buildMobileReaderScrollLayout([100, 100, 100], gaps, 8);
+    expect(mobileReaderScrollOffsetForAnchor(layout, 2, 0.5)).toBe(250 + gap * 2);
+  });
+});
 
 describe("scroll reader page gaps", () => {
   test("ordinary manga pages keep 8pt between them, none above the first", () => {
@@ -32,6 +53,16 @@ describe("scroll reader page gaps", () => {
     const sizes = [manga, manga, strip, manga, manga];
     expect(mobileReaderScrollPageGaps(5, (index) => sizes[index])).toEqual([
       0, 8, 0, 0, 8,
+    ]);
+  });
+
+  test("full-width pages meet edge to edge, as they meet the sides", () => {
+    const sizes = [manga, manga, strip, manga];
+    expect(mobileReaderScrollPageGaps(4, (index) => sizes[index], null, "auto", mobileReaderScrollPageSpacing(100))).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(mobileReaderScrollPageGaps(4, (index) => sizes[index], null, "auto", mobileReaderScrollPageSpacing(90))).toEqual([
+      0, 8, 0, 0,
     ]);
   });
 
@@ -146,5 +177,10 @@ describe("scroll reader page gaps", () => {
   test("side margins vanish at 100% page width", () => {
     expect(mobileReaderScrollSideMargin(100)).toBe(0);
     expect(mobileReaderScrollSideMargin(90)).toBe(10);
+  });
+
+  test("the space between pages vanishes at 100% page width", () => {
+    expect(mobileReaderScrollPageSpacing(100)).toBe(0);
+    expect(mobileReaderScrollPageSpacing(90)).toBe(MOBILE_READER_SCROLL_PAGE_SPACING);
   });
 });

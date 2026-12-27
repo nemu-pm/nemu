@@ -1,6 +1,7 @@
 import type { SourcePackageSetting } from "@/data/schema";
 import {
   LOGIN_CODE_VERIFIER_SUFFIX,
+  flattenCoreSettings,
   resolveLoginActionUrl,
 } from "@nemu/core";
 
@@ -213,6 +214,21 @@ export function sourceLoginLogoutKeys(setting: SourcePackageSetting): string[] {
     `${setting.key}${LOGIN_CODE_VERIFIER_SUFFIX}`,
     ...(setting.localStorageKeys ?? []).map(
       (key) => `${setting.key}${LOGIN_LOCAL_STORAGE_PREFIX}${key}`,
+    ),
+  ];
+}
+
+/**
+ * Every key a source's login rows store: the source's own login state. It is
+ * kept in the source's own settings (where its writes go), never as a user
+ * setting, so a token the source refreshes is the one it reads next.
+ */
+export function sourceLoginStateKeys(schema: SourcePackageSetting[]): string[] {
+  return [
+    ...new Set(
+      flattenCoreSettings(schema, (setting) => setting.type === "login").flatMap(
+        sourceLoginLogoutKeys,
+      ),
     ),
   ];
 }

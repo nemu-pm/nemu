@@ -251,6 +251,7 @@ describe("SourceSettingsStore persistence", () => {
       clearAll: async () => {},
       migrateFromLocalStorage: () => new Map(),
     });
+    await store.getState().initialize();
 
     store.getState().setSetting("aidoku:values", "valid", "kept");
     store
@@ -310,6 +311,7 @@ describe("SourceSettingsStore persistence", () => {
       saveSchema: async () => {},
       migrateFromLocalStorage: () => new Map(),
     });
+    await store.getState().initialize();
 
     store.getState().setSetting("aidoku:test", "login", "logged_in");
     store.getState().deleteSetting("aidoku:test", "login");
@@ -337,6 +339,7 @@ describe("SourceSettingsStore persistence", () => {
       saveSchema: async () => {},
       migrateFromLocalStorage: () => new Map(),
     });
+    await store.getState().initialize();
 
     store.getState().setSetting("aidoku:test", "login.username", "user");
     store.getState().resetSettings("aidoku:test");
@@ -368,6 +371,7 @@ describe("SourceSettingsStore persistence", () => {
       },
       migrateFromLocalStorage: () => new Map(),
     });
+    await store.getState().initialize();
 
     store.getState().setSetting("aidoku:active", "token", "secret");
     await new Promise((resolve) => setTimeout(resolve, 550));
@@ -414,6 +418,7 @@ describe("SourceSettingsStore persistence", () => {
       },
       migrateFromLocalStorage: () => new Map(),
     });
+    await store.getState().initialize();
     store.getState().setSetting("aidoku:test", "token", "preserved");
     const controller = new AbortController();
     const clearing = store.getState().clearAll(controller.signal);
@@ -464,5 +469,184 @@ describe("SourceSettingsStore persistence", () => {
     await freshTab.getState().initialize();
     expect(freshTab.getState().values.size).toBe(0);
     expect(freshTab.getState().schemas.size).toBe(0);
+    expect(staleTab.getState().phase).toBe("retired");
+    expect(freshTab.getState().phase).toBe("ready");
+  });
+});
+
+describe("SourceSettingsStore lifecycle phase", () => {
+  type Persisted = Map<string, Record<string, unknown>>;
+  const persistence = (
+    loadAllSettings: () => Promise<Persisted>,
+    saved: Array<{ sourceKey: string; values: Record<string, unknown> }>,
+    deleted: string[],
+  ) => ({
+    loadAllSettings,
+    loadAllSchemas: async () => new Map<string, Setting[]>(),
+    saveSettings: async (sourceKey: string, values: Record<string, unknown>) => {
+      saved.push({ sourceKey, values });
+    },
+    deleteSettings: async (sourceKey: string) => {
+      deleted.push(sourceKey);
+    },
+    saveSchema: async () => {},
+    clearAll: async () => {},
+    migrateFromLocalStorage: () => new Map<string, Record<string, unknown>>(),
+  });
+
+  it("moves idle → loading → ready and is single-flight", async () => {
+    const saved: Array<{ sourceKey: string; values: Record<string, unknown> }> =
+      [];
+    let release!: () => void;
+    const store = createSourceSettingsStore(
+      persistence(
+        () =>
+          new Promise<Persisted>((resolve) => {
+            release = () => resolve(new Map());
+          }),
+        saved,
+        [],
+      ),
+    );
+    expect(store.getState().phase).toBe("idle");
+    const first = store.getState().initialize();
+    expect(store.getState().phase).toBe("loading");
+    expect(store.getState().initialize()).toBe(first);
+    release();
+    await first;
+    expect(store.getState().phase).toBe("ready");
+    expect(store.getState().error).toBeNull();
+  });
+
+  // B1: a failed load used to mark the store initialized with empty values,
+  // and the next edit persisted that partial record over the unread one.
+  it("keeps edits in memory after a failed load and persists them only once a retry succeeds", async () => {
+    const saved: Array<{ sourceKey: string; values: Record<string, unknown> }> =
+      [];
+    let attempts = 0;
+    const store = createSourceSettingsStore(
+      persistence(
+        async () => {
+          attempts += 1;
+          if (attempts === 1) throw new Error("open blocked");
+          return new Map([
+            ["aidoku:test", { token: "persisted", language: "en" }],
+          ]);
+        },
+        saved,
+        [],
+      ),
+    );
+
+    await store.getState().initialize();
+    expect(store.getState().phase).toBe("failed");
+    expect(store.getState().error).toBe("Error");
+
+    store.getState().setSetting("aidoku:test", "token", "live");
+    await waitForDebounce();
+    expect(store.getState().values.get("aidoku:test")).toEqual({
+      token: "live",
+    });
+    expect(saved).toEqual([]);
+
+    await store.getState().initialize();
+    expect(attempts).toBe(2);
+    expect(store.getState().phase).toBe("ready");
+    expect(store.getState().error).toBeNull();
+    expect(store.getState().values.get("aidoku:test")).toEqual({
+      token: "live",
+      language: "en",
+    });
+    await waitForDebounce();
+    expect(saved).toEqual([
+      { sourceKey: "aidoku:test", values: { token: "live", language: "en" } },
+    ]);
+  });
+
+  it("persists an edit made while loading as the merged record, not the partial one", async () => {
+    const saved: Array<{ sourceKey: string; values: Record<string, unknown> }> =
+      [];
+    let release!: () => void;
+    const store = createSourceSettingsStore(
+      persistence(
+        () =>
+          new Promise<Persisted>((resolve) => {
+            release = () =>
+              resolve(
+                new Map([["aidoku:test", { token: "persisted", language: "en" }]]),
+              );
+          }),
+        saved,
+        [],
+      ),
+    );
+    const loading = store.getState().initialize();
+    store.getState().setSetting("aidoku:test", "token", "live");
+    await waitForDebounce();
+    expect(saved).toEqual([]);
+    release();
+    await loading;
+    await waitForDebounce();
+    expect(saved).toEqual([
+      { sourceKey: "aidoku:test", values: { token: "live", language: "en" } },
+    ]);
+  });
+
+  it("honours a reset and a key deletion made while loading", async () => {
+    const saved: Array<{ sourceKey: string; values: Record<string, unknown> }> =
+      [];
+    const deleted: string[] = [];
+    let release!: () => void;
+    const store = createSourceSettingsStore(
+      persistence(
+        () =>
+          new Promise<Persisted>((resolve) => {
+            release = () =>
+              resolve(
+                new Map([
+                  ["aidoku:reset", { token: "persisted" }],
+                  ["aidoku:trim", { token: "persisted", language: "en" }],
+                ]),
+              );
+          }),
+        saved,
+        deleted,
+      ),
+    );
+    const loading = store.getState().initialize();
+    store.getState().resetSettings("aidoku:reset");
+    store.getState().setSetting("aidoku:trim", "token", "live");
+    store.getState().deleteSetting("aidoku:trim", "token");
+    store.getState().setSetting("aidoku:trim", "language", "ja");
+    release();
+    await loading;
+    await waitForDebounce();
+
+    expect(store.getState().values.get("aidoku:reset")).toBeUndefined();
+    expect(store.getState().values.get("aidoku:trim")).toEqual({
+      language: "ja",
+    });
+    expect(deleted).toEqual(["aidoku:reset"]);
+    expect(saved).toEqual([
+      { sourceKey: "aidoku:trim", values: { language: "ja" } },
+    ]);
+  });
+
+  it("is ready and empty after clearAll, even from failed", async () => {
+    const store = createSourceSettingsStore(
+      persistence(
+        async () => {
+          throw new Error("open blocked");
+        },
+        [],
+        [],
+      ),
+    );
+    await store.getState().initialize();
+    expect(store.getState().phase).toBe("failed");
+    await store.getState().clearAll();
+    expect(store.getState().phase).toBe("ready");
+    expect(store.getState().error).toBeNull();
+    expect(store.getState().values.size).toBe(0);
   });
 });

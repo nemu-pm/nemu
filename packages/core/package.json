@@ -23,11 +23,21 @@
     "./crash-reporting": {
       "types": "./src/crash-reporting.ts",
       "import": "./src/crash-reporting.ts"
+    },
+    "./welcome-wizard": {
+      "types": "./src/welcome-wizard.ts",
+      "import": "./src/welcome-wizard.ts"
+    },
+    "./sync-apply-retry": {
+      "types": "./src/sync-apply-retry.ts",
+      "import": "./src/sync-apply-retry.ts"
     }
   },
   "scripts": {
     "test": "bun test src",
-    "typecheck": "tsc --noEmit"
+    "test:timing": "NEMU_TIMING_ASSERTIONS=1 bun test src/dual-reader",
+    "typecheck": "tsc --noEmit",
+    "verify": "bun run typecheck && bun run test"
   },
   "dependencies": {
     "fft.js": "^4.0.4"

@@ -49,6 +49,29 @@ describe("orderMobileChaptersNewestFirst", () => {
     ).toEqual(["4", "3", "2", "1"]);
   });
 
+  test("puts a late upload at its number (#43)", () => {
+    expect(
+      ids(
+        orderMobileChaptersNewestFirst([
+          { id: "1199", chapterNumber: 1199 },
+          { id: "1148", chapterNumber: 1148 },
+          { id: "1198", chapterNumber: 1198 },
+          { id: "1147", chapterNumber: 1147 },
+        ]),
+      ),
+    ).toEqual(["1199", "1198", "1148", "1147"]);
+    expect(
+      ids(
+        orderMobileChaptersNewestFirst([
+          { id: "1147", chapterNumber: 1147 },
+          { id: "1198", chapterNumber: 1198 },
+          { id: "1199", chapterNumber: 1199 },
+          { id: "1148", chapterNumber: 1148 },
+        ]),
+      ),
+    ).toEqual(["1199", "1198", "1148", "1147"]);
+  });
+
   test("does not mutate its input", () => {
     const input = [{ id: "1", chapterNumber: 1 }, { id: "2", chapterNumber: 2 }];
     orderMobileChaptersNewestFirst(input);

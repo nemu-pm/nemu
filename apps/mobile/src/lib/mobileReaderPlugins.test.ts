@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import type { UserSettings } from "@/data/schema";
 import {
   canSelectMobileReaderPluginOption,
-  getMobileReaderSettingsSelectedPlugin,
   getMobileReaderPluginStates,
   isMobileReaderPluginVisible,
   resetMobileReaderPluginValues,
@@ -180,14 +179,6 @@ describe("mobile reader plugin helpers", () => {
     ).toBe(true);
   });
 
-  test("selects explicit reader plugin settings target", () => {
-    const plugins = getMobileReaderPluginStates(emptySettings);
-
-    expect(
-      getMobileReaderSettingsSelectedPlugin(plugins, "dual-reader")?.id,
-    ).toBe("dual-reader");
-  });
-
   test("gates selected reader plugin options as no-op selections", () => {
     expect(
       canSelectMobileReaderPluginOption({
@@ -209,73 +200,4 @@ describe("mobile reader plugin helpers", () => {
     ).toBe(false);
   });
 
-  test("falls back to enabled configurable reader plugin settings target", () => {
-    const disabledJapaneseLearning = setMobileReaderPluginEnabled(
-      emptySettings,
-      "japanese-learning",
-      false,
-    );
-    const plugins = getMobileReaderPluginStates(
-      disabledJapaneseLearning,
-      getMobileStrings("en"),
-      { includeDebugSettings: true },
-    );
-
-    expect(getMobileReaderSettingsSelectedPlugin(plugins, null)?.id).toBe(
-      "dual-reader",
-    );
-  });
-
-  test("falls back using nested renderable reader plugin settings", () => {
-    const plugins = getMobileReaderPluginStates(emptySettings);
-    const linkOnlyPlugin = {
-      ...plugins[0],
-      settings: [
-        {
-          key: "docs",
-          title: "Docs",
-          type: "link",
-          url: "https://example.com",
-        },
-      ],
-    };
-    const nestedSettingsPlugin = {
-      ...plugins[1],
-      settings: [
-        {
-          key: "group",
-          title: "Group",
-          type: "group",
-          items: [
-            {
-              key: "enabled",
-              title: "Enabled",
-              type: "switch",
-              default: true,
-            },
-          ],
-        },
-      ],
-    };
-
-    expect(
-      getMobileReaderSettingsSelectedPlugin(
-        [linkOnlyPlugin, nestedSettingsPlugin],
-        null,
-      )?.id,
-    ).toBe("japanese-learning");
-  });
-
-  test("keeps disabled explicit reader plugin settings target selectable", () => {
-    const disabledJapaneseLearning = setMobileReaderPluginEnabled(
-      emptySettings,
-      "japanese-learning",
-      false,
-    );
-    const plugins = getMobileReaderPluginStates(disabledJapaneseLearning);
-
-    expect(
-      getMobileReaderSettingsSelectedPlugin(plugins, "japanese-learning")?.id,
-    ).toBe("japanese-learning");
-  });
 });

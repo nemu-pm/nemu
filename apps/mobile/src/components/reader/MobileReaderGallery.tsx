@@ -30,7 +30,7 @@ import {
 } from "react-native";
 import Animated, { LayoutAnimationConfig, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { hapticSelection } from "@/lib/haptics";
-import { GestureDetector, type GestureType } from "react-native-gesture-handler";
+import { GestureDetector, type GestureType, type LegacyComposedGesture } from "react-native-gesture-handler";
 import { DuoBookSpineShade } from "@/components/duo/DuoBookSpineShade";
 import { mobileDuoSpreadPageRects } from "@/lib/mobileDuoSpine";
 import { READER_CAPSULE_COLORS } from "@/components/reader/ReaderCapsule";
@@ -322,7 +322,7 @@ type MobileReaderGalleryProps = {
    * A gesture the whole stage recognises across pages and spreads (the
    * two-finger double tap for 错开一页). Fixed for the gallery's lifetime.
    */
-  stageGesture?: GestureType;
+  stageGesture?: GestureType | LegacyComposedGesture;
   pagedMode: boolean;
   /**
    * Keeps page-turn screen-reader actions when a paged chapter uses a
@@ -361,6 +361,7 @@ type MobileReaderGalleryProps = {
    * meet edge to edge; ordinary pages keep a small gap.
    */
   scrollPageGaps?: readonly number[] | null;
+  scrollSpacing?: MobileReaderGalleryGeometry["scrollSpacing"];
   /**
    * Scroll mode: every page's height and gap, known up front (placeholder or
    * loaded alike). Cells are sized from it and the list gets an exact
@@ -417,6 +418,12 @@ type MobileReaderGalleryProps = {
   pageBackgroundFor?: ((page: MobileReaderPage) => string) | null;
   /** The curl is turning a leaf: page overlays wait for the settled page. */
   onPageTurningChange?: (turning: boolean) => void;
+  /**
+   * A native pager (curl, slide, push) settled from the reader's own swipe,
+   * reported before the settle itself. Its drags never reach the list's
+   * `onUserScrollBegin`.
+   */
+  onPagerGestureTurn?: () => void;
   /** Overlays are mounted on the pages (Japanese-learning bubbles): a curl waits for them to leave. */
   pageOverlaysMounted?: boolean;
   /** A page wide enough to lie across the spine of a spread (split across the panes of a fold). */
@@ -700,6 +707,7 @@ export function MobileReaderGallery({
   scrollPageRenderKeys,
   scrollPageRenderEpoch,
   scrollPageGaps,
+  scrollSpacing,
   scrollPageLayout: scrollPageLayoutProp,
   scrollSideMargin = MOBILE_READER_SCROLL_SIDE_MARGIN,
   segmentedImageFrames,
@@ -716,6 +724,7 @@ export function MobileReaderGallery({
   pageTurnTransition = null,
   pageBackgroundFor = null,
   onPageTurningChange,
+  onPagerGestureTurn,
   pageOverlaysMounted = false,
   isWidePage,
   pageFrameSize,
@@ -1181,6 +1190,7 @@ export function MobileReaderGallery({
   const scrollRowsRef = useRef<{
     mountKey: string;
     keys: string[];
+    spacing: MobileReaderGalleryGeometry["scrollSpacing"];
     layout: MobileReaderScrollLayout | null;
   } | null>(null);
   const scrollHeadShiftRef = useRef<MobileReaderScrollHeadShift | null>(null);
@@ -1407,7 +1417,7 @@ export function MobileReaderGallery({
   useLayoutEffect(() => {
     const previous = scrollRowsRef.current;
     const keys = displayedPages.map((page) => page.id);
-    scrollRowsRef.current = { mountKey: scrollMountKey, keys, layout: scrollPageLayout };
+    scrollRowsRef.current = { mountKey: scrollMountKey, keys, spacing: scrollSpacing, layout: scrollPageLayout };
     if (
       pagedMode ||
       !previous ||
@@ -1418,7 +1428,7 @@ export function MobileReaderGallery({
       return;
     }
     const rows = mobileReaderStripHeadRowShift(previous.keys, keys);
-    if (rows === 0 && previous.layout !== scrollPageLayout) {
+    if (rows === 0 && previous.spacing === scrollSpacing && previous.layout !== scrollPageLayout) {
       // Rows above the reading line resized (no rows added): the same
       // picture must stay at the reading line — checked once the list reports.
       const anchorRow = scrollAnchorRef.current?.pageIndex;
@@ -1524,7 +1534,7 @@ export function MobileReaderGallery({
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the rows changing is the trigger.
-  }, [displayedPages, scrollPageLayout]);
+  }, [displayedPages, scrollPageLayout, scrollSpacing]);
   const scrollIndexViewOffset = useCallback(
     (index: number) =>
       pagedMode || segmentedMode
@@ -1879,6 +1889,7 @@ export function MobileReaderGallery({
       paged: pagedMode,
       extent: pagedMode ? readerPageWidth : readerImageWidth,
       viewport: windowHeight,
+      scrollSpacing,
     };
     listGeometryRef.current = next;
     if (mobileReaderGalleryRelayout(previous, next) !== "reoffset" || !previous) return;
@@ -1933,7 +1944,7 @@ export function MobileReaderGallery({
     };
     listRef.current?.scrollToOffset({ offset: relayout.offset, animated: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- geometry is the trigger; the rest is read at that moment.
-  }, [pagedMode, readerImageWidth, readerPageWidth, scrollMountKey, windowHeight]);
+  }, [pagedMode, readerImageWidth, readerPageWidth, scrollMountKey, scrollSpacing, windowHeight]);
   // Scroll mode: a change of the list's top padding (a safe-area inset that
   // came or went) is compensated by maintainVisibleContentPosition, which
   // moves the offset by the difference and strands the page that far from
@@ -2715,7 +2726,9 @@ export function MobileReaderGallery({
         // like the slots). Hidden while zoomed; none for a lone cover page.
         const visualIndexes = visualPageIndexesForMobileReaderSpread(item.spread, mode);
         // Book posture: a wide page alone reads as a printed spread, split at
-        // its centre, each half against the fold edge of its pane.
+        // its centre, each half against the fold edge of its pane. It is still
+        // one page, so it gets no binding shade: on a page of text the shade
+        // ran through the lines across the middle.
         const widePage = item.spread.length === 1 ? displayedPages[item.spread[0]!] : undefined;
         if (
           spreadSlots && spreadSlots.length === 2 && widePage?.imageUri && pageFrameSize
@@ -2731,14 +2744,6 @@ export function MobileReaderGallery({
               <MobileReaderSplitWideHalf part="right" frame={frame} rect={halves[1]}>
                 {renderImage(widePage)}
               </MobileReaderSplitWideHalf>
-              {foldGap ? (
-                <DuoBookSpineShade
-                  leftPage={halves[0]}
-                  rightPage={halves[1]}
-                  spine={foldGap}
-                  visible={!pageZoomActive}
-                />
-              ) : null}
             </View>
           );
         }
@@ -3056,6 +3061,7 @@ export function MobileReaderGallery({
       paged: pagedMode,
       extent: readerImageWidth,
       viewport: windowHeight,
+      scrollSpacing,
     }) === "reoffset"
       ? stripRelayoutAnchor(scrollPageLayout)
       : null;
@@ -3073,8 +3079,10 @@ export function MobileReaderGallery({
     [isTwoPageMode, pagedSinglePages, pagedSpreads],
   );
   const handleCurlSettle = useCallback(
-    (frame: number) => {
-      // The reader reads a settled curl like the slide pager's momentum end.
+    (frame: number, gesture: boolean) => {
+      // A swipe: the reader turned it (a turn back into the chapter before
+      // needs that), then reads the settle like the list's momentum end.
+      if (gesture) onPagerGestureTurn?.();
       const width = Math.max(1, readerPageWidth);
       handleGalleryMomentumScrollEnd({
         nativeEvent: {
@@ -3085,7 +3093,7 @@ export function MobileReaderGallery({
       } as NativeSyntheticEvent<NativeScrollEvent>);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads the latest handlers like the list's own callbacks.
-    [galleryItemCount, readerPageWidth, windowHeight, onMomentumScrollEnd],
+    [galleryItemCount, readerPageWidth, windowHeight, onMomentumScrollEnd, onPagerGestureTurn],
   );
   const handleCurlEdgeIntent = useCallback((intent: "next" | "previous") => {
     if (pagesState.status !== "ready" || pages.length === 0) return;
@@ -3492,7 +3500,10 @@ function TextPage({
   }
 
   return (
+    // Opaque: a lone page in a flat spread is drawn in two clipped halves,
+    // one per leaf, and a blur showed a line at the cut.
     <GlassSurface
+      opaque
       style={[styles.textPageShell, width ? { width } : null]}
       contentStyle={styles.textPageContent}
     >

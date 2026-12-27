@@ -110,21 +110,47 @@ enum NemuNativeHttpRequestHeaderPolicy {
     return ensuringUserAgent(decorated, sourceUserAgent)
   }
 
-  /// The User-Agent for a request that names none.
+  /// The User-Agent native adds to a request that names none, or nil.
   ///
-  /// A request with a cookie scope is a source's: it reads and writes that
-  /// source's jar, and a `cf_clearance` in the jar only works next to the
-  /// User-Agent that solved it — the Aidoku runtime default unless the source
-  /// sets its own (in which case this is never consulted). Unscoped traffic
-  /// (registry, sync, OCR, metadata) carries no source cookies and keeps the
-  /// platform browser's UA.
+  /// A request with a cookie scope is a source's, and goes out with only the
+  /// headers the source and the Aidoku runtime gave it (as in Aidoku): the
+  /// runtime adds its browser UA itself where one is needed (a host that
+  /// challenged, image requests), and an API that turns browser UAs away
+  /// (MangaDex's auth server) sees the HTTP client's own. Unscoped traffic
+  /// (registry, sync, OCR, metadata) keeps the platform browser's UA.
+  /// Mirrored by the Kotlin policy of the same name.
   static func fallbackUserAgent(
     cookieScope: String?,
-    sourceDefault: String,
     platformDefault: String
-  ) -> String {
+  ) -> String? {
     let scope = cookieScope?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return scope.isEmpty ? platformDefault : sourceDefault
+    return scope.isEmpty ? platformDefault : nil
+  }
+
+  /// The User-Agent a source's request must carry once its stored cookies are
+  /// attached, or nil to leave the request alone.
+  ///
+  /// A `cf_clearance` is only honoured next to the User-Agent that solved the
+  /// challenge. A source that names its own UA was solved with that one and
+  /// sends it itself; otherwise the solver presented `solverUserAgent`. The
+  /// runtime's own memory of a challenged host cannot be relied on here: the
+  /// sandbox loads the source afresh for every operation, so a retry after a
+  /// solve went out with the clearance and the HTTP client's UA, was challenged
+  /// again, and the solve looped. The Kotlin twin of this rule is
+  /// `NemuCloudflareUserAgentBindings`.
+  static func clearanceUserAgent(
+    cookieHeader: String?,
+    requestUserAgent: String?,
+    solverUserAgent: String
+  ) -> String? {
+    guard requestUserAgent == nil, let cookieHeader else { return nil }
+    let carriesClearance = cookieHeader.split(separator: ";").contains { pair in
+      let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+      return parts.count == 2
+        && parts[0].trimmingCharacters(in: .whitespaces) == "cf_clearance"
+        && !parts[1].trimmingCharacters(in: .whitespaces).isEmpty
+    }
+    return carriesClearance ? solverUserAgent : nil
   }
 
   static func apply(

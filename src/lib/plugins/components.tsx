@@ -16,7 +16,6 @@ import { cn } from '@/lib/utils'
 import { hapticPress } from '@/lib/haptics'
 import {
   usePluginNavbarActions,
-  usePluginPageOverlays,
   usePluginReaderOverlays,
   usePluginSettingsSections,
   usePluginDialog,
@@ -123,7 +122,15 @@ function NavbarActionWithLoading({ action, ctx }: { action: NavbarAction; ctx: R
   )
 }
 
-function NavbarActionWithPopover({ action, ctx }: { action: NavbarAction; ctx: ReaderPluginContext }) {
+function NavbarActionWithPopover({
+  action,
+  ctx,
+  icon = action.icon,
+}: {
+  action: NavbarAction
+  ctx: ReaderPluginContext
+  icon?: ReactNode
+}) {
   const isActive = action.isActive?.(ctx) ?? false
   const isDisabled = action.isDisabled?.(ctx) ?? false
   const popoverOpen = action.usePopoverOpen!()
@@ -147,7 +154,7 @@ function NavbarActionWithPopover({ action, ctx }: { action: NavbarAction; ctx: R
               (isActive || popoverOpen) && 'reader-ui-bg-hover reader-ui-text-primary'
             )}
           >
-            {action.icon}
+            {icon}
           </button>
         )}
       />
@@ -164,72 +171,13 @@ function NavbarActionWithPopover({ action, ctx }: { action: NavbarAction; ctx: R
 }
 
 function NavbarActionWithPopoverAndLoading({ action, ctx }: { action: NavbarAction; ctx: ReaderPluginContext }) {
-  const isActive = action.isActive?.(ctx) ?? false
-  const isDisabled = action.isDisabled?.(ctx) ?? false
-  const popoverOpen = action.usePopoverOpen!()
   const isLoading = action.useIsLoading!()
-
   return (
-    <Popover open={popoverOpen} onOpenChange={(open) => !open && action.onPopoverClose?.()}>
-      <PopoverTrigger
-        disabled={isDisabled}
-        onClick={() => {
-          hapticPress()
-          action.onClick(ctx)
-        }}
-        render={(props) => (
-          <button
-            {...props}
-            type="button"
-            title={action.label}
-            className={cn(
-              buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-              'reader-ui-text-secondary hover:reader-ui-text-primary hover:reader-ui-bg-hover rounded-xl transition-all duration-200 shrink-0',
-              (isActive || popoverOpen) && 'reader-ui-bg-hover reader-ui-text-primary'
-            )}
-          >
-            {isLoading ? <Spinner className="size-4" /> : action.icon}
-          </button>
-        )}
-      />
-      <PopoverContent
-        side="top"
-        align="end"
-        sideOffset={12}
-        className="w-auto p-3 reader-settings-popup"
-      >
-        {action.popoverContent!()}
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-// ============================================================================
-// Plugin Page Overlay Wrapper
-// ============================================================================
-
-interface PluginPageOverlayProps {
-  pageIndex: number
-  children: ReactNode
-}
-
-export function PluginPageOverlayWrapper({ pageIndex, children }: PluginPageOverlayProps) {
-  const overlays = usePluginPageOverlays()
-  const ctx = usePluginCtx()
-
-  return (
-    <div className="relative w-full h-full">
-      {children}
-      {overlays.map((overlay) => (
-        <div
-          key={overlay.id}
-          className="absolute inset-0 pointer-events-none"
-          style={{ zIndex: overlay.zIndex ?? 10 }}
-        >
-          {overlay.render(pageIndex, ctx)}
-        </div>
-      ))}
-    </div>
+    <NavbarActionWithPopover
+      action={action}
+      ctx={ctx}
+      icon={isLoading ? <Spinner className="size-4" /> : action.icon}
+    />
   )
 }
 
@@ -300,34 +248,3 @@ export function PluginDialog() {
     </Dialog>
   )
 }
-
-// ============================================================================
-// Helper: Wrap renderImage to include overlays
-// ============================================================================
-
-export function createOverlayRenderImage(
-  originalRenderImage: (index: number) => ReactNode,
-  ctx: ReaderPluginContext,
-  overlays: ReturnType<typeof usePluginPageOverlays>
-) {
-  return (index: number) => {
-    const content = originalRenderImage(index)
-    if (overlays.length === 0) return content
-
-    return (
-      <div className="relative w-full h-full">
-        {content}
-        {overlays.map((overlay) => (
-          <div
-            key={overlay.id}
-            className="absolute inset-0 pointer-events-none [&>*]:pointer-events-auto"
-            style={{ zIndex: overlay.zIndex ?? 10 }}
-          >
-            {overlay.render(index, ctx)}
-          </div>
-        ))}
-      </div>
-    )
-  }
-}
-

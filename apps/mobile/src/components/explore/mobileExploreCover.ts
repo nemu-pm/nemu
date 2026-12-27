@@ -7,6 +7,7 @@ import {
 } from "@/lib/mobileEntryCover";
 import { isMobileCoverSizeVariantOf } from "@/lib/mobileCoverPreference";
 import { primeMobileExploreDetailHandoff } from "@/lib/mobileExploreDetailHandoff";
+import { mobileMangaDetailHref, mobileMangaDetailRouteParam } from "@/lib/mobileMangaDetailRoute";
 import {
   canonicalMobileReaderZoomId,
   mobileReaderZoomIdForDetail,
@@ -77,9 +78,13 @@ export function hasMobileUserCover(entry: LibraryEntry): boolean {
  * the zoom views) the detail screen zooms out of that source cover.
  */
 function mobileExploreZoomHref(id: string, zoomId?: string | null) {
-  const params: { id: string; zoom?: string } = { id };
-  if (zoomId && zoomTransitionAvailable) params.zoom = zoomId;
-  return { pathname: "/library/[id]" as const, params };
+  // The zoom id embeds the library item id, so it is escaped the same way.
+  return mobileMangaDetailHref(
+    id,
+    zoomId && zoomTransitionAvailable
+      ? { zoom: mobileMangaDetailRouteParam(zoomId) }
+      : undefined,
+  );
 }
 
 /**

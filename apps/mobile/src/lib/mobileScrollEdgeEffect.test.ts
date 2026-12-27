@@ -130,5 +130,9 @@ describe("native edge effects (iOS)", () => {
     }
     const rail = read("../components/explore/ExploreSourceHome.tsx");
     expect(rail).toContain("if (nemuHorizontalScrollEdgesAvailable)");
+    // iOS 26 draws a row's left and right edges as hard slabs: its rows keep their own fade.
+    const edges = read("../design-system/components/NemuHorizontalScrollEdges.tsx");
+    expect(edges).toContain("supportsNemuHorizontalScrollEdges(Platform.OS, Platform.Version)");
+    expect(edges).toContain("if (!ScrollEdgeElement || !nemuHorizontalScrollEdgesAvailable) return null;");
   });
 });

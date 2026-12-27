@@ -54,12 +54,3 @@ export function getMobileAgentCapability(
     : "native-networking";
 }
 
-export function isMobileAgentActionBusy(state: MobileAgentActionState): boolean {
-  return state.checkingStatus;
-}
-
-export function canCheckMobileAgentStatus(
-  state: MobileAgentActionState,
-): boolean {
-  return !state.checkingStatus;
-}

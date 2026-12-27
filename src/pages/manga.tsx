@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useStores, useSourceLinkProgress, useChapterProgress } from "@/data/context";
 import type { Manga, Chapter } from "@/lib/sources";
 import { hasSWR } from "@/lib/sources";
-import type { LocalChapterProgress } from "@/data/schema";
+import { chapterProgressToGridFormat } from "@/lib/library-progress";
 import { makeSourceLinkId } from "@/data/schema";
 import { metadataFromSource } from "@/lib/metadata";
 import { CoverImage } from "@/components/cover-image";
@@ -40,30 +40,6 @@ import { sanitizeSourceErrorDiagnostic } from "@nemu/core/sources";
 import i18n from "@/lib/i18n";
 import { ManageCollectionMembershipSheet } from "@/components/collections/manage-collection-membership-sheet";
 import { resolveContinueChapter } from "@nemu/core/library";
-
-/** Convert LocalChapterProgress map to ChapterGrid-compatible format */
-function chapterProgressToGridFormat(
-  chapterProgress: Record<string, LocalChapterProgress>,
-  registryId: string,
-  sourceId: string,
-  mangaId: string
-): Record<string, { progress: number; total: number; completed: boolean; dateRead: number; id: string; registryId: string; sourceId: string; mangaId: string; chapterId: string }> {
-  const result: Record<string, { progress: number; total: number; completed: boolean; dateRead: number; id: string; registryId: string; sourceId: string; mangaId: string; chapterId: string }> = {};
-  for (const [chapterId, cp] of Object.entries(chapterProgress)) {
-    result[chapterId] = {
-      progress: cp.progress,
-      total: cp.total,
-      completed: cp.completed,
-      dateRead: cp.lastReadAt,
-      id: cp.id,
-      registryId,
-      sourceId,
-      mangaId,
-      chapterId,
-    };
-  }
-  return result;
-}
 
 export function MangaPage() {
   const { t } = useTranslation();

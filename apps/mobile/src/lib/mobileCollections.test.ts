@@ -10,16 +10,13 @@ import {
   canSaveMobileCollectionMembership,
   canStartMobileCollectionAction,
   collectionCount,
-  collectionManagementTarget,
   collectionSelectionForLibraryItem,
   diffCollectionSelection,
   diffLibraryItemSelection,
   entriesForCollection,
-  getMobileCollectionMembershipSaveResultAction,
   getMobileCollectionSelectionSessionKey,
   isMobileCollectionActionBusy,
   resolveCollectionSelection,
-  resolveMobileCollectionCreatePressAction,
   sortCollections,
   toggleCollectionSelection,
 } from "./mobileCollections";
@@ -133,18 +130,6 @@ describe("mobile collection helpers", () => {
     });
   });
 
-  test("picks the current collection or newest collection for management", () => {
-    const collections = sortCollections([
-      collection("old", 1),
-      collection("new", 2),
-    ]);
-
-    expect(collectionManagementTarget(collections, "old")?.collectionId).toBe("old");
-    expect(collectionManagementTarget(collections, "missing")?.collectionId).toBe("new");
-    expect(collectionManagementTarget(collections, null)?.collectionId).toBe("new");
-    expect(collectionManagementTarget([], null)).toBeNull();
-  });
-
   test("gates collection actions while any collection mutation is active", () => {
     const idle = {
       creating: false,
@@ -165,15 +150,6 @@ describe("mobile collection helpers", () => {
     expect(canStartMobileCollectionAction(renaming)).toBe(false);
     expect(canStartMobileCollectionAction(savingMembership)).toBe(false);
     expect(canStartMobileCollectionAction(removing)).toBe(false);
-  });
-
-  test("keeps failed collection membership saves retryable from the sheet", () => {
-    expect(
-      getMobileCollectionMembershipSaveResultAction({ saved: true }),
-    ).toBe("close-sheet");
-    expect(
-      getMobileCollectionMembershipSaveResultAction({ saved: false }),
-    ).toBe("keep-sheet-open");
   });
 
   test("gates collection scope selection to real idle changes", () => {
@@ -293,41 +269,6 @@ describe("mobile collection helpers", () => {
         targetId: "favorites",
       }),
     ).toBe("target:favorites");
-  });
-
-  test("opens collection creation in place on library and collection routes", () => {
-    const idle = {
-      creating: false,
-      renaming: false,
-      savingMembership: false,
-      removing: false,
-    };
-    const busy = { ...idle, creating: true };
-
-    expect(
-      resolveMobileCollectionCreatePressAction({
-        state: idle,
-        isCollectionRoute: false,
-      })
-    ).toEqual({
-      action: "open-panel",
-      preserveCurrentRoute: false,
-    });
-    expect(
-      resolveMobileCollectionCreatePressAction({
-        state: idle,
-        isCollectionRoute: true,
-      })
-    ).toEqual({
-      action: "open-panel",
-      preserveCurrentRoute: true,
-    });
-    expect(
-      resolveMobileCollectionCreatePressAction({
-        state: busy,
-        isCollectionRoute: true,
-      })
-    ).toEqual({ action: "ignore" });
   });
 
   test("selects collections that contain a library item", () => {

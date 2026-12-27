@@ -282,18 +282,10 @@ export async function unregisterMobileBackgroundSyncAsync(): Promise<void> {
   }
 }
 
-export async function isMobileBackgroundSyncRegisteredAsync(): Promise<boolean> {
-  try {
-    return await TaskManager.isTaskRegisteredAsync(MOBILE_BACKGROUND_SYNC_TASK_NAME);
-  } catch {
-    return false;
-  }
-}
-
 // True when iOS has signalled the current background execution window is
 // expiring. The native executor checks this between sync phases. Reset on each
 // new registration.
-export function isMobileBackgroundSyncExpiring(): boolean {
+function isMobileBackgroundSyncExpiring(): boolean {
   return expirationSuspended;
 }
 

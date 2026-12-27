@@ -147,6 +147,12 @@ export function createMobileDualReaderDecodeScheduler(options?: {
       });
     },
     cancelPending,
+    // Leaving `active` drops this queue and invalidates its running jobs;
+    // the align thread and the sample caches are not this module's. The
+    // AutoAligner's AppState effect cancels those in the same call, so the
+    // pair suspends together (`MobileDualReaderAutoAligner.tsx`, the
+    // `applyAppState` effect). A caller that only flips this scheduler
+    // leaves alignment work running.
     setAppState(state) {
       const nextForeground = state === "active";
       if (nextForeground === foreground) return;
